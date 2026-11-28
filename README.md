@@ -50,7 +50,7 @@ mise run test                      # 위 둘을 함께
 
 ### 에이전트 작업자(코디네이터용)
 
-GitHub 이슈를 구현·검증·교차 리뷰까지 진행하려면 Orca의 반반역 코디네이터에게 `software-factory #<이슈 번호>`를 요청합니다. `software-factory inspect #<이슈 번호>`는 진행 상태만 확인합니다. [소프트웨어 공장 스킬](.claude/skills/software-factory/SKILL.md)
+GitHub 이슈를 구현·검증·교차 리뷰까지 진행하려면 Orca의 반반역 코디네이터에게 `issue-to-pr #<이슈 번호>`를 요청합니다. `issue-to-pr inspect #<이슈 번호>`는 진행 상태만 확인합니다. [소프트웨어 공장 스킬](.claude/skills/issue-to-pr/SKILL.md)
 
 Claude Code 작업자는 poteto-mode로 일합니다([AGENTS.md](AGENTS.md) '작업 관례'). 개인 `home` 레포 체크아웃이 있는 코디네이터는 그 레포의 `.claude/skills/orca-poteto-worker/SKILL.md`를 열고 `start.sh`로 작업자를 띄웁니다. 작업할 반반역 워크트리에서 실행하고 처음에는 `--dry-run`으로 대상과 명령을 확인합니다.
 
