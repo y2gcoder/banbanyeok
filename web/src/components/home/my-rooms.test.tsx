@@ -26,8 +26,7 @@ const room = (id: string, createdAt: string): Room => ({
   participants: [],
 });
 
-function renderList() {
-  const client = new QueryClient();
+function renderList(client = new QueryClient()) {
   return render(
     <QueryClientProvider client={client}>
       <MyRooms />
@@ -80,6 +79,8 @@ describe("이 기기에서 만든 방", () => {
         .mock.calls.map(([id]) => id)
         .sort(),
     ).toEqual([FIRST, SECOND, GONE]);
+    expect(vi.mocked(getRoom).mock.calls.every(([, token]) => token === null)).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("");
     expect(window.localStorage.getItem(roomKey(EXPIRED))).toBeNull();
     expect(window.localStorage.getItem(roomKey(GONE))).toBeNull();
     expect(window.localStorage.getItem(roomKey(PARTICIPANT))).not.toBeNull();
@@ -87,13 +88,32 @@ describe("이 기기에서 만든 방", () => {
 
   it("조회에 실패하면 기록을 보존하고 다시 불러올 수 있다", async () => {
     saveHost(FIRST);
+    const retry = Promise.withResolvers<Room>();
     vi.mocked(getRoom)
       .mockRejectedValueOnce(new ApiRequestError(502, "UNKNOWN", "실패"))
-      .mockResolvedValueOnce(room(FIRST, "2026-11-29T20:00:00Z"));
+      .mockReturnValueOnce(retry.promise);
     renderList();
     const retryButton = await screen.findByRole("button", { name: "다시 불러오기" });
+    const fallbackLink = screen.getByRole("link", { name: new RegExp(FIRST) });
+    expect(fallbackLink.getAttribute("href")).toBe(`/r/${FIRST}`);
+    expect(screen.getByRole("status").textContent).toBe("");
     expect(window.localStorage.getItem(roomKey(FIRST))).not.toBeNull();
     fireEvent.click(retryButton);
+    expect(screen.getByRole("link", { name: new RegExp(FIRST) })).toBe(fallbackLink);
+    retry.resolve(room(FIRST, "2026-11-29T20:00:00Z"));
+    await screen.findByRole("link", { name: /에 만든 방/ });
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("방 정보를 다시 불러왔어요."));
+  });
+
+  it("같은 탭에서 바로 홈으로 돌아오면 최근 조회를 재사용한다", async () => {
+    saveHost(FIRST);
+    vi.mocked(getRoom).mockResolvedValue(room(FIRST, "2026-11-29T20:00:00Z"));
+    const client = new QueryClient();
+    const { unmount } = renderList(client);
     await screen.findByRole("link");
+    unmount();
+    renderList(client);
+    await screen.findByRole("link");
+    expect(getRoom).toHaveBeenCalledTimes(1);
   });
 });

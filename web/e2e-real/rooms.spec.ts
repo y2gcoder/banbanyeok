@@ -275,10 +275,20 @@ test("홈에서 이 기기로 만든 방 두 개를 다시 열고, 지운 방은
   const region = page.getByRole("region", { name: "이 기기에서 만든 방" });
   const first = await createRoom(page);
   const second = await createRoom(page, { origin: { query: "홍대입구", option: /^홍대입구\s?2호선/ } });
+  await expect(page.getByRole("heading", { name: "내가 만든 방" })).toBeVisible();
   const goHome = () => page.getByRole("link", { name: "반반역", exact: true }).click();
 
+  const secondApiPath = `/api/v1/rooms/${second}`;
+  await page.route(`**${secondApiPath}`, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
   await goHome();
   await expect(region.getByRole("link")).toHaveCount(2);
+  const secondLink = region.getByRole("link", { name: new RegExp(second) });
+  await expect(secondLink).toHaveAttribute("href", `/r/${second}`);
+  await expect(secondLink).toContainText("방 정보를 불러오지 못했어요.");
+  const retried = page.waitForRequest((request) => new URL(request.url()).pathname === secondApiPath);
+  await region.getByRole("button", { name: "다시 불러오기" }).click();
+  expect(await (await retried).headerValue("authorization")).toBeNull();
+  await expect(secondLink).toContainText("에 만든 방");
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 740 });
   expect(await region.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);

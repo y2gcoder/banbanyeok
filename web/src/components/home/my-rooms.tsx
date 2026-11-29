@@ -29,18 +29,21 @@ async function getHostedRoom(roomId: string, signal: AbortSignal) {
   const hostToken = loadRoomRecord(roomId)?.hostToken;
   if (!hostToken) return null;
   try {
-    const room = await getRoom(roomId, hostToken, { signal });
+    const room = await getRoom(roomId, null, { signal });
     return { roomId, createdAt: room.createdAt, expiresAt: room.expiresAt, status: roomStatus(room) };
   } catch (error) {
-    if (!isRoomGone(error)) throw error;
-    // 이 방의 방장 토큰에 대한 404다. 요청 중 다른 탭이 바꾼 방장 기록은 남긴다.
-    if (!signal.aborted && loadRoomRecord(roomId)?.hostToken === hostToken) removeRoomRecord(roomId);
+    if (signal.aborted) throw error;
+    // 일시적으로 확인할 수 없는 방은 이 기기가 아는 링크를 남긴다.
+    if (!isRoomGone(error)) return { roomId, createdAt: undefined, expiresAt: undefined, status: null };
+    // 방의 존재 여부는 토큰과 무관하다. 요청 중 다른 탭이 바꾼 방장 기록은 남긴다.
+    if (loadRoomRecord(roomId)?.hostToken === hostToken) removeRoomRecord(roomId);
     return null;
   }
 }
 
 export function MyRooms() {
   const [ids, setIds] = useState<string[]>([]);
+  const [retryAnnouncement, setRetryAnnouncement] = useState("");
   useEffect(() => {
     const refresh = () => setIds(hostedRoomIds());
     const onStorage = (event: StorageEvent) => {
@@ -59,7 +62,9 @@ export function MyRooms() {
     queries: ids.map((id) => ({
       queryKey: ["hosted-room", id] as const,
       queryFn: ({ signal }: { signal: AbortSignal }) => getHostedRoom(id, signal),
-      staleTime: 0,
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
       retry: false,
     })),
   });
@@ -69,66 +74,82 @@ export function MyRooms() {
       (a, b) =>
         (Date.parse(b.createdAt ?? "") || 0) - (Date.parse(a.createdAt ?? "") || 0) || a.roomId.localeCompare(b.roomId),
     );
-  const failed = queries.filter((query) => query.isError && !query.isFetching);
+  const failed = queries.filter((query) => query.data?.status === null);
+  const retrying = failed.some((query) => query.isFetching);
   const loading = queries.some((query) => query.isPending);
-  if (rooms.length === 0 && failed.length === 0 && !loading) return null;
+
+  async function retryRooms() {
+    setRetryAnnouncement("방 정보를 다시 불러오는 중이에요.");
+    const results = await Promise.all(failed.map((query) => query.refetch()));
+    setRetryAnnouncement(
+      results.some((result) => result.data?.status === null)
+        ? "일부 방 정보를 다시 불러오지 못했어요."
+        : "방 정보를 다시 불러왔어요.",
+    );
+  }
 
   return (
-    <section
-      aria-labelledby="my-rooms-title"
-      className="min-w-0 rounded-2xl border border-rule-strong bg-surface p-4 wide:p-5"
-    >
-      <h2 id="my-rooms-title" className="text-base font-bold text-ink">
-        이 기기에서 만든 방
-      </h2>
-      {rooms.length > 0 && (
-        <ul className="mt-2 divide-y divide-rule">
-          {rooms.map(({ roomId, createdAt, expiresAt, status }) => (
-            <li key={roomId}>
-              <Link
-                href={roomPath(roomId)}
-                prefetch={false}
-                className="flex min-h-12 items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-ink hover:bg-platform focus-visible:-outline-offset-2"
-              >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-sm font-bold">
-                    {createdAt ? (
-                      <>
-                        <time dateTime={createdAt}>{dateAndTime.format(new Date(createdAt))}</time>에 만든 방
-                      </>
-                    ) : (
-                      `방 ${roomId}`
-                    )}
-                  </span>
-                  <span className="text-sm text-ink-soft">
-                    {status} · <time dateTime={expiresAt}>{date.format(new Date(expiresAt))}</time> 만료
-                  </span>
-                  {createdAt && <span className="text-xs text-ink-soft">방 {roomId}</span>}
-                </div>
-                <ChevronRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p role="status" className={loading || failed.length > 0 ? "mt-2 text-sm text-ink-soft" : "sr-only"}>
-        {failed.length > 0
-          ? "방 정보를 불러오지 못했어요."
-          : loading
-            ? "방 정보를 불러오는 중이에요."
-            : `이 기기에서 만든 방 ${rooms.length}개`}
+    <>
+      <p role="status" className="sr-only">
+        {retryAnnouncement}
       </p>
-      {failed.length > 0 && (
-        <button
-          type="button"
-          className="min-h-11 rounded-sm text-sm font-bold text-ink underline underline-offset-4"
-          onClick={() => {
-            for (const query of failed) void query.refetch();
-          }}
+      {(rooms.length > 0 || loading) && (
+        <section
+          aria-labelledby="my-rooms-title"
+          className="min-w-0 rounded-2xl border border-rule-strong bg-surface p-4 wide:p-5"
         >
-          다시 불러오기
-        </button>
+          <h2 id="my-rooms-title" className="text-base font-bold text-ink">
+            이 기기에서 만든 방
+          </h2>
+          {rooms.length > 0 && (
+            <ul className="mt-2 divide-y divide-rule">
+              {rooms.map(({ roomId, createdAt, expiresAt, status }) => (
+                <li key={roomId}>
+                  <Link
+                    href={roomPath(roomId)}
+                    prefetch={false}
+                    className="flex min-h-12 items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-ink hover:bg-platform focus-visible:-outline-offset-2"
+                  >
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-sm font-bold">
+                        {createdAt ? (
+                          <>
+                            <time dateTime={createdAt}>{dateAndTime.format(new Date(createdAt))}</time>에 만든 방
+                          </>
+                        ) : (
+                          `방 ${roomId}`
+                        )}
+                      </span>
+                      <span className="text-sm text-ink-soft">
+                        {status ?? "방 정보를 불러오지 못했어요."}
+                        {expiresAt && (
+                          <>
+                            {" "}
+                            · <time dateTime={expiresAt}>{date.format(new Date(expiresAt))}</time> 만료
+                          </>
+                        )}
+                      </span>
+                      {createdAt && <span className="text-xs text-ink-soft">방 {roomId}</span>}
+                    </div>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {loading && <p className="mt-2 text-sm text-ink-soft">방 정보를 불러오는 중이에요.</p>}
+          {failed.length > 0 && (
+            <button
+              type="button"
+              className="min-h-11 rounded-sm text-sm font-bold text-ink underline underline-offset-4"
+              disabled={retrying}
+              onClick={() => void retryRooms()}
+            >
+              {retrying ? "다시 불러오는 중…" : "다시 불러오기"}
+            </button>
+          )}
+        </section>
       )}
-    </section>
+    </>
   );
 }
