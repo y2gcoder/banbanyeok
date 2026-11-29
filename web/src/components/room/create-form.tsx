@@ -51,6 +51,9 @@ const FAVOR_TARGETS: readonly { target: FavorTargetChoice; label: string; hint: 
 
 const COUNTS = [2, 3, 4] as const;
 
+/** 사용자가 직접 건드린 칸. 늦게 도착한 '이 모임 다시 만들기' 계획은 이 칸을 덮지 않는다(#268과 같은 원칙). */
+type EditedField = "nickname" | "station" | "mode" | "favorTarget" | "when" | "expectedCount";
+
 /**
  * 방 만들기(방장). 만들면 방장 토큰·참여자 토큰을 이 기기에 저장하고 방 화면으로 간다.
  * 홈의 '이 모임 다시 만들기'(`RoomPlanProvider`)가 계획을 주면 지난 방의 방장 칸·추천 기준·시간대·예상 인원으로 채운다(약속일·시각은 채우지 않는다).
@@ -69,14 +72,17 @@ export function CreateRoomForm({
   const [host, setHost] = useState<ParticipantFormValue>({ nickname: "", station: null });
   const hasInitialStationSearch = useRef(false);
   const hasInitialNickname = useRef(false);
+  const edited = useRef(new Set<EditedField>());
   const readInitialNickname = useCallback((input: HTMLInputElement | null) => {
     if (!input || input.value === input.defaultValue) return;
     const nickname = input.value;
     hasInitialNickname.current = true;
+    edited.current.add("nickname");
     setHost((current) => ({ ...current, nickname }));
   }, []);
   const markInitialStationSearch = useCallback(() => {
     hasInitialStationSearch.current = true;
+    edited.current.add("station");
   }, []);
   const [mode, setMode] = useState<Mode>("fair");
   const [favorTarget, setFavorTarget] = useState<FavorTargetChoice>("host");
@@ -124,21 +130,23 @@ export function CreateRoomForm({
 
   useEffect(() => {
     if (!recreate) return;
-    // 수화 전에 직접 넣은 이름·출발역은 지난 방의 값보다 앞선다(기억해 둔 '나'와 같은 규칙, #268).
+    // 수화 전이든 불러오는 동안이든 사용자가 직접 넣은 값은 지난 방의 값보다 앞선다(#268).
+    const keep = (field: EditedField) => edited.current.has(field);
     const last = recreate.host;
     if (last) {
-      const keepStation = hasInitialStationSearch.current;
-      if (last.station && !keepStation) adopt(last.station.region);
+      if (last.station && !keep("station")) adopt(last.station.region);
       setHost((current) => ({
-        nickname: hasInitialNickname.current ? current.nickname : last.nickname,
-        station: keepStation ? current.station : last.station,
+        nickname: keep("nickname") ? current.nickname : last.nickname,
+        station: keep("station") ? current.station : last.station,
       }));
     }
-    setMode(recreate.mode);
-    setFavorTarget(recreate.favorTarget);
-    setWhen({ ...NO_MEETING_WHEN, band: recreate.band });
-    setExpectedCount(recreate.expectedCount);
-    if (recreate.expectedCount !== null && countDetails.current) countDetails.current.open = true;
+    if (!keep("mode")) setMode(recreate.mode);
+    if (!keep("favorTarget")) setFavorTarget(recreate.favorTarget);
+    if (!keep("when")) setWhen({ ...NO_MEETING_WHEN, band: recreate.band });
+    if (!keep("expectedCount")) {
+      setExpectedCount(recreate.expectedCount);
+      if (recreate.expectedCount !== null && countDetails.current) countDetails.current.open = true;
+    }
   }, [recreate, adopt]);
 
   // 화면을 연 채로 자정을 넘길 수 있다. 칩을 누를 때·제출할 때·화면으로 돌아올 때·1분마다 서울 날짜를 다시 읽는다.
@@ -222,6 +230,10 @@ export function CreateRoomForm({
     // 방 만들기 버튼을 활성화했을 때만 저장한다. 입력 중 발생하는 브라우저의 폼 제출은 취소한다.
     <form
       onSubmit={(event) => event.preventDefault()}
+      // 출발역 칸에 검색어만 치고 아직 고르지 않은 것도 직접 넣은 값이다.
+      onInputCapture={(event) => {
+        if ((event.target as HTMLElement).id === `${id}-host-station`) edited.current.add("station");
+      }}
       method="post"
       noValidate
       className={cn("flex min-w-0 flex-col gap-5", className)}
@@ -233,6 +245,8 @@ export function CreateRoomForm({
         onSwitchRegion={regionChoice.request}
         value={host}
         onChange={(patch) => {
+          if ("nickname" in patch) edited.current.add("nickname");
+          if ("station" in patch) edited.current.add("station");
           setProblem(null);
           setHost((current) => ({ ...current, ...patch }));
         }}
@@ -260,7 +274,10 @@ export function CreateRoomForm({
                   name={`${id}-mode`}
                   value={option.mode}
                   checked={mode === option.mode}
-                  onChange={() => setMode(option.mode)}
+                  onChange={() => {
+                    edited.current.add("mode");
+                    setMode(option.mode);
+                  }}
                   className="mt-1 size-4 shrink-0 accent-[var(--ink)]"
                 />
                 <span className="flex flex-col gap-0.5">
@@ -277,7 +294,10 @@ export function CreateRoomForm({
                         key={target}
                         type="button"
                         aria-pressed={favorTarget === target}
-                        onClick={() => setFavorTarget(target)}
+                        onClick={() => {
+                          edited.current.add("favorTarget");
+                          setFavorTarget(target);
+                        }}
                         className={cn(
                           "inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-[15px] font-semibold",
                           favorTarget === target
@@ -306,6 +326,7 @@ export function CreateRoomForm({
         today={today}
         value={when}
         onChange={(update) => {
+          edited.current.add("when");
           setProblem(null);
           const fresh = todayInSeoul();
           setToday(fresh);
@@ -323,7 +344,10 @@ export function CreateRoomForm({
                   key={count ?? "none"}
                   type="button"
                   aria-pressed={expectedCount === count}
-                  onClick={() => setExpectedCount(count)}
+                  onClick={() => {
+                    edited.current.add("expectedCount");
+                    setExpectedCount(count);
+                  }}
                   className={cn(
                     "h-11 rounded-full border px-4 text-[15px] font-semibold",
                     expectedCount === count

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeEntry } from "@/components/home/home-entry";
 import { CreateRoomForm } from "@/components/room/create-form";
@@ -121,18 +122,30 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
     expect(screen.queryByDisplayValue("지영")).toBeNull();
   });
 
-  it("불러오는 동안은 입력과 탭을 막고, 채운 뒤에 알린다(늦게 온 계획이 그사이 입력을 덮어쓰지 않게)", async () => {
-    hostRecord();
+  it("불러오는 동안은 탭만 막고, 그사이 직접 넣은 값은 늦게 온 계획이 덮지 않는다", async () => {
+    hostRecord(3);
     let resolve: (value: Room) => void = () => {};
     getRoom.mockReturnValue(new Promise<Room>((r) => (resolve = r)));
+    const user = userEvent.setup();
     renderHome();
     expect(await screen.findByText("지난 모임의 입력을 불러오는 중이에요…")).toBeInTheDocument();
-    expect(panel("각자 입력")).toHaveAttribute("inert");
     expect(screen.getByRole("tablist", { hidden: true })).toHaveAttribute("inert");
-    resolve(room([host, person("지영", {})]));
+    const own = panel("각자 입력");
+    expect(own).not.toHaveAttribute("inert");
+    await user.type(within(own).getByRole("textbox", { name: "내 이름 (선택)" }), "지우");
+    await user.click(within(own).getByRole("radio", { name: /^누구 쪽으로/ }));
+    // 역 검색어는 고르지 않은 채 둔다. 목록이 열린 동안 나머지 칸은 접근성 트리에서 가려져 아래는 hidden으로 찾는다.
+    await user.type(within(own).getByRole("combobox", { name: "내 출발역" }), "홍대입구");
+    resolve(room([host, person("지영", {})], { mode: "fast" }));
     expect(await screen.findByText("지난 모임의 입력으로 채웠어요. 약속 날짜는 새로 골라 주세요.")).toBeInTheDocument();
-    expect(panel("각자 입력")).not.toHaveAttribute("inert");
-    expect(screen.getByRole("tablist")).not.toHaveAttribute("inert");
+    expect(screen.getByRole("tablist", { hidden: true })).not.toHaveAttribute("inert");
+    const hidden = { hidden: true } as const;
+    expect(within(own).getByRole("textbox", { ...hidden, name: "내 이름 (선택)" })).toHaveValue("지우");
+    expect(within(own).getByLabelText("내 출발역")).toHaveValue("홍대입구");
+    expect(within(own).getByRole("radio", { ...hidden, name: /^누구 쪽으로/ })).toBeChecked();
+    // 건드리지 않은 칸은 지난 방으로 채운다.
+    expect(within(own).getByRole("radio", { ...hidden, name: /^저녁/ })).toBeChecked();
+    expect(within(own).getByRole("button", { ...hidden, name: "3명" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("방이 만료됐으면 이 기기에 남긴 설정으로 채운다", async () => {

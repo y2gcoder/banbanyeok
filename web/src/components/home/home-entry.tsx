@@ -32,7 +32,8 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
   const [hasOpenedAll, setHasOpenedAll] = useState(false);
   const recreate = useRecreatePlan();
   const plan = recreate.status === "ready" ? recreate.plan : null;
-  // 지난 모임을 불러오는 동안은 입력을 막는다. 그사이 고친 값을 도착한 계획이 덮어쓰지 않게 한다.
+  // 지난 모임을 불러오는 동안은 탭만 막는다. 입력 칸을 막으면 포커스가 빠지며 고르지 않은 역 검색어가 지워진다.
+  // 그사이 직접 넣은 값은 폼이 지키고(create-form.tsx), 도착한 계획은 나머지 칸만 채운다.
   const loading = recreate.status === "loading";
 
   useEffect(() => {
@@ -101,7 +102,7 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
       <Tabs.Panel
         value="room"
         keepMounted
-        inert={tab !== "room" || loading}
+        inert={tab !== "room"}
         aria-hidden={tab !== "room" || undefined}
         className="rounded-b-2xl focus-visible:-outline-offset-2"
       >
@@ -117,7 +118,7 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
       <Tabs.Panel
         value="all"
         keepMounted
-        inert={tab !== "all" || loading}
+        inert={tab !== "all"}
         aria-hidden={tab !== "all" || undefined}
         className="rounded-b-2xl focus-visible:-outline-offset-2"
       >
