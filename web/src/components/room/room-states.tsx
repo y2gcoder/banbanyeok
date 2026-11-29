@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { withJosa } from "@/lib/display/korean";
 import { NEW_ROOM_PATH } from "@/lib/room/id";
 import { cn } from "@/lib/utils";
+import { RecreateLink } from "./recreate-link";
 import { ROOM_MAIN, ROOM_SIDE } from "./room-layout";
 
 const SHELL = "mx-auto grid min-h-dvh w-full max-w-md content-start gap-5 px-gutter pt-5 pb-10";
@@ -79,8 +80,10 @@ export function RoomLoading() {
   );
 }
 
-/** 없는 방·만료된 방·삭제된 방은 서버가 같은 404로 답한다. */
-export function RoomGone() {
+/**
+ * 없는 방·만료된 방·삭제된 방은 서버가 같은 404로 답한다. [recreateRoomId]는 이 기기가 만든 방이라 설정이 남아 있을 때만 온다.
+ */
+export function RoomGone({ recreateRoomId = null }: { recreateRoomId?: string | null }) {
   return (
     <RoomShell>
       <section role="alert" className="flex flex-col gap-3 rounded-2xl border border-rule bg-surface p-5">
@@ -88,13 +91,22 @@ export function RoomGone() {
         <p className="text-[15px] text-ink-soft">
           링크가 잘못됐거나, 방장이 방을 지웠거나, 기간이 끝나 사라진 방이에요.
         </p>
+        {recreateRoomId ? (
+          <p className="text-[15px] text-ink-soft">
+            이 기기에서 만든 방이에요. 그때 고른 추천 기준과 시간대로 새 방을 채울 수 있어요.
+          </p>
+        ) : null}
         <div className="flex flex-col gap-2 pt-1">
-          <Link
-            href={NEW_ROOM_PATH}
-            className="inline-flex h-12 items-center justify-center rounded-xl bg-primary text-[16px] font-bold text-primary-foreground"
-          >
-            새 방 만들기
-          </Link>
+          {recreateRoomId ? (
+            <RecreateLink roomId={recreateRoomId} primary />
+          ) : (
+            <Link
+              href={NEW_ROOM_PATH}
+              className="inline-flex h-12 items-center justify-center rounded-xl bg-primary text-[16px] font-bold text-primary-foreground"
+            >
+              새 방 만들기
+            </Link>
+          )}
           <Link
             href="/"
             className="inline-flex h-11 items-center justify-center rounded-xl text-[15px] font-semibold text-ink-soft"

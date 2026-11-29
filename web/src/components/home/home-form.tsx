@@ -18,10 +18,11 @@ import { loadRememberedMe, saveRememberedMe } from "@/lib/form/remember";
 import { MAX_NICKNAME_CODE_POINTS, MAX_PEOPLE, MIN_PEOPLE } from "@/lib/link/codec";
 import { meetingForSlot, toFilledRoomRequest } from "@/lib/room/draw-room";
 import { isDrawRoomUnsupported, roomErrorMessage } from "@/lib/room/errors";
+import type { FilledPlan } from "@/lib/room/recreate";
 import { REGIONS_ENABLED, type Station, stationByCode } from "@/lib/stations";
 import { blockedReason, type StationScope } from "@/lib/stations/scope";
 import { formatMeetingDay, todayInSeoul } from "@/lib/when/dates";
-import { DEFAULT_SLOT, slotNow, type TimeSlot } from "@/lib/when/time-slot";
+import { DEFAULT_SLOT, slotNow, slotOf, splitSlot, type TimeSlot } from "@/lib/when/time-slot";
 
 /**
  * 이름 칸의 안내 문구(placeholder)와 칸 이름. **표시 이름이 아니다**: 결과·공유 화면의 이름은 서버가 만든 label이다
@@ -41,7 +42,11 @@ function rowsFor(stations: readonly Station[]): Row[] {
   return rows;
 }
 
-export function HomeForm() {
+/**
+ * '방장이 입력' 홈 입력. [recreate]가 오면 지난 방의 방장 칸과 방장이 넣은 칸, 추천 기준, 시간대로 채운다. 요일은 지금 기준 그대로 둔다
+ * (지난 약속의 날짜는 채우지 않는다).
+ */
+export function HomeForm({ recreate = null }: { recreate?: FilledPlan | null }) {
   const formId = useId();
   const startedAt = useRef(0);
   const [rows, setRows] = useState<Row[]>(() => [emptyRow(0), emptyRow(1)]);
@@ -112,6 +117,24 @@ export function HomeForm() {
       );
     }
   }, [adopt]);
+
+  useEffect(() => {
+    if (!recreate) return;
+    if (recreate.rows.length > 0) {
+      const region = recreate.rows.find((row) => row.station)?.station?.region;
+      if (region) adopt(region);
+      const rows: Row[] = recreate.rows.map((row, key) => ({ key, ...row }));
+      while (rows.length < MIN_PEOPLE) rows.push(emptyRow(rows.length));
+      setRows(rows);
+      setHostKey(recreate.hostIndex);
+    }
+    setMode(recreate.mode);
+    const { band } = recreate;
+    if (band) {
+      setSlot((current) => slotOf(splitSlot(current).day, band));
+      setSlotIsNow(false);
+    }
+  }, [recreate, adopt]);
 
   useEffect(() => {
     if (focusKey === null) return;

@@ -2,6 +2,7 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import { type ReactNode, useEffect, useState } from "react";
+import { RoomPlanProvider, useRecreatePlan } from "@/components/common/recreate-plan";
 import { RegionProvider } from "@/components/common/region-choice";
 import { SupportedLinesDisclosure } from "@/components/common/supported-lines";
 import { parsePrefill, parseRestore } from "@/lib/form/prefill";
@@ -29,6 +30,8 @@ const TAB_CLASS =
 export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
   const [tab, setTab] = useState<"room" | "all">("room");
   const [hasOpenedAll, setHasOpenedAll] = useState(false);
+  const recreate = useRecreatePlan();
+  const plan = recreate.status === "ready" ? recreate.plan : null;
 
   useEffect(() => {
     // 정적 홈을 유지하면서 출발역이 담긴 링크와 결과의 ‘다시 입력’만 방장이 입력으로 연다.
@@ -38,6 +41,16 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
       setHasOpenedAll(true);
     }
   }, []);
+
+  // 방 결과의 '이 모임 다시 만들기'는 지난 방을 만든 입력 방식의 탭을 연다.
+  useEffect(() => {
+    if (plan?.kind === "filled") {
+      setTab("all");
+      setHasOpenedAll(true);
+    } else if (plan?.kind === "room") {
+      setTab("room");
+    }
+  }, [plan]);
 
   return (
     <Tabs.Root
@@ -67,6 +80,14 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
           </Tabs.Tab>
         ))}
       </Tabs.List>
+      {/* 알림 영역은 늘 그려 두고 내용만 채운다(스크린리더가 읽게). */}
+      <p role="status" className="text-sm text-ink-soft not-empty:px-4 not-empty:pt-4 wide:not-empty:px-5">
+        {recreate.status === "loading"
+          ? "지난 모임의 입력을 불러오는 중이에요…"
+          : recreate.status === "failed"
+            ? "지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요."
+            : null}
+      </p>
 
       <Tabs.Panel
         value="room"
@@ -79,7 +100,7 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
           <p className="text-sm text-ink-soft">초대 링크로 각자 출발역을 넣어요.</p>
           <RegionProvider>
             <SupportedLinesDisclosure />
-            {roomForm}
+            <RoomPlanProvider plan={plan?.kind === "room" ? plan : null}>{roomForm}</RoomPlanProvider>
           </RegionProvider>
         </div>
       </Tabs.Panel>
@@ -95,7 +116,7 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
           <p className="text-sm text-ink-soft">내 출발역과 친구의 출발역을 함께 넣어요.</p>
           <RegionProvider>
             <SupportedLinesDisclosure />
-            {hasOpenedAll ? <HomeForm /> : null}
+            {hasOpenedAll ? <HomeForm recreate={plan?.kind === "filled" ? plan : null} /> : null}
           </RegionProvider>
         </div>
       </Tabs.Panel>

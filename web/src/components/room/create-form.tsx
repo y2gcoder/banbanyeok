@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { DicesIcon, UserIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useRoomPlan } from "@/components/common/recreate-plan";
 import { RegionPicker, useRegionChoice } from "@/components/common/region-choice";
 import { useIdempotencyKey } from "@/components/common/use-idempotency-key";
 import { slowMessage, useSlowStage } from "@/components/common/use-slow-hint";
@@ -16,12 +17,13 @@ import { loadRememberedMe, saveRememberedMe } from "@/lib/form/remember";
 import { roomErrorMessage } from "@/lib/room/errors";
 import { roomPath } from "@/lib/room/id";
 import { type FavorTargetChoice, type ParticipantFormValue, toCreateRoomRequest } from "@/lib/room/input";
+import { saveRoomSettings } from "@/lib/room/recreate-settings";
 import { canStoreRoomTokens, keepUntilFrom, saveRoomRecord } from "@/lib/room/tokens";
 import { REGIONS_ENABLED, stationByCode } from "@/lib/stations";
 import { blockedReason, type StationScope } from "@/lib/stations/scope";
 import { cn } from "@/lib/utils";
 import { todayInSeoul } from "@/lib/when/dates";
-import { slotForMeeting } from "@/lib/when/time-slot";
+import { bandOfTime, slotForMeeting } from "@/lib/when/time-slot";
 import { keepDayAcrossMidnight, type MeetingWhen, MeetingWhenFields, NO_MEETING_WHEN } from "./meeting-when-fields";
 import { ParticipantFields } from "./participant-fields";
 
@@ -49,7 +51,10 @@ const FAVOR_TARGETS: readonly { target: FavorTargetChoice; label: string; hint: 
 
 const COUNTS = [2, 3, 4] as const;
 
-/** 방 만들기(방장). 만들면 방장 토큰·참여자 토큰을 이 기기에 저장하고 방 화면으로 간다. */
+/**
+ * 방 만들기(방장). 만들면 방장 토큰·참여자 토큰을 이 기기에 저장하고 방 화면으로 간다.
+ * 홈의 '이 모임 다시 만들기'(`RoomPlanProvider`)가 계획을 주면 지난 방의 방장 칸·추천 기준·시간대·예상 인원으로 채운다(약속일·시각은 채우지 않는다).
+ */
 export function CreateRoomForm({
   className,
   preserveInitialInputs,
@@ -57,6 +62,7 @@ export function CreateRoomForm({
   className?: string;
   preserveInitialInputs?: boolean;
 }) {
+  const recreate = useRoomPlan();
   const router = useRouter();
   const id = useId();
   const keys = useIdempotencyKey();
@@ -77,6 +83,7 @@ export function CreateRoomForm({
   const [when, setWhen] = useState<MeetingWhen>(NO_MEETING_WHEN);
   const [expectedCount, setExpectedCount] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const countDetails = useRef<HTMLDetailsElement>(null);
   const [storable, setStorable] = useState(true);
   const [today, setToday] = useState("");
   // 권역(#180): 방의 권역은 방장 출발역의 권역이다. 바꾸면 고른 출발역을 지운다(있으면 먼저 묻는다).
@@ -115,6 +122,20 @@ export function CreateRoomForm({
     }
   }, [adopt]);
 
+  useEffect(() => {
+    if (!recreate) return;
+    const station = recreate.host?.station;
+    if (recreate.host) {
+      if (station) adopt(station.region);
+      setHost({ nickname: recreate.host.nickname, station: station ?? null });
+    }
+    setMode(recreate.mode);
+    setFavorTarget(recreate.favorTarget);
+    setWhen({ ...NO_MEETING_WHEN, band: recreate.band });
+    setExpectedCount(recreate.expectedCount);
+    if (recreate.expectedCount !== null && countDetails.current) countDetails.current.open = true;
+  }, [recreate, adopt]);
+
   // 화면을 연 채로 자정을 넘길 수 있다. 칩을 누를 때·제출할 때·화면으로 돌아올 때·1분마다 서울 날짜를 다시 읽는다.
   const refreshToday = useCallback((): string => {
     const fresh = todayInSeoul();
@@ -148,6 +169,12 @@ export function CreateRoomForm({
       });
       keys.renew();
       saveRememberedMe({ code: body.host.originCode, nickname: body.host.nickname ?? "" });
+      saveRoomSettings(created.roomId, {
+        kind: "room",
+        mode: body.mode,
+        band: body.meetingTime ? bandOfTime(body.meetingTime) : (body.meetingBand ?? null),
+        ...(body.expectedCount ? { expectedCount: body.expectedCount } : {}),
+      });
       track("room_created", {
         hidden_used: false,
         ...roomHashProperty({ roomId: created.roomId, roomHash: created.roomHash }),
@@ -280,7 +307,7 @@ export function CreateRoomForm({
           setWhen((current) => keepDayAcrossMidnight(update(current), fresh));
         }}
       />
-      <details className="rounded-xl border border-rule bg-surface p-3.5">
+      <details ref={countDetails} className="rounded-xl border border-rule bg-surface p-3.5">
         <summary className="-my-3 cursor-pointer py-3 text-[15px] font-bold text-ink">인원 정하기 (선택)</summary>
         <div className="mt-3 flex flex-col gap-4">
           <fieldset className="flex flex-col gap-1.5">
