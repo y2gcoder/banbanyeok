@@ -1,4 +1,4 @@
-import { gotoHydrated, pickStation, ROOM_URL, roomIdOf } from "./lib.mjs";
+import { gotoHydrated, pickStation, ROOM_PREVIEW_URL, ROOM_URL, roomIdOf } from "./lib.mjs";
 
 // features/room-join.md: 방장이 방을 만들고, 친구가 받은 링크로 참여한다. 방장 화면은 새로고침 없이 갱신된다.
 export default async ({ page, step, expect, db, newPerson, note }) => {
@@ -11,6 +11,15 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     await panel.getByRole("textbox", { name: "내 이름 (선택)" }).fill("민수");
     await pickStation(page, "내 출발역", "강남", /^강남\s?2호선/);
   });
+  // 공유 번호는 방 미리보기 응답으로 온다. 응답을 붙잡아 두면 응답 전 복사(기본 링크)와 응답 뒤 복사(버전 링크)를 차례로 본다.
+  const previewRequested = Promise.withResolvers();
+  const releasePreview = Promise.withResolvers();
+  const holdPreview = async (route) => {
+    previewRequested.resolve();
+    await releasePreview.promise;
+    await route.continue();
+  };
+  await page.route(ROOM_PREVIEW_URL, holdPreview);
   await step("host-waiting", async () => {
     const create = panel.getByRole("button", { name: "방 만들기" });
     if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await create.tap();
@@ -20,15 +29,34 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     await expect(page.getByText("두 명 이상 들어오면 결과를 볼 수 있어요.")).toBeVisible();
   });
   const roomId = roomIdOf(page);
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  const copyLink = async () => {
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await page.getByRole("button", { name: /^링크 복사/ }).click();
+    return clipboard();
+  };
 
-  await step("host-copies-link", async () => {
+  await step("host-copies-invite-link", async () => {
+    await previewRequested.promise;
     await page.getByRole("button", { name: "링크 복사" }).click();
     await expect(page.getByRole("button", { name: "링크 복사됨" })).toBeVisible();
+    await expect.poll(clipboard, { message: "미리보기 응답 전에는 기본 초대 링크" }).toBe(page.url());
   });
-  const link = await page.evaluate(() => navigator.clipboard.readText());
-  const { search } = new URL(link);
-  expect(search).toMatch(/^\?sv=\d+&pv=\d+$/);
-  expect(link).toBe(`${page.url()}${search}`);
+  note("invite-link", await clipboard());
+
+  let link = "";
+  await step("host-copies-versioned-link", async () => {
+    const ready = page.waitForResponse((r) => r.ok() && r.request().method() === "GET" && ROOM_PREVIEW_URL.test(r.url()));
+    releasePreview.resolve();
+    const version = (await (await ready).json()).room?.shareVersion;
+    expect(Number.isSafeInteger(version) && version >= 1, "미리보기 응답의 공유 번호").toBe(true);
+    await expect
+      .poll(async () => (link = await copyLink()), { message: "응답 뒤에는 버전 링크" })
+      .toMatch(new RegExp(`\\?sv=${version}&pv=\\d+$`));
+    const { search } = new URL(link);
+    expect(link).toBe(`${page.url()}${search}`);
+  });
+  await page.unroute(ROOM_PREVIEW_URL, holdPreview);
   note("shared-link", link);
 
   const friend = await newPerson();

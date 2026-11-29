@@ -13,3 +13,4 @@ export async function gotoHydrated(page, path) {
 
 export const ROOM_URL = /\/r\/([0-9a-hjkmnp-tv-z]{10})$/;
 export const roomIdOf = (page) => new URL(page.url()).pathname.split("/").pop();
+export const ROOM_PREVIEW_URL = /\/api\/v1\/rooms\/[0-9a-hjkmnp-tv-z]{10}\/preview(?:\?.*)?$/;
