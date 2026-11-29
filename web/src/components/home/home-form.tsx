@@ -50,9 +50,12 @@ function rowsFor(stations: readonly Station[]): Row[] {
 export function HomeForm({
   recreate = null,
   locked = false,
+  lockNoteId,
 }: {
   recreate?: Applied<FilledPlan> | null;
   locked?: boolean;
+  /** 잠근 이유를 적은 요소의 id. 역 목록이 열려 나머지가 가려져도 역 칸의 설명으로 읽힌다. */
+  lockNoteId?: string | undefined;
 }) {
   const formId = useId();
   const startedAt = useRef(0);
@@ -275,6 +278,7 @@ export function HomeForm({
                   </label>
                   <StationField
                     id={stationId}
+                    {...(lockNoteId ? { describedBy: lockNoteId } : {})}
                     value={row.station}
                     onChange={(station) => update(row.key, { station })}
                     scope={scope}

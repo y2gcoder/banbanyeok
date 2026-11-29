@@ -126,12 +126,54 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
     expect(screen.queryByDisplayValue("지영")).toBeNull();
   });
 
-  it("다시 조회하는 동안은 방 만들기를 잠그고 이유를 보인다", async () => {
+  it("다시 조회하는 동안은 방 만들기를 잠그고, 역 칸의 설명으로도 이유를 읽을 수 있다", async () => {
     hostRecord();
     getRoom.mockReturnValue(new Promise<Room>(() => {}));
     renderHome();
     expect(await screen.findByText(/지난 모임의 입력을 불러오는 중이에요/)).toBeInTheDocument();
-    expect(within(panel("각자 입력")).getByRole("button", { name: "지난 모임을 불러오는 중…" })).toBeDisabled();
+    const own = panel("각자 입력");
+    expect(within(own).getByRole("button", { name: "지난 모임을 불러오는 중…" })).toBeDisabled();
+    // 역 목록이 열리면 나머지는 가려지지만 역 칸의 설명은 남는다.
+    expect(within(own).getByRole("combobox", { name: "내 출발역" })).toHaveAccessibleDescription(
+      /지난 모임의 입력을 불러오는 중이에요/,
+    );
+  });
+
+  describe("조회가 끝나지 않거나 연결이 끊기면 실패를 알리고 잠금을 푼다", () => {
+    const abortable = (_id: string, _token: string | null, { signal }: { signal: AbortSignal }) =>
+      new Promise<Room>((_, reject) =>
+        signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+      );
+
+    it("응답이 오지 않으면 10초 안에 풀린다", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        hostRecord();
+        getRoom.mockImplementation(abortable);
+        renderHome();
+        await screen.findByText(/지난 모임의 입력을 불러오는 중이에요/);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10_000);
+        });
+        expect(
+          await screen.findByText("지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요."),
+        ).toBeInTheDocument();
+        expect(within(panel("각자 입력")).getByRole("button", { name: "방 만들기" })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("네트워크 오류면 한 번만 다시 시도하고 풀린다", async () => {
+      hostRecord();
+      getRoom.mockRejectedValue(new TypeError("Failed to fetch"));
+      renderHome();
+      expect(
+        await screen.findByText("지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요.", {}, { timeout: 3000 }),
+      ).toBeInTheDocument();
+      expect(getRoom).toHaveBeenCalledTimes(2);
+      expect(within(panel("각자 입력")).getByRole("button", { name: "방 만들기" })).toBeInTheDocument();
+    });
   });
 
   describe("응답 전에 한 칸이라도 입력했으면 하나도 적용하지 않고 버튼으로 제안한다", () => {
@@ -205,7 +247,11 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
           await user.click(within(own).getByRole("radio", { name: /^공평하게/ }));
         },
       );
-      await user.click(screen.getByRole("button", { name: "지난 모임 설정으로 채우기" }));
+      const fill = screen.getByRole("button", { name: /^지난 모임 설정으로 채우기/ });
+      // 누르면 지금 입력이 지난 모임 값으로 바뀐다는 것을 이름과 안내 둘 다 드러낸다.
+      expect(fill).toHaveAccessibleName("지난 모임 설정으로 채우기. 지금 입력한 내용이 바뀝니다");
+      expect(screen.getByText(/아래 버튼으로 채우면 지금 입력한 내용이 바뀌어요/)).toBeInTheDocument();
+      await user.click(fill);
       expect(
         await screen.findByText("지난 모임의 입력으로 채웠어요. 약속 날짜는 새로 골라 주세요."),
       ).toBeInTheDocument();

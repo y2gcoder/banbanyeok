@@ -1,11 +1,10 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { getRoom } from "@/lib/api/rooms";
 import type { Room } from "@/lib/api/types";
-import { isRoomGone } from "@/lib/room/errors";
+import { isClientError, isRoomGone } from "@/lib/room/errors";
 import { normalizeRoomId } from "@/lib/room/id";
-import { roomQueryOptions } from "@/lib/room/queries";
 import { parseRecreate, planFromRoom, planFromSettings, type RecreatePlan, type RoomPlan } from "@/lib/room/recreate";
 import { peekRoomSettings, takeRoomSettings } from "@/lib/room/recreate-settings";
 import { loadRoomRecord } from "@/lib/room/tokens";
@@ -57,8 +56,24 @@ function initialState(): RecreateState {
  * 홈 주소가 `/?recreate=<방 ID>`면 지난 방으로 입력을 채운다. 같은 탭에서 넘겨받은 응답이 없으면 방 ID로 다시 조회하고, 404면 기기
  * 설정으로 채운다. 응답 전에 사용자가 한 칸이라도 입력했으면(`markInput`) 자동으로 적용하지 않고 `offered`로 둔다.
  */
+/** 다시 조회의 전체 대기 한도. 넘거나 연결이 끊기면 실패로 알리고 방 만들기 잠금을 푼다. */
+const RECREATE_FETCH_LIMIT_MS = 10_000;
+
+/**
+ * 지난 방을 직접 다시 받는다. 일반 방 캐시는 쓰지 않는다(지워진 방의 옛 응답으로 채우지 않게). React Query는 오프라인이면 요청을 멈춰
+ * 두므로 쓰지 않는다. 서버 오류·연결 실패만 한 번 다시 시도하고, 전체를 [RECREATE_FETCH_LIMIT_MS] 안에서 끝낸다.
+ */
+async function fetchRoomWithin(roomId: string, token: string | null, signal: AbortSignal): Promise<Room> {
+  try {
+    return await getRoom(roomId, token, { signal });
+  } catch (error) {
+    if (isClientError(error) || signal.aborted) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return getRoom(roomId, token, { signal });
+  }
+}
+
 export function useRecreatePlan() {
-  const queryClient = useQueryClient();
   const [state, setState] = useState<RecreateState>(initialState);
   const typed = useRef(false);
 
@@ -79,6 +94,8 @@ export function useRecreatePlan() {
     const settings = takeRoomSettings(roomId);
     if (!record?.hostToken && !settings) return;
     let active = true;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), RECREATE_FETCH_LIMIT_MS);
     setState({ status: "loading" });
     const settle = (plan: RecreatePlan | null) => {
       if (!active) return;
@@ -87,17 +104,16 @@ export function useRecreatePlan() {
       else setState({ status: "applied", applied: { plan } });
     };
     const token = record?.participantToken ?? record?.hostToken ?? null;
-    queryClient
-      .fetchQuery({
-        ...roomQueryOptions(roomId, token, record?.participantId ?? null),
-        staleTime: Number.POSITIVE_INFINITY,
-      })
+    fetchRoomWithin(roomId, token, controller.signal)
       .then((room) => settle(planFromRoom(room, settings, record?.expectedCount ?? null)))
-      .catch((error: unknown) => settle(settings && isRoomGone(error) ? planFromSettings(settings) : null));
+      .catch((error: unknown) => settle(settings && isRoomGone(error) ? planFromSettings(settings) : null))
+      .finally(() => clearTimeout(deadline));
     return () => {
       active = false;
+      clearTimeout(deadline);
+      controller.abort();
     };
-  }, [queryClient]);
+  }, []);
 
   const markInput = useCallback(() => {
     typed.current = true;
@@ -123,11 +139,18 @@ type RoomPlanValue = {
   applied: Applied<RoomPlan> | null;
   /** 방을 다시 조회하는 동안 방 만들기를 잠근다. */
   locked: boolean;
+  /** 잠근 이유를 적은 요소의 id. 역 목록이 열려 나머지가 가려져도 입력 칸의 설명으로 읽히게 한다. */
+  lockNoteId: string | undefined;
   /** 수화 전에 브라우저가 받은 입력도 '입력함'이다(#268). */
   markInput: () => void;
 };
 
-const RoomPlanContext = createContext<RoomPlanValue>({ applied: null, locked: false, markInput: () => {} });
+const RoomPlanContext = createContext<RoomPlanValue>({
+  applied: null,
+  locked: false,
+  lockNoteId: undefined,
+  markInput: () => {},
+});
 
 /** 홈이 '각자 입력' 폼(components/room)에 계획을 건넨다. 홈과 방 화면은 서로 import하지 않으므로 컨텍스트로 넘긴다. */
 export function RoomPlanProvider({ value, children }: { value: RoomPlanValue; children: ReactNode }) {

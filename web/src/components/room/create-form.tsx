@@ -62,7 +62,7 @@ export function CreateRoomForm({
   className?: string;
   preserveInitialInputs?: boolean;
 }) {
-  const { applied: recreate, locked, markInput } = useRoomPlan();
+  const { applied: recreate, locked, lockNoteId, markInput } = useRoomPlan();
   const router = useRouter();
   const id = useId();
   const keys = useIdempotencyKey();
@@ -77,6 +77,15 @@ export function CreateRoomForm({
       hasInitialNickname.current = true;
       markInput();
       setHost((current) => ({ ...current, nickname }));
+    },
+    [markInput],
+  );
+  // 수화 전에 고른 추천 기준은 화면에 남는다(수화는 사용자가 바꾼 checked를 두고 defaultChecked만 맞춘다). 상태도 그 선택으로 옮긴다.
+  const readInitialMode = useCallback(
+    (input: HTMLInputElement | null) => {
+      if (!input?.checked || input.defaultChecked) return;
+      markInput();
+      setMode(input.value as Mode);
     },
     [markInput],
   );
@@ -240,6 +249,7 @@ export function CreateRoomForm({
           setHost((current) => ({ ...current, ...patch }));
         }}
         personIndex={0}
+        {...(lockNoteId ? { stationDescribedBy: lockNoteId } : {})}
         {...(preserveInitialInputs
           ? { onInitialStationSearch: markInitialStationSearch, nicknameInputRef: readInitialNickname }
           : {})}
@@ -259,6 +269,7 @@ export function CreateRoomForm({
             >
               <label className="flex cursor-pointer items-start gap-3 p-3.5">
                 <input
+                  ref={preserveInitialInputs ? readInitialMode : undefined}
                   type="radio"
                   name={`${id}-mode`}
                   value={option.mode}

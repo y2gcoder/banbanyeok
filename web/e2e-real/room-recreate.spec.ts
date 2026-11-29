@@ -205,3 +205,108 @@ test("방장 기록이 없는 기기는 다시 만들기 주소를 열어도 방
   await expect(own.getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("");
   await other.close();
 });
+
+/** 방장 기기의 저장소를 옮긴 새 컨텍스트(새 탭과 같다). JS 청크를 캐시에서 읽지 않아 붙잡을 수 있다. */
+async function hostTab(page: Page, browser: import("@playwright/test").Browser) {
+  const context = await browser.newContext({ storageState: await page.context().storageState() });
+  return { context, host: await context.newPage() };
+}
+
+test("수화 전에 고른 추천 기준도 입력으로 세어, 응답이 와도 덮지 않는다", async ({ page, browser }) => {
+  const { roomId } = await createOwnRoom(page);
+  const { context, host } = await hostTab(page, browser);
+  const own = host.getByRole("tabpanel", { name: "각자 입력" });
+  const releaseChunks = Promise.withResolvers<void>();
+  const holdChunk = async (route: Route) => {
+    await releaseChunks.promise;
+    await route.continue();
+  };
+  await host.route("**/_next/static/**/*.js", holdChunk);
+  try {
+    await host.goto(`/?recreate=${roomId}`, { waitUntil: "commit" });
+    await host.getByRole("radio", { name: /^누구 쪽으로/ }).check();
+    const warm = host.waitForRequest((request) => request.url().endsWith("/api/healthz"));
+    releaseChunks.resolve();
+    await warm;
+  } finally {
+    releaseChunks.resolve();
+    await host.unroute("**/_next/static/**/*.js", holdChunk);
+  }
+  await expect(host.getByText(/먼저 입력하신 내용을 지키려고/)).toBeVisible();
+  await expect(own.getByRole("radio", { name: /^누구 쪽으로/ })).toBeChecked();
+  await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).not.toBeChecked();
+  await context.close();
+});
+
+test("다시 만든 뒤 원래 방이 지워졌으면, 뒤로가기로 돌아와도 지운 방의 이름·출발역을 채우지 않고 기기 설정을 쓴다", async ({
+  page,
+}) => {
+  await gotoHome(page);
+  await page.getByRole("tab", { name: "방장이 입력" }).click();
+  const all = page.getByRole("tabpanel", { name: "방장이 입력" });
+  await all.getByRole("textbox", { name: "1번째 사람 이름(선택)" }).fill("민수");
+  await pick(page, "민수의 출발역", "강남", /^강남\s?2호선/);
+  await all.getByRole("textbox", { name: "2번째 사람 이름(선택)" }).fill("지영");
+  await pick(page, "지영의 출발역", "홍대입구", /^홍대입구\s?2호선/);
+  await all.getByRole("radio", { name: /^저녁/ }).check();
+  await all.getByRole("button", { name: "방 만들기" }).click();
+  await expect(page).toHaveURL(ROOM_URL);
+  const roomId = roomIdOf(page);
+  await page.getByRole("link", { name: "이 모임 다시 만들기" }).click();
+  await expect(all.getByRole("combobox", { name: "지영의 출발역" })).toHaveValue("홍대입구");
+  await page.getByRole("link", { name: "반반역" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  const hostToken = await page.evaluate(
+    (id) => (JSON.parse(window.localStorage.getItem(`bby.room.${id}`) ?? "{}") as { hostToken?: string }).hostToken,
+    roomId,
+  );
+  const deleted = await page.request.delete(`/api/v1/rooms/${roomId}`, {
+    headers: { authorization: `Bearer ${hostToken}` },
+  });
+  expect(deleted.ok(), "방장 권한으로 원래 방을 지운다").toBe(true);
+
+  const gone = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/v1/rooms/${roomId}`);
+  await page.goBack();
+  expect((await gone).status(), "뒤로가기도 실제 방 응답을 확인한다").toBe(404);
+  await expect(page.getByText("지난 모임의 입력으로 채웠어요.", { exact: false })).toBeVisible();
+  await expect(all.getByRole("radio", { name: /^저녁/ })).toBeChecked();
+  await expect(all.getByRole("combobox", { name: "지영의 출발역" })).toHaveCount(0);
+  await expect(page.getByText("지영")).toHaveCount(0);
+});
+
+test("방 조회가 응답이 끝나지 않으면 실패를 알리고 방 만들기 잠금을 푼다", async ({ page, browser }) => {
+  test.setTimeout(45_000);
+  const { roomId } = await createOwnRoom(page);
+  const { context, host } = await hostTab(page, browser);
+  await host.route(`**/api/v1/rooms/${roomId}`, async () => {});
+  const own = host.getByRole("tabpanel", { name: "각자 입력" });
+  await host.goto(`/?recreate=${roomId}`);
+  await expect(own.getByRole("button", { name: "지난 모임을 불러오는 중…" })).toBeDisabled();
+  await expect(host.getByText("지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요.")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(own.getByRole("button", { name: "방 만들기" })).toBeEnabled();
+  await context.close();
+});
+
+test("방 조회 도중 연결이 끊기면 다시 연결될 때까지 기다리지 않고 실패를 알리며 잠금을 푼다", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(45_000);
+  const { roomId } = await createOwnRoom(page);
+  const { context, host } = await hostTab(page, browser);
+  const requested = Promise.withResolvers<Route>();
+  await host.route(`**/api/v1/rooms/${roomId}`, (route) => requested.resolve(route));
+  const own = host.getByRole("tabpanel", { name: "각자 입력" });
+  await host.goto(`/?recreate=${roomId}`);
+  const route = await requested.promise;
+  await context.setOffline(true);
+  await route.abort("internetdisconnected");
+  await expect(host.getByText("지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요.")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(own.getByRole("button", { name: "방 만들기" })).toBeEnabled();
+  await context.close();
+});

@@ -23,6 +23,8 @@ type Props = {
   /** 방 만들기의 "○○권으로 바꾸기". 방 참여·고치기에는 없다(방의 권역을 따른다). */
   onSwitchRegion?: (region: RegionId) => void;
   onInitialStationSearch?: () => void;
+  /** 출발역 칸의 설명으로 더 읽힐 요소의 id(예: 방 만들기가 잠긴 이유). */
+  stationDescribedBy?: string;
   nicknameInputRef?: (input: HTMLInputElement | null) => void;
 };
 
@@ -39,6 +41,7 @@ export function ParticipantFields({
   scope,
   onSwitchRegion,
   onInitialStationSearch,
+  stationDescribedBy,
   nicknameInputRef,
 }: Props) {
   const nameId = `${idPrefix}-name`;
@@ -84,6 +87,7 @@ export function ParticipantFields({
               onChange={(station) => onChange({ station })}
               {...(scope ? { scope } : {})}
               {...(onInitialStationSearch ? { onInitialSearch: onInitialStationSearch } : {})}
+              {...(stationDescribedBy ? { describedBy: stationDescribedBy } : {})}
               {...(onSwitchRegion ? { onSwitchRegion } : {})}
             />
           </div>

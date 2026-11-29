@@ -2,7 +2,7 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { appliedOf, type RecreateState, RoomPlanProvider, useRecreatePlan } from "@/components/common/recreate-plan";
 import { RegionProvider } from "@/components/common/region-choice";
 import { SupportedLinesDisclosure } from "@/components/common/supported-lines";
@@ -33,7 +33,8 @@ const STATUS_TEXT: Record<RecreateState["status"], string | null> = {
   none: null,
   loading: "지난 모임의 입력을 불러오는 중이에요. 다 불러오면 방을 만들 수 있어요.",
   applied: "지난 모임의 입력으로 채웠어요. 약속 날짜는 새로 골라 주세요.",
-  offered: "먼저 입력하신 내용을 지키려고 지난 모임 설정은 채우지 않았어요.",
+  offered:
+    "먼저 입력하신 내용을 지키려고 지난 모임 설정은 채우지 않았어요. 아래 버튼으로 채우면 지금 입력한 내용이 바뀌어요.",
   failed: "지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요.",
 };
 
@@ -49,10 +50,27 @@ function RecreateParamWatcher({ onChange }: { onChange: () => void }) {
   return null;
 }
 
+/** 수화 전에 브라우저가 받은 입력(글자, 라디오·체크 선택)이 있는지. 수화는 사용자가 바꾼 값을 두고 기본값만 서버 값으로 맞춘다. */
+function hasInputBeforeHydration(root: HTMLElement): boolean {
+  return Array.from(root.querySelectorAll("input")).some((input) =>
+    input.type === "radio" || input.type === "checkbox"
+      ? input.checked !== input.defaultChecked
+      : input.value !== input.defaultValue,
+  );
+}
+
 export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
   // 같은 홈에서 다시 만들기 주소를 떠나면 복원 상태·안내·입력을 처음부터 다시 그린다.
   const [generation, setGeneration] = useState(0);
   const reset = useCallback(() => setGeneration((current) => current + 1), []);
+  // 뒤로가기 캐시(bfcache)에서 되살아난 화면은 떠날 때의 방 응답을 들고 있다. 그사이 방이 지워졌을 수 있으므로 다시 그려 다시 조회한다.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) reset();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [reset]);
   return (
     <>
       <Suspense fallback={null}>
@@ -68,6 +86,14 @@ function HomeEntryBody({ roomForm }: { roomForm: ReactNode }) {
   const roomApplied = appliedOf(recreate, "room");
   const filledApplied = appliedOf(recreate, "filled");
   const locked = recreate.status === "loading";
+  const statusId = useId();
+  // 수화 전 입력도 '입력함'이다(#268). 이름·검색어만이 아니라 추천 기준·날짜 같은 라디오 선택도 센다.
+  const readInitialInput = useCallback(
+    (root: HTMLDivElement | null) => {
+      if (root && hasInputBeforeHydration(root)) markInput();
+    },
+    [markInput],
+  );
   const [tab, setTab] = useState<"room" | "all">(() => (filledApplied ? "all" : "room"));
   const [hasOpenedAll, setHasOpenedAll] = useState(() => filledApplied !== null);
 
@@ -124,12 +150,22 @@ function HomeEntryBody({ roomForm }: { roomForm: ReactNode }) {
         ))}
       </Tabs.List>
       {/* 알림 영역은 늘 그려 두고 내용만 채운다(스크린리더가 읽게). */}
-      <p role="status" className="text-sm text-ink-soft not-empty:px-4 not-empty:pt-4 wide:not-empty:px-5">
+      <p
+        id={statusId}
+        role="status"
+        className="text-sm text-ink-soft not-empty:px-4 not-empty:pt-4 wide:not-empty:px-5"
+      >
         {STATUS_TEXT[recreate.status]}
       </p>
       {recreate.status === "offered" ? (
         <div className="px-4 pt-2 wide:px-5">
-          <Button type="button" variant="outline" className="min-h-11" onClick={applyOffered}>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            aria-label="지난 모임 설정으로 채우기. 지금 입력한 내용이 바뀝니다"
+            onClick={applyOffered}
+          >
             지난 모임 설정으로 채우기
           </Button>
         </div>
@@ -142,11 +178,20 @@ function HomeEntryBody({ roomForm }: { roomForm: ReactNode }) {
         aria-hidden={tab !== "room" || undefined}
         className="rounded-b-2xl focus-visible:-outline-offset-2"
       >
-        <div className="flex flex-col gap-3 p-4 wide:p-5" onInputCapture={markInput} onClickCapture={onPanelClick}>
+        <div
+          ref={readInitialInput}
+          className="flex flex-col gap-3 p-4 wide:p-5"
+          onInputCapture={markInput}
+          onClickCapture={onPanelClick}
+        >
           <p className="text-sm text-ink-soft">초대 링크로 각자 출발역을 넣어요.</p>
           <RegionProvider>
             <SupportedLinesDisclosure />
-            <RoomPlanProvider value={{ applied: roomApplied, locked, markInput }}>{roomForm}</RoomPlanProvider>
+            <RoomPlanProvider
+              value={{ applied: roomApplied, locked, lockNoteId: locked ? statusId : undefined, markInput }}
+            >
+              {roomForm}
+            </RoomPlanProvider>
           </RegionProvider>
         </div>
       </Tabs.Panel>
@@ -162,7 +207,9 @@ function HomeEntryBody({ roomForm }: { roomForm: ReactNode }) {
           <p className="text-sm text-ink-soft">내 출발역과 친구의 출발역을 함께 넣어요.</p>
           <RegionProvider>
             <SupportedLinesDisclosure />
-            {hasOpenedAll ? <HomeForm recreate={filledApplied} locked={locked} /> : null}
+            {hasOpenedAll ? (
+              <HomeForm recreate={filledApplied} locked={locked} lockNoteId={locked ? statusId : undefined} />
+            ) : null}
           </RegionProvider>
         </div>
       </Tabs.Panel>
