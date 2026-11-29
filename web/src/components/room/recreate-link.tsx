@@ -23,7 +23,11 @@ export function RecreateLink({
   return (
     <Link
       href={recreateHref(roomId)}
-      onClick={() => handOffRoom(roomId, room)}
+      onClick={(event) => {
+        // 새 탭으로 여는 클릭은 이 탭 메모리를 쓰지 않는다(새 탭은 다시 조회한다).
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        handOffRoom(roomId, room);
+      }}
       className={cn(
         "inline-flex h-12 items-center justify-center gap-2 rounded-xl px-4 text-[16px] font-bold",
         primary ? "bg-primary text-primary-foreground" : "border border-rule-strong bg-surface text-ink",

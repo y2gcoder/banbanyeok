@@ -36,18 +36,20 @@ export function handOffRoom(roomId: string, room: Room | null): void {
   handoff = { roomId: normalizeRoomId(roomId), room };
 }
 
-function planFromHandoff(roomId: string): RecreatePlan | null {
-  if (handoff?.roomId !== roomId) return null;
+function planFromHandoff(): RecreatePlan | null {
+  if (!handoff) return null;
+  const { roomId, room } = handoff;
   const settings = peekRoomSettings(roomId);
-  if (!handoff.room) return settings ? planFromSettings(settings) : null;
-  return planFromRoom(handoff.room, settings, loadRoomRecord(roomId)?.expectedCount ?? null);
+  if (!room) return settings ? planFromSettings(settings) : null;
+  return planFromRoom(room, settings, loadRoomRecord(roomId)?.expectedCount ?? null);
 }
 
-/** 첫 렌더의 상태. 넘겨받은 방 응답이 있으면(같은 탭) 네트워크를 기다리지 않고 바로 적용한다. 서버 렌더와 첫 수화에는 없다. */
+/**
+ * 첫 렌더의 상태. 넘겨받은 방 응답이 있으면(같은 탭) 네트워크를 기다리지 않고 바로 적용한다. 서버 렌더와 첫 수화에는 없다.
+ * 클라이언트 이동의 첫 렌더에서는 `window.location`이 아직 이전 화면의 주소라 읽지 않는다. 주소와 맞는지는 효과에서 확인한다.
+ */
 function initialState(): RecreateState {
-  if (typeof window === "undefined") return { status: "none" };
-  const roomId = parseRecreate(window.location.search);
-  const plan = roomId ? planFromHandoff(roomId) : null;
+  const plan = typeof window === "undefined" ? null : planFromHandoff();
   return plan ? { status: "applied", applied: { plan } } : { status: "none" };
 }
 
@@ -62,12 +64,16 @@ export function useRecreatePlan() {
 
   useEffect(() => {
     const roomId = parseRecreate(window.location.search);
-    if (!roomId) return;
-    if (handoff?.roomId === roomId) {
-      handoff = null;
-      takeRoomSettings(roomId);
-      return;
+    const handed = handoff;
+    handoff = null;
+    if (handed) {
+      if (handed.roomId === roomId) {
+        takeRoomSettings(roomId);
+        return;
+      }
+      setState({ status: "none" });
     }
+    if (!roomId) return;
     const record = loadRoomRecord(roomId);
     // 이 기기가 만든 방(방장 기록이나 남긴 설정)만 채운다. 주소만 아는 기기에 방장의 이름·출발역을 '내 칸'으로 채우지 않는다.
     const settings = takeRoomSettings(roomId);
