@@ -56,7 +56,9 @@ describe("/privacy: 바로 시행한 판과 중요한 변경 안내", () => {
     await renderPageAt(now);
     const box = document.getElementById("policy-change");
     expect(box).not.toBeNull();
-    expect(box).toHaveTextContent(`개인정보 처리방침이 ${koreanDate(REVISION_DATE, { year: true })}부터 바뀌었습니다`);
+    expect(box).toHaveTextContent(
+      `개인정보 처리방침이 ${koreanDate(CHANGE_NOTICE?.since ?? REVISION_DATE, { year: true })}부터 바뀌었습니다`,
+    );
     expect(box).toHaveTextContent("홈에서 대신 입력한 정보 저장 (2항)");
     expect(box).toHaveTextContent("출발역 숨기기 (6항)");
     expect(box?.querySelector("a")?.getAttribute("href")).toBe(CHANGE_NOTICE?.previous.url);
@@ -96,6 +98,7 @@ describe("/privacy: 바로 시행한 판과 중요한 변경 안내", () => {
       "2026년 11월 27일 시행판",
       "2026년 11월 27일 개정판",
       "2026년 11월 28일 시행판",
+      "2026년 11월 28일 개정판",
     ]);
     expect(links[4]?.getAttribute("href")).toBe(historyUrl(HISTORY.withdrawn.file));
     expect(changes).not.toHaveTextContent("](https://");

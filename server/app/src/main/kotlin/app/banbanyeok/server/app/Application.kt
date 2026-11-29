@@ -12,6 +12,7 @@ import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.hooks.ResponseSent
 import io.ktor.server.application.install
 import io.ktor.server.routing.routing
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -23,7 +24,9 @@ fun Application.apiModule(
 ) {
     installErrorHandling()
     installCommonPlugins(config, RateLimiting(config.rateLimit, clock))
-    routing { apiRoutes(services, IdempotencyCache(clock), anonEnabled = config.anonEnabled) }
+    val idempotency = IdempotencyCache(clock)
+    launch { idempotency.evictExpiredEntries() }
+    routing { apiRoutes(services, idempotency, anonEnabled = config.anonEnabled) }
 }
 
 /**

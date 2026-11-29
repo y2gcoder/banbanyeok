@@ -71,7 +71,6 @@ export const PROCESSOR_CONTACT_EMAILS = [
   "dpo@cloudflare.com", // https://www.cloudflare.com/privacypolicy/
   "privacy@supabase.com", // https://supabase.com/privacy
   "privacy@posthog.com", // https://posthog.com/privacy
-  "dpo@github.com", // https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
 ] as const;
 
 const p = (text: string): Block => ({ kind: "p", text });
@@ -99,7 +98,7 @@ const ANALYTICS_ITEMS =
  * 아니다).
  */
 // 임시 시행일. 병합·웹 적용일(KST)을 확인한 뒤 확정하고 Markdown을 다시 만든다.
-export const REVISION_DATE: string = "2026-11-28";
+export const REVISION_DATE: string = "2026-11-29";
 
 /** 2026-11-21부터 공지했지만 시행하지 않은 예정 판(#79, 15항 세 단계 규칙)의 시행 예정일. */
 export const WITHDRAWN_EFFECTIVE_DATE = "2026-11-28";
@@ -159,16 +158,21 @@ const NOV27_REVISED = {
 } as const;
 
 const NOV28_DATE = "2026-11-28";
-/** 직전 판(#246). 홈 입력을 방 만들기로 바꿨다. */
-const PREVIOUS = {
+/** 홈 입력을 방 만들기로 바꾼 판(#246). 같은 날 개정판(#253)을 시행하기 전까지 적용했다. */
+const NOV28 = {
   label: `${fullDate(NOV28_DATE)} 시행판`,
   url: repoPolicy("be6f9cba34d938ff954c2720cf33407395a35b43"),
+} as const;
+/** 직전 판(#253). 출발역 숨기기 종료 뒤 남은 설명을 정리했다. */
+const PREVIOUS = {
+  label: `${fullDate(NOV28_DATE)} 개정판`,
+  url: repoPolicy("eb6fe34048783641295f5af23afe2ebc7a18c287"),
 } as const;
 
 /** 이 판의 이름과 직전 판이 적용된 기간. 직전 판도 같은 날의 개정판이면 서로 다른 이름을 쓴다. */
 export function revisionHistory(date: string) {
   const sameDay = date === NOV28_DATE;
-  const label = `${fullDate(date)} ${sameDay ? "개정판" : "시행판"}`;
+  const label = `${fullDate(date)} ${sameDay ? "두 번째 개정판" : "시행판"}`;
   return {
     label,
     previousEnd: sameDay
@@ -213,9 +217,11 @@ const HISTORY_1127 = `변경 이력: ${NOV27.label}은 혼자 입력한 결과�
 
 const HISTORY_1127_REVISED = `변경 이력: ${NOV27_REVISED.label}은 출발역 숨기기를 모두 그만두었습니다. ${fullDate(NOV25_DATE)}부터 새로 숨길 수 없었고, 이 판부터는 그 전에 출발역을 숨긴 채 방에 들어온 사람도 숨김을 유지하거나 풀 수 없습니다. 6항: 그 전에 출발역을 숨긴 채 들어온 사람이 지금도 남아 있는 방은 이 판부터 내용(방 화면, 결과, 링크 미리보기)을 아무에게도 보여 주지 않고, 그 방에 참여한 기기에서는 내 항목 지우기만, 방을 만든 기기에서는 방 전체 지우기만 할 수 있으며, 방 링크만 아는 사람에게는 없는 방으로 보이고, 그 방의 정보는 보관 기간이 끝나면 지워진다는 것을 적었습니다. 숨긴 사람에게만 쓰던 규칙(다른 사람에게는 5분 단위로 올린 소요시간만 보이는 것, 본인만 보는 정보, '누구 쪽으로'와 뽑기, 미리보기, 막차 확인 버튼에서의 처리)의 설명은 지웠습니다. 뽑기에서 빠진 이유 중 '출발역을 숨김'은 이 판 전에 뽑은 기록에만 남는다는 것도 적었습니다. 8항: 그런 방의 권리 행사 방법(참여한 기기의 지우기, 기기가 없을 때의 연락처 요청과 확인할 수 있는 범위)을 따로 적고, 다른 방의 방법에서 숨김 유지와 풀기를 뺐습니다. 7항의 지우기 안내도 이에 맞췄습니다. 1항의 방 기능 설명과 2항의 이름 설명에서도 숨김을 뺐습니다(처리 목적은 그대로입니다). 숨긴 사람이 남은 방을 더는 아무에게도 보여 주지 않아 다른 사람에게 보이는 범위가 바뀌므로 화면에 알립니다. ${NOV27.label}은 같은 날 이 판을 시행하기 전까지 적용했습니다. 수집하는 정보, 처리 목적, 보유 기간, 처리 위탁과 국외 이전, 이용 통계는 바뀌지 않았습니다.`;
 
-const HISTORY_1128 = `변경 이력: ${PREVIOUS.label}은 홈의 두 입력 방식을 방 만들기로 바꿨습니다. 1·2·6항: '방장이 입력'에서 '방 만들기'를 누르면 입력한 사람들의 출발역과 이름(선택), 약속 기준이 방에 저장되고 방 링크를 가진 사람이 방에서 볼 수 있다는 점을 적었습니다. 방장과 대신 넣은 칸을 구별하며 사다리는 방을 열고 선택할 수 있습니다. 11항: 같은 기기에서 채운 방을 복구하도록 이미 쓰던 복구 키의 사용 범위를 이 방식으로 넓혔습니다. 홈에서 정보를 저장하고 볼 수 있게 되는 경로가 달라 화면에 알립니다. ${NOV27_REVISED.label}은 이 판을 시행한 날 배포 전까지 적용했습니다. 보유 기간, 처리 위탁과 국외 이전, 이용 통계는 그대로입니다.`;
+const HISTORY_1128 = `변경 이력: ${NOV28.label}은 홈의 두 입력 방식을 방 만들기로 바꿨습니다. 1·2·6항: '방장이 입력'에서 '방 만들기'를 누르면 입력한 사람들의 출발역과 이름(선택), 약속 기준이 방에 저장되고 방 링크를 가진 사람이 방에서 볼 수 있다는 점을 적었습니다. 방장과 대신 넣은 칸을 구별하며 사다리는 방을 열고 선택할 수 있습니다. 11항: 같은 기기에서 채운 방을 복구하도록 이미 쓰던 복구 키의 사용 범위를 이 방식으로 넓혔습니다. 홈에서 정보를 저장하고 볼 수 있게 되는 경로가 달라 화면에 알립니다. ${NOV27_REVISED.label}은 이 판을 시행한 날 배포 전까지 적용했습니다. 보유 기간, 처리 위탁과 국외 이전, 이용 통계는 그대로입니다.`;
 
-const HISTORY_THIS = `변경 이력: ${REVISION.label}은 출발역 숨기기 종료 뒤 현재 처리와 맞지 않는 설명을 정리했습니다. 2항의 방 정보에서 서버에 더는 저장하지 않는 출발역 숨김 여부를 뺐습니다. 6·7·8항에서 숨긴 참여자가 남은 옛 방과 옛 뽑기 기록에만 적용되던 공개·삭제 안내를 걷었습니다. 출발역 숨기기는 제공하지 않으며, 방장이 대신 입력한 방의 링크 미리보기 가림은 그대로입니다. 새로 수집하는 정보는 없으며, 현재 다른 사람에게 보이는 범위, 외부 전송, 처리 목적, 보유 기간, 이용 통계는 그대로입니다. ${PREVIOUS.label}${REVISION.previousEnd}`;
+const HISTORY_1128_REVISED = `변경 이력: ${PREVIOUS.label}은 출발역 숨기기 종료 뒤 현재 처리와 맞지 않는 설명을 정리했습니다. 2항의 방 정보에서 서버에 더는 저장하지 않는 출발역 숨김 여부를 뺐습니다. 6·7·8항에서 숨긴 참여자가 남은 옛 방과 옛 뽑기 기록에만 적용되던 공개·삭제 안내를 걷었습니다. 출발역 숨기기는 제공하지 않으며, 방장이 대신 입력한 방의 링크 미리보기 가림은 그대로입니다. 새로 수집하는 정보는 없으며, 현재 다른 사람에게 보이는 범위, 외부 전송, 처리 목적, 보유 기간, 이용 통계는 그대로입니다. ${NOV28.label}은 같은 날 이 판을 시행하기 전까지 적용했습니다.`;
+
+const HISTORY_THIS = `변경 이력: ${REVISION.label}은 7항의 데이터베이스 백업 설명을 실제 처리에 맞게 고쳤습니다. 주 1회 백업은 이 방침을 처음 시행한 2026년 11월 17일보다 앞선 11월 15일부터 Google Cloud 서울 리전의 백업 작업(Cloud Run)이 만들어 같은 리전의 저장소(Cloud Storage)에 보관합니다. 운영자가 GitHub Actions에서 백업을 바로 시작할 때도 GitHub는 그 작업의 시작만 요청하고 백업 파일과 개인정보는 받지 않습니다. 처리방침에는 GitHub가 백업 파일을 만들어 옮긴다고 잘못 적혀 있었습니다. 위탁과 국외 이전 표에서 GitHub, Inc.를 빼고, Google Cloud의 위탁 업무에 백업 작업을 적었습니다. 2·4·9항의 중복 요청 방지 정보(방 만들기·참여의 처리 결과, 새로 발급한 토큰 원문 포함)는 이제 같은 요청이 다시 오지 않아도 10분이 지나면 서버 메모리에서 지웁니다. 전에는 다음 요청이 올 때 지워서 10분보다 오래 남을 수 있었습니다. 새로 수집하는 정보, 다른 사람에게 보이는 범위, 처리 목적, 보유 기간, 이용 통계는 그대로이고, 개인정보를 새로 보내는 곳은 없습니다. ${PREVIOUS.label}${REVISION.previousEnd}`;
 
 const version = (label: string, url: string, note: string) => `${link(label, url)}: ${note}`;
 
@@ -247,8 +253,9 @@ const VERSIONS = [
   version(
     NOV27_REVISED.label,
     NOV27_REVISED.url,
-    `${fullDate(NOV27_DATE)}부터 ${PREVIOUS.label} 시행 전까지 적용했습니다.`,
+    `${fullDate(NOV27_DATE)}부터 ${NOV28.label} 시행 전까지 적용했습니다.`,
   ),
+  version(NOV28.label, NOV28.url, `${fullDate(NOV28_DATE)} 하루, ${PREVIOUS.label} 시행 전까지 적용했습니다.`),
   version(PREVIOUS.label, PREVIOUS.url, REVISION.previousPeriod),
 ];
 
@@ -272,6 +279,7 @@ const CHANGES: Section = {
       HISTORY_1127,
       HISTORY_1127_REVISED,
       HISTORY_1128,
+      HISTORY_1128_REVISED,
       HISTORY_THIS,
     ),
     p("이전 판과 시행하지 않은 예정 판의 전문은 아래 판 이름을 눌러 공개 저장소의 기록에서 볼 수 있습니다."),
@@ -554,7 +562,7 @@ export const POLICY: Policy = {
           [
             [
               "Google Asia Pacific Pte. Ltd.와 그 계열사(Google Cloud. 한국의 계약 상대방은 재판매자인 Google Cloud Korea LLC)",
-              "서버 실행과 매일 정리 작업(Cloud Run), 서버 로그 보관(Cloud Logging), 데이터베이스 백업 보관(Cloud Storage), 비밀값 보관(Secret Manager). 저장 위치는 서울(asia-northeast3)",
+              "서버 실행과 매일 정리 작업·주 1회 데이터베이스 백업 작업(Cloud Run. 정해진 시각에 작업을 시작하는 Cloud Scheduler 포함), 서버 로그 보관(Cloud Logging), 데이터베이스 백업 보관(Cloud Storage), 비밀값 보관(Secret Manager). 처리와 저장 위치는 서울(asia-northeast3)",
             ],
             [
               "Cloudflare, Inc.",
@@ -565,10 +573,6 @@ export const POLICY: Policy = {
               "데이터베이스(방·참여자, 앱에서 방 기능을 쓴 경우의 익명 사용자) 운영. 저장 위치는 서울(AWS ap-northeast-2)",
             ],
             ["PostHog, Inc.", "이용 통계(오류·속도 정보 포함) 수집과 분석(동의한 경우). 저장 위치는 미국"],
-            [
-              "GitHub, Inc.",
-              "주 1회 데이터베이스 백업 작업 실행(GitHub Actions). 백업 파일을 만들어 Google Cloud 서울 저장소로 옮기는 동안만 처리합니다",
-            ],
           ],
         ),
         p(
@@ -588,10 +592,10 @@ export const POLICY: Policy = {
             [
               "Google Asia Pacific Pte. Ltd.(싱가포르 법인)와 그 계열사. 한국의 계약 상대방은 재판매자인 Google Cloud Korea LLC(https://support.google.com/cloud/contact/dpo)",
               "보호법 제28조의8제1항제3호(서비스 제공을 위한 처리위탁·보관, 이 방침으로 공개)",
-              "저장: 대한민국(서울, asia-northeast3 리전. 서버 실행, 서버 로그, 데이터베이스 백업, 비밀값). 운영·지원: 미국, 싱가포르, 인도 등 Google과 재수탁자가 있는 국가. Google Cloud 관리 작업 기록(감사 로그)은 Google이 정한 위치(전 세계)에 저장되며 이용자 정보는 들어 있지 않습니다",
+              "저장: 대한민국(서울, asia-northeast3 리전. 서버 실행, 서버 로그, 데이터베이스 백업 작업과 보관, 비밀값). 운영·지원: 미국, 싱가포르, 인도 등 Google과 재수탁자가 있는 국가. Google Cloud 관리 작업 기록(감사 로그)은 Google이 정한 위치(전 세계)에 저장되며 이용자 정보는 들어 있지 않습니다",
               "서버로 보내는 요청 내용, 2항의 '방을 만들거나 참여' 항목(데이터베이스 백업 포함), 접속 기록",
-              "서비스를 이용할 때마다 암호화된 네트워크(HTTPS)로 전송. 백업은 주 1회 전송",
-              "서버 실행, 로그와 백업 보관. 4항의 보유 기간",
+              "서비스를 이용할 때마다 암호화된 네트워크(HTTPS)로 전송. 백업은 주 1회 서울의 백업 작업이 데이터베이스에서 암호화된 네트워크(TLS)로 받아 서울 저장소에 보관",
+              "서버 실행, 백업 작업, 로그와 백업 보관. 4항의 보유 기간",
             ],
             [
               "Cloudflare, Inc.(미국 법인, dpo@cloudflare.com)",
@@ -617,20 +621,12 @@ export const POLICY: Policy = {
               "동의한 뒤 서비스를 이용할 때마다 암호화된 네트워크(HTTPS)로 전송",
               "이용 통계 분석. 수집한 날부터 1년",
             ],
-            [
-              "GitHub, Inc.(미국 법인, dpo@github.com)",
-              "보호법 제28조의8제1항제3호(서비스 제공을 위한 처리위탁, 이 방침으로 공개)",
-              "미국 등(백업 작업을 실행하는 클라우드 서버의 위치는 GitHub가 정함)",
-              "2항의 '방을 만들거나 참여' 항목(데이터베이스 백업 파일)",
-              "주 1회 백업할 때 데이터베이스에서 암호화된 네트워크(TLS)로 받아 Google Cloud 서울 저장소로 전송",
-              "백업 작업 실행. 작업마다 새로 만들고 끝나면 폐기하는 실행 환경에서 작업 시간(최대 20분) 동안만 처리",
-            ],
           ],
         ),
         list(
           "이전을 거부하는 방법과 효과: PostHog 이용 통계와 그 국외 이전은 처음 방문할 때 묻는 동의 화면이나 이 페이지의 '통계 설정'에서 거부할 수 있고, 동의한 뒤에도 '통계 설정'에서 언제든 철회할 수 있습니다. 거부하거나 철회해도 서비스를 모두 쓸 수 있으며, 철회하면 그때부터 PostHog로 보내지 않습니다.",
-          "Google·Cloudflare·Supabase·GitHub로의 이전은 서비스를 제공하는 데 꼭 필요해서, 이를 원하지 않으면 서비스를 이용하지 않아야 합니다. 이미 넣은 방 정보는 8항의 방법으로 바로 지울 수 있고, 방 기능 대신 서버에 저장하지 않는 링크 공유를 쓸 수도 있습니다.",
-          "재수탁자(각 회사가 다시 맡기는 회사)는 각 회사가 공개한 재수탁자 목록에서 확인할 수 있습니다: Google Cloud(https://cloud.google.com/terms/subprocessors), Cloudflare(https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/), Supabase(https://supabase.com/legal/subprocessors), PostHog(https://posthog.com/subprocessors), GitHub(https://docs.github.com/en/site-policy/privacy-policies/github-subprocessors).",
+          "Google·Cloudflare·Supabase로의 이전은 서비스를 제공하는 데 꼭 필요해서, 이를 원하지 않으면 서비스를 이용하지 않아야 합니다. 이미 넣은 방 정보는 8항의 방법으로 바로 지울 수 있고, 방 기능 대신 서버에 저장하지 않는 링크 공유를 쓸 수도 있습니다.",
+          "재수탁자(각 회사가 다시 맡기는 회사)는 각 회사가 공개한 재수탁자 목록에서 확인할 수 있습니다: Google Cloud(https://cloud.google.com/terms/subprocessors), Cloudflare(https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/), Supabase(https://supabase.com/legal/subprocessors), PostHog(https://posthog.com/subprocessors).",
         ),
       ],
     },

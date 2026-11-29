@@ -141,6 +141,18 @@ describe("개인정보 처리방침", () => {
     }
   });
 
+  it("7항: 백업은 서울의 Google Cloud 작업이 만들고, 개인정보를 받지 않는 GitHub는 수탁자·국외 이전 대상에 없다", () => {
+    const text = textOf(POLICY, "outsourcing");
+    expect(text).not.toContain("GitHub");
+    expect(text).toContain(
+      "주 1회 데이터베이스 백업 작업(Cloud Run. 정해진 시각에 작업을 시작하는 Cloud Scheduler 포함)",
+    );
+    expect(text).toContain(
+      "백업은 주 1회 서울의 백업 작업이 데이터베이스에서 암호화된 네트워크(TLS)로 받아 서울 저장소에 보관",
+    );
+    expect(markdown.split("\n").filter((l) => l.includes("GitHub") && !l.startsWith("- 변경 이력:"))).toEqual([]);
+  });
+
   it("시행 중이라 {자리표시}가 하나도 남지 않고, 시행일이 적혀 있다", () => {
     expect(markdown.match(/\{[^{}\n]+\}/g) ?? []).toEqual([]);
     expect(markdown).toContain(`이 개인정보 처리방침은 ${koreanDate(REVISION_DATE, { year: true })}부터 적용됩니다.`);
@@ -556,9 +568,9 @@ describe("개인정보 처리방침", () => {
   it.each([
     {
       date: "2026-11-28",
-      label: "2026년 11월 28일 개정판",
+      label: "2026년 11월 28일 두 번째 개정판",
       previousEnd: "은 같은 날 이 판을 시행하기 전까지 적용했습니다.",
-      previousPeriod: "2026년 11월 28일 하루, 2026년 11월 28일 개정판 시행 전까지 적용했습니다.",
+      previousPeriod: "2026년 11월 28일 하루, 2026년 11월 28일 두 번째 개정판 시행 전까지 적용했습니다.",
     },
     {
       date: "2026-11-29",
@@ -574,9 +586,14 @@ describe("개인정보 처리방침", () => {
     const text = textOf(POLICY, "changes");
     expect(lineOf(POLICY, "changes", "변경 이력: 2026년 11월 26일 시행판은")).toContain("자체 합계를 도입");
     const { label, previousPeriod } = revisionHistory(REVISION_DATE);
-    expect(lineOf(POLICY, "changes", `변경 이력: ${label}은`)).toContain(
-      "출발역 숨기기 종료 뒤 현재 처리와 맞지 않는 설명을 정리했습니다.",
-    );
+    const backup = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
+    expect(backup).toContain("7항의 데이터베이스 백업 설명을 실제 처리에 맞게 고쳤습니다.");
+    expect(backup).toContain("위탁과 국외 이전 표에서 GitHub, Inc.를 빼고");
+    expect(backup).toContain("같은 요청이 다시 오지 않아도 10분이 지나면 서버 메모리에서 지웁니다");
+    expect(backup).toContain("2026년 11월 28일 개정판은 이 판을 시행한 날 배포 전까지 적용했습니다.");
+    const cleanup = lineOf(POLICY, "changes", "변경 이력: 2026년 11월 28일 개정판은");
+    expect(cleanup).toContain("출발역 숨기기 종료 뒤 현재 처리와 맞지 않는 설명을 정리했습니다.");
+    expect(cleanup).toContain("2026년 11월 28일 시행판은 같은 날 이 판을 시행하기 전까지 적용했습니다.");
     const retire = lineOf(POLICY, "changes", "변경 이력: 2026년 11월 27일 개정판은");
     expect(retire).toContain("출발역 숨기기를 모두 그만두었습니다");
     expect(retire).toContain(
@@ -590,7 +607,10 @@ describe("개인정보 처리방침", () => {
       "11월 27일 시행판](https://github.com/y2gcoder/banbanyeok/blob/a619ff9/docs/legal/privacy-policy.md): 2026년 11월 27일 하루, 2026년 11월 27일 개정판 시행 전까지 적용했습니다.",
     );
     expect(text).toContain(
-      `11월 28일 시행판](https://github.com/y2gcoder/banbanyeok/blob/be6f9cba34d938ff954c2720cf33407395a35b43/docs/legal/privacy-policy.md): ${previousPeriod}`,
+      "11월 28일 시행판](https://github.com/y2gcoder/banbanyeok/blob/be6f9cba34d938ff954c2720cf33407395a35b43/docs/legal/privacy-policy.md): 2026년 11월 28일 하루, 2026년 11월 28일 개정판 시행 전까지 적용했습니다.",
+    );
+    expect(text).toContain(
+      `11월 28일 개정판](https://github.com/y2gcoder/banbanyeok/blob/eb6fe34048783641295f5af23afe2ebc7a18c287/docs/legal/privacy-policy.md): ${previousPeriod}`,
     );
     expect(retire).toContain(
       "수집하는 정보, 처리 목적, 보유 기간, 처리 위탁과 국외 이전, 이용 통계는 바뀌지 않았습니다",
@@ -743,7 +763,7 @@ describe("개인정보 처리방침", () => {
       expect(existsSync(resolve(legal, url.split("/docs/legal/")[1] ?? "")), url).toBe(true);
     }
     const versions = text.split("\n").filter((l) => l.startsWith("["));
-    expect(versions).toHaveLength(14);
+    expect(versions).toHaveLength(15);
     expect(versions.map((l) => [...l.matchAll(/\]\(https:/g)].length)).toEqual(versions.map(() => 1));
     expect(text).toContain(
       "세 번째 개정판](https://github.com/y2gcoder/banbanyeok/blob/ecd3a47/docs/legal/privacy-policy.md): 2026년 11월 17일부터 2026년 11월 21일 시행판 시행 전까지 적용했습니다.",

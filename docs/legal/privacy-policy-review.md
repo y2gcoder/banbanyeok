@@ -334,7 +334,7 @@
 ### 5-2. 결정 필요
 
 1. **위탁 계약 문서(제26조①)**: 방침 7항은 "위탁 계약에 … 문서로 들어 있다"고 쓴다. Google(Cloud Data Processing Addendum이 약관에 포함)과 Cloudflare(Self-Serve 약관에 DPA 포함)는 자동 적용으로 보이지만, Supabase(대시보드 조직 설정의 법률 문서에서 DPA 확인·서명), PostHog(DPA 생성·서명 페이지), **GitHub(무료 개인 계정에 DPA가 적용되는지)**는 운영자가 직접 확인해야 한다. GitHub에 문서가 없으면 백업을 Cloud Run Job(서울)으로 옮기는 것이 깔끔하다(p8a 결정 필요 3과 같은 결론).
-2. **GitHub를 처리 경로에서 뺄지**: 지금은 방침에 수탁자로 공개했다. 백업을 Cloud Run Job + Cloud Scheduler로 옮기면 GitHub 행을 지울 수 있다(국외 이전 1건 감소).
+2. ~~**GitHub를 처리 경로에서 뺄지**~~ #270에서 처리: 백업은 P8a-2(#31, 2026-11-15)부터 서울 Cloud Run Job `db-backup`이 만들고 Cloud Scheduler가 주 1회 실행한다. GitHub 워크플로는 Job 실행을 요청하거나 백업 객체의 이름·크기·시각만 읽으므로 개인정보를 처리하지 않는다. 방침 7항의 위탁·국외 이전 표에서 GitHub 행을 지우고 Google Cloud 행에 백업 작업을 적었다. 1번의 GitHub DPA 확인도 필요 없어졌다.
 3. **Workers Logs의 요청 주소 기록**: 공유 링크의 출발역·이름이 최대 7일 남는다. `observability.logs.invocation_logs = false`(또는 표본 비율 축소)로 끌지. 끄면 장애 분석 근거가 줄어든다. 끄면 방침 2·4·요약의 Workers 문구를 지운다.
 4. **Cloud Run 요청 기록의 방 ID**: 30일 남는다. `_Default` 싱크에 `run.googleapis.com/requests` 제외 필터를 둘지(요청 지연·상태 기록을 잃음).
 5. **Google 계약 주체 확인**: 결제 계정의 청구 주소가 한국인지. Cloud Console > 결제 > 결제 계정 관리(또는 청구서 PDF)에 판매자가 "Google Cloud Korea LLC"로 나오는지 본다. 다르면 7항 Google 행을 그 주체로 바꾼다.
