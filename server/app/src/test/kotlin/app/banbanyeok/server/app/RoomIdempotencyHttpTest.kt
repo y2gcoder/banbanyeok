@@ -5,9 +5,11 @@ package app.banbanyeok.server.app
 import app.banbanyeok.server.app.application.DailyCounter
 import app.banbanyeok.server.app.application.UsageStage
 import app.banbanyeok.server.app.counter.BackgroundDailyCounter
+import app.banbanyeok.server.app.http.IdempotencyCache
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpMethod
@@ -24,6 +26,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Clock
+import java.time.Duration
 
 private const val ROOMS = "/v1/rooms"
 private const val DRAW_ROOMS = "/v1/draw-rooms"
@@ -35,6 +38,7 @@ private const val GUEST_INPUT = """{"originCode":"130"}"""
 private fun withRoomApi(
     counter: DailyCounter = DailyCounter {},
     room: RouteRoom = RouteRoom("130"),
+    idempotency: IdempotencyCache = IdempotencyCache(),
     block: suspend HttpClient.() -> Unit,
 ) {
     testApplication {
@@ -50,6 +54,7 @@ private fun withRoomApi(
                     counter = counter,
                 ),
                 room.fixture.clock,
+                idempotency,
             )
         }
         client.block()
@@ -101,6 +106,40 @@ class RoomIdempotencyHttpTest :
                         true
                     joinRoom("$ROOMS/missing").status shouldBe HttpStatusCode.NotFound
                     stages shouldBe listOf(UsageStage.RECOMMEND, UsageStage.CREATE_ROOM, UsageStage.JOIN_ROOM)
+                }
+            }
+        }
+
+        describe("idempotency retention") {
+            it("drops expired responses before handling any request, including a health check") {
+                val time = ManualNanoTime()
+                val cache = IdempotencyCache(time)
+                withRoomApi(idempotency = cache) {
+                    createRoom().status shouldBe HttpStatusCode.Created
+                    time.advance(Duration.ofMinutes(10).minusNanos(1))
+                    get("/healthz").status shouldBe HttpStatusCode.OK
+                    cache.size shouldBe 1
+
+                    time.advance(Duration.ofNanos(1))
+                    get("/healthz").status shouldBe HttpStatusCode.OK
+                    cache.size shouldBe 0
+                }
+            }
+
+            it("stops replaying after ten minutes of elapsed time even when the wall clock stepped back") {
+                val time = ManualNanoTime()
+                val room = RouteRoom("130")
+                withRoomApi(room = room, idempotency = IdempotencyCache(time)) {
+                    val wall = room.fixture.clock
+                    val original = createRoom().bodyObject()
+                    time.advance(Duration.ofMinutes(9))
+                    wall.advance(Duration.ofMinutes(9))
+                    createRoom().bodyObject() shouldBe original
+
+                    time.advance(Duration.ofMinutes(2))
+                    wall.advance(Duration.ofMinutes(2).minusMinutes(3))
+                    val retried = createRoom().bodyObject()
+                    (retried.getValue("roomId") != original.getValue("roomId")) shouldBe true
                 }
             }
         }

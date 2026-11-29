@@ -40,6 +40,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import java.nio.file.Path
 import java.time.Clock
+import java.time.Duration
 
 /** data/artifacts/dev의 실제 산출물. 읽기 전용이라 모든 테스트가 한 번만 읽어 공유한다. */
 object DevArtifacts {
@@ -146,3 +147,17 @@ private fun HttpRequestBuilder.header(
     name: String,
     value: String,
 ) = headers.append(name, value)
+
+/** 직접 움직이는 단조 시간(나노초). [IdempotencyCache]처럼 벽시계 대신 경과 시간으로 판단하는 코드에 넣는다. */
+class ManualNanoTime(
+    start: Long = 0,
+) : () -> Long {
+    @Volatile
+    private var now = start
+
+    fun advance(duration: Duration) {
+        now += duration.toNanos()
+    }
+
+    override fun invoke(): Long = now
+}

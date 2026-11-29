@@ -16,11 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
-import java.time.Clock
 import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlin.time.toKotlinDuration
 
 class RateLimitingTest :
@@ -55,11 +51,11 @@ class RateLimitingTest :
 
         describe("idempotency cache") {
             it("returns the stored response until it expires and keeps the cache bounded") {
-                val clock = MutableClock()
-                val cache = IdempotencyCache(clock, Duration.ofMinutes(10), maxEntries = 2)
+                val time = ManualNanoTime()
+                val cache = IdempotencyCache(time, Duration.ofMinutes(10), maxEntries = 2)
                 cache.resolve("k1", { it }) { "one" } shouldBe "one"
                 cache.resolve("k1", { it }) { error("expected a cache hit") } shouldBe "one"
-                clock.advance(Duration.ofMinutes(11))
+                time.advance(Duration.ofMinutes(11))
                 cache.resolve("k1", { it }) { "after expiry" } shouldBe "after expiry"
                 cache.resolve("k2", { it }) { "two" }
                 cache.resolve("k3", { it }) { "three" }
@@ -67,9 +63,21 @@ class RateLimitingTest :
                 cache.resolve("k1", { it }) { "after eviction" } shouldBe "after eviction"
             }
 
+            it("expires by elapsed monotonic time even when the counter wraps past Long.MAX_VALUE") {
+                val time = ManualNanoTime(Long.MAX_VALUE - Duration.ofMinutes(5).toNanos())
+                val cache = IdempotencyCache(time, Duration.ofMinutes(10))
+                cache.resolve("k", { it }) { "original" }
+                time.advance(Duration.ofMinutes(10).minusNanos(1))
+                cache.resolve("k", { it }) { error("expected a cache hit before expiry") } shouldBe "original"
+                time.advance(Duration.ofNanos(1))
+                cache.evictExpired()
+                cache.size shouldBe 0
+                cache.resolve("k", { it }) { "fresh" } shouldBe "fresh"
+            }
+
             it("drops each stored response at its expiry even when no request with that key comes back") {
                 runTest {
-                    val cache = IdempotencyCache(SchedulerClock(testScheduler), Duration.ofMinutes(10))
+                    val cache = IdempotencyCache({ testScheduler.currentTimeNanos() }, Duration.ofMinutes(10))
                     backgroundScope.launch { cache.evictExpiredEntries() }
 
                     fun advance(duration: Duration) {
@@ -93,7 +101,7 @@ class RateLimitingTest :
             }
 
             it("runs the create callback only once for overlapping requests with the same key") {
-                val cache = IdempotencyCache(MutableClock())
+                val cache = IdempotencyCache(ManualNanoTime())
                 coroutineScope {
                     val creating = CompletableDeferred<Unit>()
                     val finish = CompletableDeferred<Unit>()
@@ -119,12 +127,4 @@ class RateLimitingTest :
     })
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private class SchedulerClock(
-    private val scheduler: TestCoroutineScheduler,
-) : Clock() {
-    override fun getZone(): ZoneId = ZoneOffset.UTC
-
-    override fun withZone(zone: ZoneId?): Clock = this
-
-    override fun instant(): Instant = Instant.ofEpochMilli(scheduler.currentTime)
-}
+private fun TestCoroutineScheduler.currentTimeNanos(): Long = Duration.ofMillis(currentTime).toNanos()

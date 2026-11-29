@@ -7,12 +7,12 @@ import app.banbanyeok.server.app.http.RateLimiting
 import app.banbanyeok.server.app.http.apiRoutes
 import app.banbanyeok.server.app.http.installCommonPlugins
 import app.banbanyeok.server.app.http.installErrorHandling
+import app.banbanyeok.server.app.http.installIdempotencyEviction
 import io.ktor.server.application.Application
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.hooks.ResponseSent
 import io.ktor.server.application.install
 import io.ktor.server.routing.routing
-import kotlinx.coroutines.launch
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -21,11 +21,11 @@ fun Application.apiModule(
     config: AppConfig,
     services: ApiServices,
     clock: Clock = Clock.systemUTC(),
+    idempotency: IdempotencyCache = IdempotencyCache(),
 ) {
+    installIdempotencyEviction(idempotency)
     installErrorHandling()
     installCommonPlugins(config, RateLimiting(config.rateLimit, clock))
-    val idempotency = IdempotencyCache(clock)
-    launch { idempotency.evictExpiredEntries() }
     routing { apiRoutes(services, idempotency, anonEnabled = config.anonEnabled) }
 }
 
