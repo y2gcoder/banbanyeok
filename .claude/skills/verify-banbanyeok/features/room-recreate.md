@@ -10,6 +10,8 @@
 - `recreate-hidden` 방장이 아닌 기기(친구)에는 버튼이 없다.
 - `recreate-url` 다시 만들기 주소에는 방 ID만 있다.
 - `recreate-no-write` 누르기만 해서는 방이 생기지 않는다(`rooms` 행 수가 같다).
+- `recreate-guard` 방장 기록도 남긴 설정도 없는 기기는 `/?recreate=<ID>`를 열어도 방을 조회하지 않고 아무것도 채우지 않는다.
+- `recreate-loading` 방을 불러오는 동안 탭과 입력이 막히고, 채운 뒤 "지난 모임의 입력으로 채웠어요."를 알린다. 수화 전에 직접 넣은 이름·출발역 검색어는 덮지 않는다.
 
 ## How to get to it (user POV)
 
@@ -30,7 +32,7 @@ Preconditions:
 - **다시 만들기(각자 입력).** `tab "각자 입력"`이 골라져 있고 `textbox "내 이름 (선택)"`=민수, `combobox "내 출발역"`=강남, `radio /^빨리 만나기/`·`radio /^밤/` 골라짐, `button "3명"`의 `aria-pressed`=true. 화면에 `지영`이 없다.
 - **사라진 방.** 방장 설정의 `button "방 삭제"` → `button "방 지우기"`로 지운 뒤 `/r/<ID>`를 다시 연다. `heading "찾을 수 없는 방이에요"`와 "이 기기에서 만든 방이에요."가 보이고, 버튼을 누르면 추천 기준·시간대·예상 인원이 채워진다. `gone-settings.txt`는 `{"v":1,"kind":"room","mode":"fast","band":"night","expectedCount":3,"usedAt":…}`다.
 - **친구 기기.** 친구 컨텍스트로 '방장이 입력' 방을 열면 버튼이 없다.
-- **e2e-real.** `web/e2e-real/room-recreate.spec.ts`가 같은 세 경로와 새로고침 뒤 다시 조회를 확인한다.
+- **e2e-real.** `web/e2e-real/room-recreate.spec.ts`가 같은 세 경로, 새로고침 뒤 다시 조회, 수화 전 입력 보존, 방장 기록 없는 기기를 확인한다.
 
 ## Gotchas
 

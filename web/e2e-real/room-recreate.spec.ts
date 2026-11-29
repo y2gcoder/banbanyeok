@@ -103,29 +103,38 @@ test("사라진 방은 이 기기에 남긴 설정으로 다시 만든다", asyn
   await expect(own.getByRole("button", { name: "3명" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("수화 전에 직접 넣은 이름과 출발역 검색어는 지난 방의 값으로 덮지 않는다(#268)", async ({ page }) => {
-  const { own, roomId } = await createOwnRoom(page);
+test("수화 전에 직접 넣은 이름과 출발역 검색어는 지난 방의 값으로 덮지 않는다(#268)", async ({ page, browser }) => {
+  const { roomId } = await createOwnRoom(page);
+  // 같은 컨텍스트는 JS 청크를 캐시에서 읽어 붙잡을 수 없다. 방장 기기의 저장소만 옮긴 새 컨텍스트로 연다.
+  const context = await browser.newContext({ storageState: await page.context().storageState() });
+  const host = await context.newPage();
+  const own = host.getByRole("tabpanel", { name: "각자 입력" });
   const release = Promise.withResolvers<void>();
   const hold = async (route: Route) => {
     await release.promise;
     await route.continue();
   };
-  await page.route("**/_next/static/**/*.js", hold);
+  await host.route("**/_next/static/**/*.js", hold);
   try {
-    await page.goto(`/?recreate=${roomId}`, { waitUntil: "commit" });
-    await own.getByRole("textbox", { name: "내 이름 (선택)" }).fill("지우");
-    await own.getByRole("combobox", { name: "내 출발역" }).fill("홍대입구");
-    const warm = page.waitForRequest((request) => request.url().endsWith("/api/healthz"));
+    await host.goto(`/?recreate=${roomId}`, { waitUntil: "commit" });
+    // 수화 전에는 탭 패널의 이름이 아직 없다. 방 만들기 폼만 그려져 있으므로 화면 전체에서 찾는다.
+    await host.getByRole("textbox", { name: "내 이름 (선택)" }).fill("지우");
+    await host.getByRole("combobox", { name: "내 출발역" }).fill("홍대입구");
+    const warm = host.waitForRequest((request) => request.url().endsWith("/api/healthz"));
     release.resolve();
     await warm;
   } finally {
     release.resolve();
-    await page.unroute("**/_next/static/**/*.js", hold);
+    await host.unroute("**/_next/static/**/*.js", hold);
   }
+  await expect(host.getByText("지난 모임의 입력으로 채웠어요.", { exact: false })).toBeVisible();
   await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked();
   await expect(own.getByRole("combobox", { name: "내 출발역" })).toHaveValue("홍대입구");
-  await page.getByRole("option", { name: /^홍대입구\s?2호선/ }).click();
   await expect(own.getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("지우");
+  await own.getByRole("combobox", { name: "내 출발역" }).click();
+  await host.getByRole("option", { name: /^홍대입구\s?2호선/ }).click();
+  await expect(own.getByRole("combobox", { name: "내 출발역" })).toHaveValue("홍대입구");
+  await context.close();
 });
 
 test("방장 기록이 없는 기기는 다시 만들기 주소를 열어도 방장의 이름·출발역을 채우지 않는다", async ({
