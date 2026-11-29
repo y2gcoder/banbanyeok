@@ -1,0 +1,104 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const ROOM_URL = /\/r\/([0-9a-hjkmnp-tv-z]{10})$/;
+const roomIdOf = (page: Page) => new URL(page.url()).pathname.split("/").pop() ?? "";
+
+async function gotoHome(page: Page) {
+  const warm = page.waitForRequest((request) => request.url().endsWith("/api/healthz"));
+  await page.goto("/");
+  await warm;
+}
+
+async function pick(page: Page, field: string, query: string, option: RegExp) {
+  await page.getByRole("combobox", { name: field }).fill(query);
+  await page.getByRole("option", { name: option }).click();
+}
+
+/** 다시 만들기 주소에는 방 ID만 있다. 역 코드·이름이 실리면 호스팅 요청 기록에 남는다. */
+async function expectOnlyRoomId(page: Page, roomId: string) {
+  await expect(page).toHaveURL(new RegExp(`/\\?recreate=${roomId}$`));
+  const url = new URL(page.url());
+  expect(url.pathname).toBe("/");
+  expect(url.search).toBe(`?recreate=${roomId}`);
+}
+
+async function createOwnRoom(page: Page) {
+  await gotoHome(page);
+  const own = page.getByRole("tabpanel", { name: "각자 입력" });
+  await own.getByRole("textbox", { name: "내 이름 (선택)" }).fill("민수");
+  await pick(page, "내 출발역", "강남", /^강남\s?2호선/);
+  await own.getByRole("radio", { name: /^빨리 만나기/ }).check();
+  await own.getByRole("radio", { name: /^밤/ }).check();
+  await own.getByText("인원 정하기 (선택)").click();
+  await own.getByRole("button", { name: "3명" }).click();
+  await own.getByRole("button", { name: "방 만들기" }).click();
+  await expect(page).toHaveURL(ROOM_URL);
+  return { own, roomId: roomIdOf(page) };
+}
+
+test("'방장이 입력' 방을 다시 만들면 방장과 방장이 넣은 칸, 시간대가 채워진다", async ({ page }) => {
+  await gotoHome(page);
+  await page.getByRole("tab", { name: "방장이 입력" }).click();
+  const all = page.getByRole("tabpanel", { name: "방장이 입력" });
+  await all.getByRole("textbox", { name: "1번째 사람 이름(선택)" }).fill("민수");
+  await pick(page, "민수의 출발역", "강남", /^강남\s?2호선/);
+  await all.getByRole("textbox", { name: "2번째 사람 이름(선택)" }).fill("지영");
+  await pick(page, "지영의 출발역", "홍대입구", /^홍대입구\s?2호선/);
+  await all.getByRole("radio", { name: /^저녁/ }).check();
+  await all.getByRole("button", { name: "방 만들기" }).click();
+  await expect(page).toHaveURL(ROOM_URL);
+  const roomId = roomIdOf(page);
+
+  await page.getByRole("link", { name: "이 모임 다시 만들기" }).click();
+  await expect(page.getByRole("tab", { name: "방장이 입력" })).toHaveAttribute("aria-selected", "true");
+  await expectOnlyRoomId(page, roomId);
+  await expect(all.getByRole("combobox", { name: "민수의 출발역" })).toHaveValue("강남");
+  await expect(all.getByRole("combobox", { name: "지영의 출발역" })).toHaveValue("홍대입구");
+  await expect(all.getByRole("radio", { name: "1번 · 민수" })).toBeChecked();
+  await expect(all.getByRole("radio", { name: /^저녁/ })).toBeChecked();
+
+  // 같은 탭의 응답이 없어도(새로고침) 방 ID로 다시 조회해 채운다.
+  await page.reload();
+  await expect(all.getByRole("combobox", { name: "지영의 출발역" })).toHaveValue("홍대입구");
+});
+
+test("'각자 입력' 방을 다시 만들면 내 칸·추천 기준·시간대·예상 인원만 채우고 친구 칸은 채우지 않는다", async ({
+  page,
+  browser,
+}) => {
+  const { own, roomId } = await createOwnRoom(page);
+  const friendContext = await browser.newContext();
+  const friend = await friendContext.newPage();
+  await friend.goto(`/r/${roomId}`);
+  await friend.getByRole("textbox", { name: "내 이름 (선택)" }).fill("지영");
+  await pick(friend, "내 출발역", "홍대입구", /^홍대입구\s?2호선/);
+  await friend.getByRole("button", { name: "참여하기" }).click();
+  await expect(friend.getByRole("link", { name: "이 모임 다시 만들기" })).toHaveCount(0);
+  await friendContext.close();
+
+  await page.getByRole("link", { name: "이 모임 다시 만들기" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("tab", { name: "각자 입력" })).toHaveAttribute("aria-selected", "true");
+  await expectOnlyRoomId(page, roomId);
+  await expect(own.getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("민수");
+  await expect(own.getByRole("combobox", { name: "내 출발역" })).toHaveValue("강남");
+  await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked();
+  await expect(own.getByRole("radio", { name: /^밤/ })).toBeChecked();
+  await expect(own.getByRole("button", { name: "3명" })).toHaveAttribute("aria-pressed", "true");
+  await expect(own.getByRole("radio", { name: /^오늘/ })).not.toBeChecked();
+  await expect(page.getByText("지영")).toHaveCount(0);
+});
+
+test("사라진 방은 이 기기에 남긴 설정으로 다시 만든다", async ({ page }) => {
+  const { own, roomId } = await createOwnRoom(page);
+  await page.getByRole("button", { name: "방 삭제" }).click();
+  await page.getByRole("button", { name: "방 지우기" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goto(`/r/${roomId}`);
+  await expect(page.getByRole("heading", { name: "찾을 수 없는 방이에요" })).toBeVisible();
+  await page.getByRole("link", { name: "이 모임 다시 만들기" }).click();
+  await expectOnlyRoomId(page, roomId);
+  await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked();
+  await expect(own.getByRole("radio", { name: /^밤/ })).toBeChecked();
+  await expect(own.getByRole("button", { name: "3명" })).toHaveAttribute("aria-pressed", "true");
+});
