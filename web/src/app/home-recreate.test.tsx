@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { handOffRoom } from "@/components/common/recreate-plan";
 import { HomeEntry } from "@/components/home/home-entry";
 import { CreateRoomForm } from "@/components/room/create-form";
 import { ApiRequestError } from "@/lib/api/client";
 import type { Room } from "@/lib/api/types";
 import { saveRoomSettings } from "@/lib/room/recreate-settings";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock("@/lib/api/client", async (original) => ({
   ...(await original<typeof import("@/lib/api/client")>()),
   warmUpServer: () => Promise.resolve(),
@@ -122,30 +126,122 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
     expect(screen.queryByDisplayValue("지영")).toBeNull();
   });
 
-  it("불러오는 동안은 탭만 막고, 그사이 직접 넣은 값은 늦게 온 계획이 덮지 않는다", async () => {
-    hostRecord(3);
-    let resolve: (value: Room) => void = () => {};
-    getRoom.mockReturnValue(new Promise<Room>((r) => (resolve = r)));
-    const user = userEvent.setup();
+  it("다시 조회하는 동안은 방 만들기를 잠그고 이유를 보인다", async () => {
+    hostRecord();
+    getRoom.mockReturnValue(new Promise<Room>(() => {}));
     renderHome();
-    expect(await screen.findByText("지난 모임의 입력을 불러오는 중이에요…")).toBeInTheDocument();
-    expect(screen.getByRole("tablist", { hidden: true })).toHaveAttribute("inert");
-    const own = panel("각자 입력");
-    expect(own).not.toHaveAttribute("inert");
-    await user.type(within(own).getByRole("textbox", { name: "내 이름 (선택)" }), "지우");
-    await user.click(within(own).getByRole("radio", { name: /^누구 쪽으로/ }));
-    // 역 검색어는 고르지 않은 채 둔다. 목록이 열린 동안 나머지 칸은 접근성 트리에서 가려져 아래는 hidden으로 찾는다.
-    await user.type(within(own).getByRole("combobox", { name: "내 출발역" }), "홍대입구");
-    resolve(room([host, person("지영", {})], { mode: "fast" }));
-    expect(await screen.findByText("지난 모임의 입력으로 채웠어요. 약속 날짜는 새로 골라 주세요.")).toBeInTheDocument();
-    expect(screen.getByRole("tablist", { hidden: true })).not.toHaveAttribute("inert");
+    expect(await screen.findByText(/지난 모임의 입력을 불러오는 중이에요/)).toBeInTheDocument();
+    expect(within(panel("각자 입력")).getByRole("button", { name: "지난 모임을 불러오는 중…" })).toBeDisabled();
+  });
+
+  describe("응답 전에 한 칸이라도 입력했으면 하나도 적용하지 않고 버튼으로 제안한다", () => {
+    async function typedBeforeResponse(
+      plan: Room,
+      act: (own: HTMLElement, user: ReturnType<typeof userEvent.setup>) => Promise<void>,
+    ) {
+      hostRecord(3);
+      let resolve: (value: Room) => void = () => {};
+      getRoom.mockReturnValue(new Promise<Room>((r) => (resolve = r)));
+      const user = userEvent.setup();
+      renderHome();
+      await screen.findByText(/지난 모임의 입력을 불러오는 중이에요/);
+      const own = panel("각자 입력");
+      await act(own, user);
+      resolve(plan);
+      expect(await screen.findByText(/먼저 입력하신 내용을 지키려고/)).toBeInTheDocument();
+      return { own, user };
+    }
     const hidden = { hidden: true } as const;
-    expect(within(own).getByRole("textbox", { ...hidden, name: "내 이름 (선택)" })).toHaveValue("지우");
-    expect(within(own).getByLabelText("내 출발역")).toHaveValue("홍대입구");
-    expect(within(own).getByRole("radio", { ...hidden, name: /^누구 쪽으로/ })).toBeChecked();
-    // 건드리지 않은 칸은 지난 방으로 채운다.
-    expect(within(own).getByRole("radio", { ...hidden, name: /^저녁/ })).toBeChecked();
-    expect(within(own).getByRole("button", { ...hidden, name: "3명" })).toHaveAttribute("aria-pressed", "true");
+
+    it("고르지 않은 역 검색어와 이름이 그대로 남는다(지난번 검색어 유실)", async () => {
+      const { own } = await typedBeforeResponse(room([host]), async (own, user) => {
+        await user.type(within(own).getByRole("textbox", { name: "내 이름 (선택)" }), "지우");
+        await user.type(within(own).getByRole("combobox", { name: "내 출발역" }), "홍대입구");
+      });
+      expect(within(own).getByRole("textbox", { ...hidden, name: "내 이름 (선택)" })).toHaveValue("지우");
+      expect(within(own).getByLabelText("내 출발역")).toHaveValue("홍대입구");
+    });
+
+    it("'방장이 입력' 계획이어도 탭을 바꾸지 않는다(탭 자동 전환 뒤 검색어 유실)", async () => {
+      await typedBeforeResponse(room([host, person("지영", { enteredByHost: true })]), async (own, user) => {
+        await user.type(within(own).getByRole("combobox", { name: "내 출발역" }), "홍대입구");
+      });
+      expect(screen.getByRole("tab", { ...hidden, name: "각자 입력" })).toHaveAttribute("aria-selected", "true");
+      expect(within(panel("각자 입력")).getByLabelText("내 출발역")).toHaveValue("홍대입구");
+    });
+
+    it("부산권으로 바꾼 것을 수도권·강남으로 되돌리지 않는다(권역 되돌림)", async () => {
+      window.localStorage.setItem("banbanyeok:me", JSON.stringify({ code: "k3a", nickname: "민수" }));
+      const { own } = await typedBeforeResponse(room([host], { mode: "fast" }), async (own, user) => {
+        const regions = within(own).getByRole("group", { name: "어디서 만나요?" });
+        await user.click(within(regions).getByRole("button", { name: "부산권" }));
+        await user.click(within(regions).getByRole("button", { name: "바꾸기" }));
+      });
+      const regions = within(own).getByRole("group", { name: "어디서 만나요?" });
+      expect(within(regions).getByRole("button", { name: "부산권" })).toHaveAttribute("aria-pressed", "true");
+      expect(within(own).getByLabelText("내 출발역")).toHaveValue("");
+    });
+
+    it("이미 고른 '공평하게'를 다시 눌러도 '빨리 만나기'로 바뀌지 않는다", async () => {
+      const { own } = await typedBeforeResponse(room([host], { mode: "fast" }), async (own, user) => {
+        await user.click(within(own).getByRole("radio", { name: /^공평하게/ }));
+      });
+      expect(within(own).getByRole("radio", { name: /^공평하게/ })).toBeChecked();
+      expect(within(own).getByRole("radio", { name: /^빨리 만나기/ })).not.toBeChecked();
+    });
+
+    it("'내일'만 골랐어도 계획 일부(시간대)만 섞어 넣지 않는다", async () => {
+      const { own } = await typedBeforeResponse(room([host], { meetingBand: "night" }), async (own, user) => {
+        await user.click(within(own).getByRole("radio", { name: /^내일/ }));
+      });
+      expect(within(own).getByRole("radio", { name: /^내일/ })).toBeChecked();
+      expect(within(own).getByRole("radio", { name: /^밤/ })).not.toBeChecked();
+    });
+
+    it("버튼을 누르면 계획을 한 번에 전부 적용하고 그 입력 방식의 탭으로 간다", async () => {
+      const { user } = await typedBeforeResponse(
+        room([host, person("지영", { enteredByHost: true })], { mode: "fast" }),
+        async (own, user) => {
+          await user.click(within(own).getByRole("radio", { name: /^공평하게/ }));
+        },
+      );
+      await user.click(screen.getByRole("button", { name: "지난 모임 설정으로 채우기" }));
+      expect(
+        await screen.findByText("지난 모임의 입력으로 채웠어요. 약속 날짜는 새로 골라 주세요."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "방장이 입력" })).toHaveAttribute("aria-selected", "true");
+      const all = panel("방장이 입력");
+      expect(await within(all).findByRole("combobox", { name: "지영의 출발역" })).toHaveValue("홍대입구");
+      expect(within(all).getByRole("radio", { name: /^저녁/ })).toBeChecked();
+    });
+  });
+
+  it("방 화면에서 넘겨받은 응답은 다시 조회하지 않고 첫 렌더부터 적용한다", () => {
+    hostRecord();
+    handOffRoom(ROOM_ID, room([host, person("지영", { enteredByHost: true })], { mode: "fast" }));
+    renderHome();
+    expect(screen.getByRole("tab", { name: "방장이 입력" })).toHaveAttribute("aria-selected", "true");
+    expect(within(panel("방장이 입력")).getByRole("combobox", { name: "지영의 출발역" })).toHaveValue("홍대입구");
+    expect(screen.getByText("지난 모임의 입력으로 채웠어요. 약속 날짜는 새로 골라 주세요.")).toBeInTheDocument();
+    expect(getRoom).not.toHaveBeenCalled();
+  });
+
+  it("같은 홈에서 다시 만들기 주소를 떠나면(워드마크) 복원 상태·안내·입력을 지운다", async () => {
+    hostRecord();
+    handOffRoom(ROOM_ID, room([host], { mode: "fast" }));
+    const view = renderHome();
+    expect(screen.getByText(/지난 모임의 입력으로 채웠어요/)).toBeInTheDocument();
+    window.history.pushState(null, "", "/");
+    await act(async () => {
+      view.rerender(
+        <QueryClientProvider client={new QueryClient()}>
+          <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+        </QueryClientProvider>,
+      );
+    });
+    expect(screen.queryByText(/지난 모임의 입력으로 채웠어요/)).toBeNull();
+    expect(within(panel("각자 입력")).getByRole("radio", { name: /^공평하게/ })).toBeChecked();
+    expect(within(panel("각자 입력")).getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("");
   });
 
   it("방이 만료됐으면 이 기기에 남긴 설정으로 채운다", async () => {

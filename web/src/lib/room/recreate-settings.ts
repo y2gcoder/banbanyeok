@@ -66,15 +66,21 @@ function read(roomId: string, now: number): SettingsRecord | null {
 
 /** 이 기기가 그 방을 만들었다는 표시로 쓴다(방이 사라져 방장 기록이 지워진 뒤에도 남는다). 마지막으로 쓴 날은 바꾸지 않는다. */
 export function hasRoomSettings(roomId: string, now: number = Date.now()): boolean {
-  return read(roomId, now) !== null;
+  return peekRoomSettings(roomId, now) !== null;
+}
+
+/** 남긴 설정. 마지막으로 쓴 날은 바꾸지 않는다(렌더 중에 읽을 때). */
+export function peekRoomSettings(roomId: string, now: number = Date.now()): RoomSettings | null {
+  const record = read(roomId, now);
+  if (!record) return null;
+  const { v: _version, usedAt: _usedAt, ...settings } = record;
+  return settings;
 }
 
 /** 다시 만들기에 쓴다. 쓴 날을 지금으로 미룬다. */
 export function takeRoomSettings(roomId: string, now: number = Date.now()): RoomSettings | null {
-  const record = read(roomId, now);
-  if (!record) return null;
-  const { v: _version, usedAt: _usedAt, ...settings } = record;
-  saveRoomSettings(roomId, settings, now);
+  const settings = peekRoomSettings(roomId, now);
+  if (settings) saveRoomSettings(roomId, settings, now);
   return settings;
 }
 

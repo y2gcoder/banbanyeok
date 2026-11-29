@@ -103,12 +103,12 @@ test("사라진 방은 이 기기에 남긴 설정으로 다시 만든다", asyn
   await expect(own.getByRole("button", { name: "3명" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("수화 전에 직접 넣은 이름과 출발역 검색어는 방 조회가 늦어도 지워지거나 지난 방의 값으로 덮이지 않는다(#268)", async ({
+test("수화 전에 입력했으면 방 조회가 늦어도 검색어를 지우지 않고, 응답이 와도 자동으로 채우지 않고 버튼으로 제안한다(#268)", async ({
   page,
   browser,
 }) => {
   const { roomId } = await createOwnRoom(page);
-  // 같은 컨텍스트는 JS 청크를 캐시에서 읽어 붙잡을 수 없다. 방장 기기의 저장소만 옮긴 새 컨텍스트로 연다.
+  // 같은 컨텍스트는 JS 청크를 캐시에서 읽어 붙잡을 수 없다. 방장 기기의 저장소만 옮긴 새 컨텍스트(새 탭과 같다)로 연다.
   const context = await browser.newContext({ storageState: await page.context().storageState() });
   const host = await context.newPage();
   const own = host.getByRole("tabpanel", { name: "각자 입력" });
@@ -118,7 +118,6 @@ test("수화 전에 직접 넣은 이름과 출발역 검색어는 방 조회가
     await releaseChunks.promise;
     await route.continue();
   };
-  // 방 조회는 수화 뒤에도 붙잡아 둔다. 불러오는 동안 검색어가 남아 있어야 한다.
   const roomRequested = Promise.withResolvers<void>();
   const releaseRoom = Promise.withResolvers<void>();
   const holdRoom = async (route: Route) => {
@@ -135,11 +134,15 @@ test("수화 전에 직접 넣은 이름과 출발역 검색어는 방 조회가
     await host.getByRole("combobox", { name: "내 출발역" }).fill("홍대입구");
     releaseChunks.resolve();
     await roomRequested.promise;
-    await expect(host.getByText("지난 모임의 입력을 불러오는 중이에요…")).toBeVisible();
+    await expect(host.getByText(/지난 모임의 입력을 불러오는 중이에요/)).toBeVisible();
     await host.waitForTimeout(600);
     expect(await host.locator("input[role=combobox]").first().inputValue(), "불러오는 동안 검색어가 남는다").toBe(
       "홍대입구",
     );
+    expect(
+      await host.locator("button", { hasText: "지난 모임을 불러오는 중…" }).first().isDisabled(),
+      "응답 전에는 방을 만들 수 없다",
+    ).toBe(true);
     releaseRoom.resolve();
   } finally {
     releaseChunks.resolve();
@@ -147,14 +150,38 @@ test("수화 전에 직접 넣은 이름과 출발역 검색어는 방 조회가
     await host.unroute("**/_next/static/**/*.js", holdChunk);
     await host.unroute(`**/api/v1/rooms/${roomId}`, holdRoom);
   }
-  await expect(host.getByText("지난 모임의 입력으로 채웠어요.", { exact: false })).toBeVisible();
+  await expect(host.getByText(/먼저 입력하신 내용을 지키려고/)).toBeVisible();
   await expect(station).toHaveValue("홍대입구");
   await station.click();
   await host.getByRole("option", { name: /^홍대입구\s?2호선/ }).click();
-  await expect(station).toHaveValue("홍대입구");
   await expect(own.getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("지우");
+  await expect(
+    own.getByRole("radio", { name: /^공평하게/ }),
+    "입력했으면 지난 방의 추천 기준을 섞지 않는다",
+  ).toBeChecked();
+
+  await host.getByRole("button", { name: "지난 모임 설정으로 채우기" }).click();
+  await expect(host.getByText("지난 모임의 입력으로 채웠어요.", { exact: false })).toBeVisible();
   await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked();
+  await expect(own.getByRole("radio", { name: /^밤/ })).toBeChecked();
+  await expect(own.getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("민수");
+  await expect(station).toHaveValue("강남");
   await context.close();
+});
+
+test("같은 홈에서 워드마크로 / 에 가면 복원 상태와 안내를 지운다", async ({ page }) => {
+  const { own } = await createOwnRoom(page);
+  await page.getByRole("button", { name: "방 삭제" }).click();
+  await page.getByRole("button", { name: "방 지우기" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await page.getByRole("link", { name: "이 모임 다시 만들기" }).click();
+  await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked();
+  await page.getByRole("link", { name: "반반역" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText(/지난 모임의 입력/)).toHaveCount(0);
+  await expect(own.getByRole("radio", { name: /^공평하게/ })).toBeChecked();
+  await expect(own.getByRole("radio", { name: /^밤/ })).not.toBeChecked();
 });
 
 test("방장 기록이 없는 기기는 다시 만들기 주소를 열어도 방장의 이름·출발역을 채우지 않는다", async ({

@@ -3,6 +3,7 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { personColor } from "@/components/common/person-color";
+import type { Applied } from "@/components/common/recreate-plan";
 import { RegionPicker, useRegionChoice } from "@/components/common/region-choice";
 import { StationField } from "@/components/common/station-field";
 import { useRecoverableRoom } from "@/components/common/use-recoverable-room";
@@ -43,10 +44,16 @@ function rowsFor(stations: readonly Station[]): Row[] {
 }
 
 /**
- * '방장이 입력' 홈 입력. [recreate]가 오면 지난 방의 방장 칸과 방장이 넣은 칸, 추천 기준, 시간대로 채운다. 요일은 지금 기준 그대로 둔다
- * (지난 약속의 날짜는 채우지 않는다).
+ * '방장이 입력' 홈 입력. 홈이 [recreate]를 적용하면 지난 방의 방장 칸과 방장이 넣은 칸, 추천 기준, 시간대로 한 번에 채운다. 요일은
+ * 지금 기준 그대로 둔다(지난 약속의 날짜는 채우지 않는다). [locked]이면 지난 방을 불러오는 중이라 방 만들기를 잠근다.
  */
-export function HomeForm({ recreate = null }: { recreate?: FilledPlan | null }) {
+export function HomeForm({
+  recreate = null,
+  locked = false,
+}: {
+  recreate?: Applied<FilledPlan> | null;
+  locked?: boolean;
+}) {
   const formId = useId();
   const startedAt = useRef(0);
   const [rows, setRows] = useState<Row[]>(() => [emptyRow(0), emptyRow(1)]);
@@ -120,16 +127,17 @@ export function HomeForm({ recreate = null }: { recreate?: FilledPlan | null }) 
 
   useEffect(() => {
     if (!recreate) return;
-    if (recreate.rows.length > 0) {
-      const region = recreate.rows.find((row) => row.station)?.station?.region;
+    const { plan } = recreate;
+    if (plan.rows.length > 0) {
+      const region = plan.rows.find((row) => row.station)?.station?.region;
       if (region) adopt(region);
-      const rows: Row[] = recreate.rows.map((row, key) => ({ key, ...row }));
+      const rows: Row[] = plan.rows.map((row, key) => ({ key, ...row }));
       while (rows.length < MIN_PEOPLE) rows.push(emptyRow(rows.length));
       setRows(rows);
-      setHostKey(recreate.hostIndex);
+      setHostKey(plan.hostIndex);
     }
-    setMode(recreate.mode);
-    const { band } = recreate;
+    setMode(plan.mode);
+    const { band } = plan;
     if (band) {
       setSlot((current) => slotOf(splitSlot(current).day, band));
       setSlotIsNow(false);
@@ -375,10 +383,10 @@ export function HomeForm({ recreate = null }: { recreate?: FilledPlan | null }) 
           type="button"
           onClick={submit}
           aria-describedby={`${formId}-storage`}
-          disabled={creation.submitted || !today}
+          disabled={creation.submitted || !today || locked}
           className="h-14 rounded-xl text-[17px] font-bold"
         >
-          {creation.pending ? "방 만드는 중…" : "방 만들기"}
+          {creation.pending ? "방 만드는 중…" : locked ? "지난 모임을 불러오는 중…" : "방 만들기"}
         </Button>
       )}
       {creation.removed || creation.pending ? (

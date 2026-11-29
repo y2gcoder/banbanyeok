@@ -484,7 +484,7 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
                   ? "새 방 입력을 이 방의 이름·출발역과 추천 기준으로 채워요. 약속 날짜는 새로 골라요."
                   : "새 방 입력을 내 칸과 이 방의 추천 기준으로 채워요. 친구는 새 링크에서 각자 넣어요."}
               </p>
-              <RecreateLink roomId={roomId} />
+              <RecreateLink roomId={roomId} room={room} />
             </section>
           ) : null}
         </div>
