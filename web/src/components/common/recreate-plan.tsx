@@ -25,10 +25,12 @@ export function useRecreatePlan(): RecreateState {
   useEffect(() => {
     const roomId = parseRecreate(window.location.search);
     if (!roomId) return;
+    const record = loadRoomRecord(roomId);
+    // 이 기기가 만든 방(방장 기록이나 남긴 설정)만 채운다. 주소만 아는 기기에 방장의 이름·출발역을 '내 칸'으로 채우지 않는다.
+    const settings = takeRoomSettings(roomId);
+    if (!record?.hostToken && !settings) return;
     let active = true;
     setState({ status: "loading" });
-    const settings = takeRoomSettings(roomId);
-    const record = loadRoomRecord(roomId);
     const token = record?.participantToken ?? record?.hostToken ?? null;
     const options = roomQueryOptions(roomId, token, record?.participantId ?? null);
     const settle = (next: RecreateState) => {

@@ -32,6 +32,8 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
   const [hasOpenedAll, setHasOpenedAll] = useState(false);
   const recreate = useRecreatePlan();
   const plan = recreate.status === "ready" ? recreate.plan : null;
+  // 지난 모임을 불러오는 동안은 입력을 막는다. 그사이 고친 값을 도착한 계획이 덮어쓰지 않게 한다.
+  const loading = recreate.status === "loading";
 
   useEffect(() => {
     // 정적 홈을 유지하면서 출발역이 담긴 링크와 결과의 ‘다시 입력’만 방장이 입력으로 연다.
@@ -65,7 +67,12 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
       }}
       className="min-w-0 rounded-2xl border border-rule-strong bg-surface"
     >
-      <Tabs.List activateOnFocus aria-label="출발역 입력 방식" className="grid grid-cols-2 border-b border-rule">
+      <Tabs.List
+        inert={loading}
+        activateOnFocus
+        aria-label="출발역 입력 방식"
+        className="grid grid-cols-2 border-b border-rule"
+      >
         {ENTRY_OPTIONS.map(({ value, label, icon }) => (
           <Tabs.Tab key={value} value={value} className={TAB_CLASS}>
             <svg
@@ -86,13 +93,15 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
           ? "지난 모임의 입력을 불러오는 중이에요…"
           : recreate.status === "failed"
             ? "지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요."
-            : null}
+            : recreate.status === "ready"
+              ? "지난 모임의 입력으로 채웠어요. 약속 날짜는 새로 골라 주세요."
+              : null}
       </p>
 
       <Tabs.Panel
         value="room"
         keepMounted
-        inert={tab !== "room"}
+        inert={tab !== "room" || loading}
         aria-hidden={tab !== "room" || undefined}
         className="rounded-b-2xl focus-visible:-outline-offset-2"
       >
@@ -108,7 +117,7 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
       <Tabs.Panel
         value="all"
         keepMounted
-        inert={tab !== "all"}
+        inert={tab !== "all" || loading}
         aria-hidden={tab !== "all" || undefined}
         className="rounded-b-2xl focus-visible:-outline-offset-2"
       >

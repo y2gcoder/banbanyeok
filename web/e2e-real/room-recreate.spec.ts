@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
 const ROOM_URL = /\/r\/([0-9a-hjkmnp-tv-z]{10})$/;
 const roomIdOf = (page: Page) => new URL(page.url()).pathname.split("/").pop() ?? "";
@@ -101,4 +101,51 @@ test("사라진 방은 이 기기에 남긴 설정으로 다시 만든다", asyn
   await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked();
   await expect(own.getByRole("radio", { name: /^밤/ })).toBeChecked();
   await expect(own.getByRole("button", { name: "3명" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("수화 전에 직접 넣은 이름과 출발역 검색어는 지난 방의 값으로 덮지 않는다(#268)", async ({ page }) => {
+  const { own, roomId } = await createOwnRoom(page);
+  const release = Promise.withResolvers<void>();
+  const hold = async (route: Route) => {
+    await release.promise;
+    await route.continue();
+  };
+  await page.route("**/_next/static/**/*.js", hold);
+  try {
+    await page.goto(`/?recreate=${roomId}`, { waitUntil: "commit" });
+    await own.getByRole("textbox", { name: "내 이름 (선택)" }).fill("지우");
+    await own.getByRole("combobox", { name: "내 출발역" }).fill("홍대입구");
+    const warm = page.waitForRequest((request) => request.url().endsWith("/api/healthz"));
+    release.resolve();
+    await warm;
+  } finally {
+    release.resolve();
+    await page.unroute("**/_next/static/**/*.js", hold);
+  }
+  await expect(own.getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked();
+  await expect(own.getByRole("combobox", { name: "내 출발역" })).toHaveValue("홍대입구");
+  await page.getByRole("option", { name: /^홍대입구\s?2호선/ }).click();
+  await expect(own.getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("지우");
+});
+
+test("방장 기록이 없는 기기는 다시 만들기 주소를 열어도 방장의 이름·출발역을 채우지 않는다", async ({
+  page,
+  browser,
+}) => {
+  const { roomId } = await createOwnRoom(page);
+  const other = await browser.newContext();
+  const stranger = await other.newPage();
+  const roomReads: string[] = [];
+  stranger.on("request", (request) => {
+    if (new URL(request.url()).pathname === `/api/v1/rooms/${roomId}`) roomReads.push(request.url());
+  });
+  const warm = stranger.waitForRequest((request) => request.url().endsWith("/api/healthz"));
+  await stranger.goto(`/?recreate=${roomId}`);
+  await warm;
+  await expect(stranger.getByRole("status").filter({ hasText: "지난 모임" })).toHaveCount(0);
+  expect(roomReads, "방장 기록이 없으면 방을 조회하지 않는다").toEqual([]);
+  const own = stranger.getByRole("tabpanel", { name: "각자 입력" });
+  await expect(own.getByRole("combobox", { name: "내 출발역" })).toHaveValue("");
+  await expect(own.getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("");
+  await other.close();
 });

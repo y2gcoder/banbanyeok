@@ -124,10 +124,15 @@ export function CreateRoomForm({
 
   useEffect(() => {
     if (!recreate) return;
-    const station = recreate.host?.station;
-    if (recreate.host) {
-      if (station) adopt(station.region);
-      setHost({ nickname: recreate.host.nickname, station: station ?? null });
+    // 수화 전에 직접 넣은 이름·출발역은 지난 방의 값보다 앞선다(기억해 둔 '나'와 같은 규칙, #268).
+    const last = recreate.host;
+    if (last) {
+      const keepStation = hasInitialStationSearch.current;
+      if (last.station && !keepStation) adopt(last.station.region);
+      setHost((current) => ({
+        nickname: hasInitialNickname.current ? current.nickname : last.nickname,
+        station: keepStation ? current.station : last.station,
+      }));
     }
     setMode(recreate.mode);
     setFavorTarget(recreate.favorTarget);
