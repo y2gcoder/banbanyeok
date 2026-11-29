@@ -164,6 +164,29 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
       }
     });
 
+    it("첫 응답이 9.65초에 503이면 다시 시도하지 않고 바로 풀린다(재시도까지 10초 안)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        hostRecord();
+        getRoom.mockImplementation(
+          () =>
+            new Promise<Room>((_, reject) =>
+              setTimeout(() => reject(new ApiRequestError(503, "UNAVAILABLE", "잠시 뒤")), 9_650),
+            ),
+        );
+        renderHome();
+        await screen.findByText(/지난 모임의 입력을 불러오는 중이에요/);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(9_700);
+        });
+        expect(screen.getByText("지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요.")).toBeInTheDocument();
+        expect(within(panel("각자 입력")).getByRole("button", { name: "방 만들기" })).toBeInTheDocument();
+        expect(getRoom).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("네트워크 오류면 한 번만 다시 시도하고 풀린다", async () => {
       hostRecord();
       getRoom.mockRejectedValue(new TypeError("Failed to fetch"));
@@ -305,5 +328,57 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
     getRoom.mockRejectedValue(new ApiRequestError(404, "ROOM_NOT_FOUND", "없음"));
     renderHome();
     expect(await screen.findByText("지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요.")).toBeInTheDocument();
+  });
+
+  describe("뒤로가기 캐시(bfcache)에서 돌아오면", () => {
+    const pageshow = () => {
+      const event = new Event("pageshow");
+      Object.defineProperty(event, "persisted", { value: true });
+      act(() => {
+        window.dispatchEvent(event);
+      });
+    };
+
+    it("평소 홈은 다시 조회하지도 입력을 지우지도 않는다", async () => {
+      window.history.replaceState(null, "", "/");
+      const user = userEvent.setup();
+      renderHome();
+      const own = panel("각자 입력");
+      await user.type(within(own).getByRole("textbox", { name: "내 이름 (선택)" }), "지우");
+      pageshow();
+      expect(within(panel("각자 입력")).getByRole("textbox", { name: "내 이름 (선택)" })).toHaveValue("지우");
+      expect(getRoom).not.toHaveBeenCalled();
+    });
+
+    it("다시 만들기 화면에서 입력했으면 입력은 두고 다시 조회해 '채우기'로 제안한다", async () => {
+      hostRecord();
+      getRoom.mockResolvedValue(room([host], { mode: "fast" }));
+      const user = userEvent.setup();
+      renderHome();
+      const name = () => within(panel("각자 입력")).getByRole("textbox", { name: "내 이름 (선택)" });
+      await waitFor(() => expect(name()).toHaveValue("민수"));
+      await user.clear(name());
+      await user.type(name(), "지우");
+      await waitFor(() => expect(name()).toHaveValue("지우"));
+      pageshow();
+      expect(await screen.findByText(/먼저 입력하신 내용을 지키려고/)).toBeInTheDocument();
+      expect(getRoom).toHaveBeenCalledTimes(2);
+      expect(name()).toHaveValue("지우");
+    });
+
+    it("다시 만들기 화면에서 입력이 없으면 다시 조회한 응답으로 새로 채운다", async () => {
+      hostRecord();
+      getRoom.mockResolvedValueOnce(room([host], { mode: "fast" }));
+      renderHome();
+      await waitFor(() =>
+        expect(within(panel("각자 입력")).getByRole("radio", { name: /^빨리 만나기/ })).toBeChecked(),
+      );
+      getRoom.mockRejectedValueOnce(new ApiRequestError(404, "ROOM_NOT_FOUND", "없음"));
+      saveRoomSettings(ROOM_ID, { kind: "room", mode: "fair", band: "night" });
+      pageshow();
+      await waitFor(() => expect(getRoom).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(within(panel("각자 입력")).getByRole("radio", { name: /^밤/ })).toBeChecked());
+      expect(within(panel("각자 입력")).getByRole("radio", { name: /^공평하게/ })).toBeChecked();
+    });
   });
 });

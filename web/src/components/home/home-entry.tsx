@@ -8,6 +8,7 @@ import { RegionProvider } from "@/components/common/region-choice";
 import { SupportedLinesDisclosure } from "@/components/common/supported-lines";
 import { Button } from "@/components/ui/button";
 import { parsePrefill, parseRestore } from "@/lib/form/prefill";
+import { parseRecreate } from "@/lib/room/recreate";
 import { HomeForm } from "./home-form";
 
 // Google Material Symbols Outlined, FILL 1, 24px (Apache 2.0).
@@ -63,26 +64,18 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
   // 같은 홈에서 다시 만들기 주소를 떠나면 복원 상태·안내·입력을 처음부터 다시 그린다.
   const [generation, setGeneration] = useState(0);
   const reset = useCallback(() => setGeneration((current) => current + 1), []);
-  // 뒤로가기 캐시(bfcache)에서 되살아난 화면은 떠날 때의 방 응답을 들고 있다. 그사이 방이 지워졌을 수 있으므로 다시 그려 다시 조회한다.
-  useEffect(() => {
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) reset();
-    };
-    window.addEventListener("pageshow", onPageShow);
-    return () => window.removeEventListener("pageshow", onPageShow);
-  }, [reset]);
   return (
     <>
       <Suspense fallback={null}>
         <RecreateParamWatcher onChange={reset} />
       </Suspense>
-      <HomeEntryBody key={generation} roomForm={roomForm} />
+      <HomeEntryBody key={generation} roomForm={roomForm} reset={reset} />
     </>
   );
 }
 
-function HomeEntryBody({ roomForm }: { roomForm: ReactNode }) {
-  const { state: recreate, markInput, applyOffered } = useRecreatePlan();
+function HomeEntryBody({ roomForm, reset }: { roomForm: ReactNode; reset: () => void }) {
+  const { state: recreate, markInput, applyOffered, refetch, hasInput } = useRecreatePlan();
   const roomApplied = appliedOf(recreate, "room");
   const filledApplied = appliedOf(recreate, "filled");
   const locked = recreate.status === "loading";
@@ -105,6 +98,19 @@ function HomeEntryBody({ roomForm }: { roomForm: ReactNode }) {
       setHasOpenedAll(true);
     }
   }, []);
+
+  // 뒤로가기 캐시(bfcache)에서 되살아난 다시 만들기 화면은 떠날 때의 방 응답을 들고 있다. 그사이 방이 지워졌을 수 있어 다시 조회한다.
+  // 평소 홈(다시 만들기 주소가 아님)은 건드리지 않는다. 입력이 있으면 폼은 그대로 두고 다시 조회만 해 '채우기' 버튼으로 제안하고,
+  // 입력이 없으면 처음부터 다시 그려 새 응답으로 채운다.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted || !parseRecreate(window.location.search)) return;
+      if (hasInput()) refetch();
+      else reset();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [hasInput, refetch, reset]);
 
   // 탭은 계획을 적용할 때만 그 입력 방식으로 바꾼다. 입력해서 적용하지 않은 동안(offered)에는 그대로 둔다.
   useEffect(() => {

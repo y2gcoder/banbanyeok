@@ -59,16 +59,26 @@ function initialState(): RecreateState {
 /** 다시 조회의 전체 대기 한도. 넘거나 연결이 끊기면 실패로 알리고 방 만들기 잠금을 푼다. */
 const RECREATE_FETCH_LIMIT_MS = 10_000;
 
+/** 재시도 전 대기와, 재시도에 남겨 둘 최소 시간. 남은 시간이 둘을 합친 것보다 적으면 다시 시도하지 않는다. */
+const RETRY_DELAY_MS = 1000;
+const RETRY_BUDGET_MS = 2000;
+
 /**
  * 지난 방을 직접 다시 받는다. 일반 방 캐시는 쓰지 않는다(지워진 방의 옛 응답으로 채우지 않게). React Query는 오프라인이면 요청을 멈춰
- * 두므로 쓰지 않는다. 서버 오류·연결 실패만 한 번 다시 시도하고, 전체를 [RECREATE_FETCH_LIMIT_MS] 안에서 끝낸다.
+ * 두므로 쓰지 않는다. 서버 오류·연결 실패만, 한도([deadlineAt])까지 시간이 넉넉할 때 한 번 다시 시도한다.
  */
-async function fetchRoomWithin(roomId: string, token: string | null, signal: AbortSignal): Promise<Room> {
+async function fetchRoomWithin(
+  roomId: string,
+  token: string | null,
+  signal: AbortSignal,
+  deadlineAt: number,
+): Promise<Room> {
   try {
     return await getRoom(roomId, token, { signal });
   } catch (error) {
     if (isClientError(error) || signal.aborted) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (deadlineAt - Date.now() < RETRY_DELAY_MS + RETRY_BUDGET_MS) throw error;
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
     return getRoom(roomId, token, { signal });
   }
 }
@@ -76,10 +86,13 @@ async function fetchRoomWithin(roomId: string, token: string | null, signal: Abo
 export function useRecreatePlan() {
   const [state, setState] = useState<RecreateState>(initialState);
   const typed = useRef(false);
+  // 뒤로가기 캐시에서 돌아왔을 때 입력을 지우지 않고 다시 조회만 한다(`refetch`).
+  const [fetchSeq, setFetchSeq] = useState(0);
 
   useEffect(() => {
     const roomId = parseRecreate(window.location.search);
-    const handed = handoff;
+    // 같은 탭 전달 값은 첫 조회에서만 본다. 다시 조회(`refetch`)는 늘 실제 응답을 받는다.
+    const handed = fetchSeq === 0 ? handoff : null;
     handoff = null;
     if (handed) {
       if (handed.roomId === roomId) {
@@ -95,25 +108,29 @@ export function useRecreatePlan() {
     if (!record?.hostToken && !settings) return;
     let active = true;
     const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), RECREATE_FETCH_LIMIT_MS);
+    const deadlineAt = Date.now() + RECREATE_FETCH_LIMIT_MS;
     setState({ status: "loading" });
     const settle = (plan: RecreatePlan | null) => {
       if (!active) return;
+      active = false;
+      clearTimeout(deadline);
+      controller.abort();
       if (!plan) setState({ status: "failed" });
       else if (typed.current) setState({ status: "offered", plan });
       else setState({ status: "applied", applied: { plan } });
     };
+    // 한도에 닿으면 재시도 대기 중이어도 그 자리에서 실패로 끝내고 잠금을 푼다.
+    const deadline = setTimeout(() => settle(null), RECREATE_FETCH_LIMIT_MS);
     const token = record?.participantToken ?? record?.hostToken ?? null;
-    fetchRoomWithin(roomId, token, controller.signal)
+    fetchRoomWithin(roomId, token, controller.signal, deadlineAt)
       .then((room) => settle(planFromRoom(room, settings, record?.expectedCount ?? null)))
-      .catch((error: unknown) => settle(settings && isRoomGone(error) ? planFromSettings(settings) : null))
-      .finally(() => clearTimeout(deadline));
+      .catch((error: unknown) => settle(settings && isRoomGone(error) ? planFromSettings(settings) : null));
     return () => {
       active = false;
       clearTimeout(deadline);
       controller.abort();
     };
-  }, []);
+  }, [fetchSeq]);
 
   const markInput = useCallback(() => {
     typed.current = true;
@@ -124,7 +141,10 @@ export function useRecreatePlan() {
     );
   }, []);
 
-  return { state, markInput, applyOffered };
+  const refetch = useCallback(() => setFetchSeq((current) => current + 1), []);
+  const hasInput = useCallback(() => typed.current, []);
+
+  return { state, markInput, applyOffered, refetch, hasInput };
 }
 
 export function appliedOf<K extends RecreatePlan["kind"]>(

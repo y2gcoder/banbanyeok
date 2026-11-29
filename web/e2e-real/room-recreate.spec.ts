@@ -310,3 +310,28 @@ test("방 조회 도중 연결이 끊기면 다시 연결될 때까지 기다리
   await expect(own.getByRole("button", { name: "방 만들기" })).toBeEnabled();
   await context.close();
 });
+
+test("첫 방 조회가 9.65초에 503이면 다시 시도하지 않고 10초 안에 실패를 알리며 잠금을 푼다", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(45_000);
+  const { roomId } = await createOwnRoom(page);
+  const { context, host } = await hostTab(page, browser);
+  let requests = 0;
+  let firstAt = 0;
+  await host.route(`**/api/v1/rooms/${roomId}`, async (route) => {
+    requests += 1;
+    if (requests === 1) firstAt = Date.now();
+    await new Promise((resolve) => setTimeout(resolve, 9_650));
+    await route.fulfill({ status: 503, contentType: "application/json", body: '{"code":"UNAVAILABLE"}' });
+  });
+  const own = host.getByRole("tabpanel", { name: "각자 입력" });
+  await host.goto(`/?recreate=${roomId}`);
+  await expect(own.getByRole("button", { name: "방 만들기" })).toBeEnabled({ timeout: 15_000 });
+  const lockedMs = Date.now() - firstAt;
+  await expect(host.getByText("지난 모임의 입력을 불러오지 못했어요. 새로 입력해 주세요.")).toBeVisible();
+  expect(lockedMs, "첫 요청부터 잠금이 풀릴 때까지 10초를 넘지 않는다(관측 여유 포함)").toBeLessThan(10_300);
+  expect(requests, "남은 시간이 부족하면 다시 시도하지 않는다").toBe(1);
+  await context.close();
+});
