@@ -30,7 +30,7 @@ export default function HomePage() {
           <p className="text-[17px] text-ink-soft wide:text-[19px]">각자 지하철 시간으로 계산해요</p>
         </section>
       </div>
-      <HomeEntry roomForm={<CreateRoomForm />} />
+      <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
     </main>
   );
 }

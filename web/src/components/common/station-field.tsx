@@ -126,6 +126,14 @@ export function StationField({
     >
       <ComboboxInput
         ref={onInitialSearch ? readInitialInput : undefined}
+        onBlur={
+          onInitialSearch
+            ? (e) => {
+                // 수화 뒤 첫 화면이 다른 탭(/?o=)으로 바뀌면 이 칸이 숨겨진다. 열어 둔 목록은 포털이라 남아 화면 나머지를 가리므로 닫는다.
+                if (e.currentTarget.closest("[inert],[hidden]")) setOpen(false);
+              }
+            : undefined
+        }
         id={id}
         placeholder="역 이름 입력 (예: 홍대입구)"
         autoComplete="off"
