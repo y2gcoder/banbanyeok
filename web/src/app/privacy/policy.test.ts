@@ -581,16 +581,16 @@ describe("개인정보 처리방침", () => {
 
   it.each([
     {
-      date: "2026-11-28",
-      label: "2026년 11월 28일 두 번째 개정판",
+      date: "2026-11-29",
+      label: "2026년 11월 29일 개정판",
       previousEnd: "은 같은 날 이 판을 시행하기 전까지 적용했습니다.",
-      previousPeriod: "2026년 11월 28일 하루, 2026년 11월 28일 두 번째 개정판 시행 전까지 적용했습니다.",
+      previousPeriod: "2026년 11월 29일 하루, 2026년 11월 29일 개정판 시행 전까지 적용했습니다.",
     },
     {
-      date: "2026-11-29",
-      label: "2026년 11월 29일 시행판",
+      date: "2026-11-30",
+      label: "2026년 11월 30일 시행판",
       previousEnd: "은 이 판을 시행한 날 배포 전까지 적용했습니다.",
-      previousPeriod: "2026년 11월 28일부터 2026년 11월 29일 이 판 시행 전까지 적용했습니다.",
+      previousPeriod: "2026년 11월 29일부터 2026년 11월 30일 이 판 시행 전까지 적용했습니다.",
     },
   ])("$date 시행판과 직전 판의 적용 기간을 구별한다", ({ date, ...expected }) => {
     expect(revisionHistory(date)).toEqual(expected);
@@ -600,7 +600,8 @@ describe("개인정보 처리방침", () => {
     const text = textOf(POLICY, "changes");
     expect(lineOf(POLICY, "changes", "변경 이력: 2026년 11월 26일 시행판은")).toContain("자체 합계를 도입");
     const { label, previousPeriod } = revisionHistory(REVISION_DATE);
-    const backup = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
+    expect(lineOf(POLICY, "changes", `변경 이력: ${label}은`)).toContain("홈에서 만든 방 목록을 보여 주고");
+    const backup = lineOf(POLICY, "changes", "변경 이력: 2026년 11월 29일 시행판은");
     expect(backup).toContain(
       "7항의 데이터베이스 백업 설명과 2·4·9항의 중복 요청 방지 정보 설명을 실제 처리에 맞게 고쳤습니다.",
     );
@@ -626,7 +627,10 @@ describe("개인정보 처리방침", () => {
       "11월 28일 시행판](https://github.com/y2gcoder/banbanyeok/blob/be6f9cba34d938ff954c2720cf33407395a35b43/docs/legal/privacy-policy.md): 2026년 11월 28일 하루, 2026년 11월 28일 개정판 시행 전까지 적용했습니다.",
     );
     expect(text).toContain(
-      `11월 28일 개정판](https://github.com/y2gcoder/banbanyeok/blob/eb6fe34048783641295f5af23afe2ebc7a18c287/docs/legal/privacy-policy.md): ${previousPeriod}`,
+      "11월 28일 개정판](https://github.com/y2gcoder/banbanyeok/blob/eb6fe34048783641295f5af23afe2ebc7a18c287/docs/legal/privacy-policy.md): 2026년 11월 28일부터 2026년 11월 29일 이 판 시행 전까지 적용했습니다.",
+    );
+    expect(text).toContain(
+      `11월 29일 시행판](https://github.com/y2gcoder/banbanyeok/blob/9d5b3e88ceacfe0deabf1b4f90a9d348cee0aafd/docs/legal/privacy-policy.md): ${previousPeriod}`,
     );
     expect(retire).toContain(
       "수집하는 정보, 처리 목적, 보유 기간, 처리 위탁과 국외 이전, 이용 통계는 바뀌지 않았습니다",
@@ -779,7 +783,7 @@ describe("개인정보 처리방침", () => {
       expect(existsSync(resolve(legal, url.split("/docs/legal/")[1] ?? "")), url).toBe(true);
     }
     const versions = text.split("\n").filter((l) => l.startsWith("["));
-    expect(versions).toHaveLength(15);
+    expect(versions).toHaveLength(16);
     expect(versions.map((l) => [...l.matchAll(/\]\(https:/g)].length)).toEqual(versions.map(() => 1));
     expect(text).toContain(
       "세 번째 개정판](https://github.com/y2gcoder/banbanyeok/blob/ecd3a47/docs/legal/privacy-policy.md): 2026년 11월 17일부터 2026년 11월 21일 시행판 시행 전까지 적용했습니다.",
