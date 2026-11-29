@@ -11,8 +11,8 @@ import kotlin.time.toKotlinDuration
 /**
  * 같은 키의 변경 요청은 인스턴스 안에서 직렬화하고, 저장된 응답은 호출자가 현재 상태를 확인한 뒤 재사용한다.
  * 다른 인스턴스에서는 새 요청으로 처리된다.
- * 응답에 토큰이 들어 있으므로 디스크나 DB에 두지 않고 [ttl]이 지나면 버린다. 처리방침이 이 기간을 메모리 보관 상한으로 약속하므로,
- * 같은 키로 다시 오는 요청이 없어도 [evictExpiredEntries]가 만료 시각에 지운다.
+ * 응답에 토큰이 들어 있으므로 디스크나 DB에 두지 않고 [ttl]이 지나면 버린다. 같은 키로 다시 오는 요청이 없어도 [evictExpiredEntries]가
+ * 만료 시각에 지운다. Cloud Run 요청 기반 CPU에서는 요청이 없는 동안 이 루프도 멈춰 다음 요청 때 지우며, 처리방침 2·4·9항이 그렇게 적는다.
  */
 class IdempotencyCache(
     private val clock: Clock,

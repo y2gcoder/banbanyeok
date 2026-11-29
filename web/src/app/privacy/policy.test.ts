@@ -153,6 +153,20 @@ describe("개인정보 처리방침", () => {
     expect(markdown.split("\n").filter((l) => l.includes("GitHub") && !l.startsWith("- 변경 이력:"))).toEqual([]);
   });
 
+  it("2·4·9항: 중복 요청 방지 정보는 10분 뒤 다시 쓰지 않고, 늦어도 다음 요청이나 서버가 내려갈 때 지운다고 적는다", () => {
+    const lines = [
+      lineOf(POLICY, "items", "토큰(방장·참여자 토큰"),
+      lineOf(POLICY, "retention", "중복 요청 방지 정보("),
+      lineOf(POLICY, "security", "암호화:"),
+    ];
+    for (const line of lines) {
+      expect(line).toContain("10분");
+      expect(line).toMatch(/늦어도 그 (정보를 가진 )?서버가 다음 요청을 받거나 내려갈 때 지/);
+    }
+    expect(markdown).not.toContain("10분 동안 들고 있다가 버립니다");
+    expect(markdown).not.toContain("메모리에만 10분 동안 원문이 머무릅니다");
+  });
+
   it("시행 중이라 {자리표시}가 하나도 남지 않고, 시행일이 적혀 있다", () => {
     expect(markdown.match(/\{[^{}\n]+\}/g) ?? []).toEqual([]);
     expect(markdown).toContain(`이 개인정보 처리방침은 ${koreanDate(REVISION_DATE, { year: true })}부터 적용됩니다.`);
@@ -587,9 +601,11 @@ describe("개인정보 처리방침", () => {
     expect(lineOf(POLICY, "changes", "변경 이력: 2026년 11월 26일 시행판은")).toContain("자체 합계를 도입");
     const { label, previousPeriod } = revisionHistory(REVISION_DATE);
     const backup = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
-    expect(backup).toContain("7항의 데이터베이스 백업 설명을 실제 처리에 맞게 고쳤습니다.");
+    expect(backup).toContain(
+      "7항의 데이터베이스 백업 설명과 2·4·9항의 중복 요청 방지 정보 설명을 실제 처리에 맞게 고쳤습니다.",
+    );
     expect(backup).toContain("위탁과 국외 이전 표에서 GitHub, Inc.를 빼고");
-    expect(backup).toContain("같은 요청이 다시 오지 않아도 10분이 지나면 서버 메모리에서 지웁니다");
+    expect(backup).toContain("늦어도 그 정보를 가진 서버가 다음 요청을 받거나 내려갈 때 지운다고 사실대로 적었습니다");
     expect(backup).toContain("2026년 11월 28일 개정판은 이 판을 시행한 날 배포 전까지 적용했습니다.");
     const cleanup = lineOf(POLICY, "changes", "변경 이력: 2026년 11월 28일 개정판은");
     expect(cleanup).toContain("출발역 숨기기 종료 뒤 현재 처리와 맞지 않는 설명을 정리했습니다.");
