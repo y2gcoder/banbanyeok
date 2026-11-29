@@ -1,5 +1,6 @@
 import { Wordmark } from "@/components/common/wordmark";
 import { HomeEntry } from "@/components/home/home-entry";
+import { MyRooms } from "@/components/home/my-rooms";
 import { CreateRoomForm } from "@/components/room/create-form";
 import { CHANGE_NOTICE, UPCOMING_POLICY } from "./privacy/policy";
 import { PolicyChangeStrip, PolicyNoticeStrip } from "./privacy/policy-notice-strip";
@@ -30,7 +31,10 @@ export default function HomePage() {
           <p className="text-[17px] text-ink-soft wide:text-[19px]">각자 지하철 시간으로 계산해요</p>
         </section>
       </div>
-      <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+      <div className="flex min-w-0 flex-col gap-5">
+        <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+        <MyRooms />
+      </div>
     </main>
   );
 }

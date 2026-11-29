@@ -10,7 +10,7 @@
  * - localStorage는 막혀 있을 수 있다(사파리 개인 모드 등). 실패하면 조용히 무시한다(저장을 못 하면 이 기기에서 고치지 못할 뿐이다).
  */
 import { z } from "../zod";
-import { normalizeRoomId } from "./id";
+import { isRoomId, normalizeRoomId } from "./id";
 
 export const ROOM_KEY_PREFIX = "bby.room.";
 
@@ -136,18 +136,35 @@ export function removeRoomRecord(roomId: string): void {
   }
 }
 
+function roomKeys(store: Storage): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < store.length; i += 1) {
+    const key = store.key(i);
+    if (key?.startsWith(ROOM_KEY_PREFIX)) keys.push(key);
+  }
+  return keys;
+}
+
+/** 이 기기로 만든 방만 찾는다. 토큰을 목록에 넘기지 않는다. */
+export function hostedRoomIds(now: number = Date.now()): string[] {
+  const store = storage();
+  if (!store) return [];
+  try {
+    return roomKeys(store)
+      .map((key) => key.slice(ROOM_KEY_PREFIX.length))
+      .filter((id) => isRoomId(id) && id === normalizeRoomId(id) && loadRoomRecord(id, now)?.hostToken);
+  } catch {
+    return [];
+  }
+}
+
 /** 최대 수명이 지났거나 깨진 방 기록을 모두 지운다. 지운 개수를 돌려준다. */
 export function pruneExpiredRooms(now: number = Date.now()): number {
   const store = storage();
   if (!store) return 0;
   let removed = 0;
   try {
-    const keys: string[] = [];
-    for (let i = 0; i < store.length; i += 1) {
-      const key = store.key(i);
-      if (key?.startsWith(ROOM_KEY_PREFIX)) keys.push(key);
-    }
-    for (const key of keys) {
+    for (const key of roomKeys(store)) {
       const record = parse(store.getItem(key));
       if (!record || isExpired(record, now)) {
         store.removeItem(key);
