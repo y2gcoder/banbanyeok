@@ -604,7 +604,7 @@ describe("개인정보 처리방침", () => {
     expect(current).toContain("홈에서 만든 방 목록을 보여 주고");
     expect(current).toContain("방 결과의 '이 모임 다시 만들기'를 더했습니다");
     expect(current).toContain("이름·출발역·배려 대상은 남기지 않고");
-    expect(current).toContain("출발역과 이름을 주소에 싣지 않습니다");
+    expect(current).toContain("출발역과 이름을 주소나 기기 저장소에 싣지 않습니다");
     expect(current).toContain("화면에 따로 알리지 않습니다");
     expect(current).toContain("2026년 11월 29일 시행판은 이 판을 시행한 날 배포 전까지 적용했습니다.");
     const backup = lineOf(POLICY, "changes", "변경 이력: 2026년 11월 29일 시행판은");
