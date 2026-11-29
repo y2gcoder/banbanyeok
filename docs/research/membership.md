@@ -34,7 +34,7 @@
 **그래서 단계를 나누기를 권한다.** 순서와 조건은 11절 로드맵에 있다.
 
 - **0단계(가입 없음).** 방 결과 화면에 '이 모임 다시 만들기'를 두고, 이 기기 안의 '내가 만든 방' 목록을 둔다. 다시 만들기는 지난 방의 설정을 채우고, '방장이 입력' 방이면 방장이 넣었던 칸까지 채운다. 복원 범위와 기본값은 4-1절에 있다. 기본 범위에서는 서버에 새로 저장하는 것이 없다.
-- **1단계(웹 계정 연결).** 9-1절의 단계 기준을 넘으면 B와 D에 Google 계정 연결을 붙인다. 시작 전에 6-6절의 'ADR에서 정할 제약'을 모두 풀어야 한다.
+- **1단계(웹 계정 연결).** 9-1절의 단계 기준을 넘으면 B와 D에 Google 계정 연결을 붙인다. 시작 전에 6-6절의 제약 K1~K6·K8을 ADR에서 풀어야 한다. 앱용 K7은 앱 출시 전, K9는 Apple 로그인을 채택할 때 푼다.
 - **앱(A1·I1).** 기존 계획대로 간다. iOS 앱이 소셜 로그인으로 기본 계정을 만들거나 인증하고 4.8의 예외에 들지 않으면, 4.8의 세 조건을 갖춘 다른 로그인 옵션을 함께 둬야 한다 [확인 조건, M1]. 반반역의 선택 계정이 여기에 든다는 것은 [추론]이다. 그 옵션으로 Apple 로그인을 권한다 [추론]. 앱에 계정 기능을 넣지 않으면 4.8은 걸리지 않는다 [추론].
 
 기존 순서는 A1 Android, I1 iOS, L1 로그인이다. 이 권고는 L1을 웹과 앱으로 나누고, 웹 계정 연결은 조건이 맞으면 A1보다 먼저 할 수 있게 바꾼다(11절).
@@ -126,14 +126,15 @@
 
 | 값 | 어디서 | 복원 여부 |
 |---|---|---|
-| 추천 기준, 배려 대상, 시간대 | 방 조회 응답(`Room`의 `mode`, `favorTarget`, `meetingBand`) | 복원한다 |
+| 추천 기준, 시간대 | 방 조회 응답(`Room`의 `mode`, `meetingBand`) | 복원한다 |
+| 배려 대상 | 방 조회 응답의 `Room.favorTarget`. 지난 방의 참여자 ID다. 다시 만들 때 받는 값은 경로마다 다르다. `/rooms`는 `host`(방장)나 `draw`(뒤에 뽑기)만 받고, `/filled-rooms`는 복원한 줄 가운데 몇 번째인지(`favorPosition`)를 받는다(`openapi.yaml`의 `RoomCreateRequest.favorTarget`, `FilledRoomCreateRequest.favorPosition`) | '각자 입력' 방은 대상이 방장이면 `host`, 뽑기 방이었으면 `draw`로 복원한다. '방장이 입력' 방은 대상이 방장이거나 복원한 칸이면 그 줄의 순서를 `favorPosition`으로 보낸다. 그 밖에는 기준을 '공평하게'로 되돌린다. 대상이 친구가 직접 넣은 칸이었거나, 방을 나갔거나, 칸을 복원하지 않은 경우다. 홈 입력이 이미 쓰는 규칙('배려하던 줄이 지워졌거나 역이 비었으면 공평으로 되돌린다', `web/src/lib/form/input.ts:43`)과 같다 |
 | 약속일, 약속 시각 | 방 조회 응답 | 복원하지 않는다. 지난 약속의 날짜라 새 약속에 맞지 않는다 |
 | 방장 자신의 이름·출발역 | 방 조회 응답의 방장 칸, 또는 `banbanyeok:me` | 복원한다 |
 | '방장이 입력' 방에서 방장이 넣은 칸 | 방 조회 응답에서 `enteredByHost`가 true인 칸의 `nickname`·`originCode` | 복원한다 |
 | '각자 입력' 방에서 친구가 직접 넣은 칸 | 방 조회 응답 | 복원하지 않는다. 친구가 스스로 넣은 값을 방장이 대신 넣은 칸으로 바꾸게 된다. 친구는 새 방 링크에서 각자 다시 넣는다(기기가 미리 채운다) |
-| 예상 인원 | 방 조회 응답에는 없다(`Room`에 `expectedCount` 없음). 방을 만든 기기의 `bby.room.*` 기록에만 있다 | 기록이 있으면 복원한다. 없으면 '방장이 입력'은 채운 칸 수, '각자 입력'은 지난 방의 참여자 수, 둘 다 없으면 지금 홈의 기본값을 쓴다 |
+| 예상 인원 | DB에는 있다(`master.sql:27`의 `rooms.expected_count`). 방 조회 응답에는 없다(`Room`에 `expectedCount` 없음). 이 값을 받는 생성 요청은 `/rooms`뿐이고, 기기 기록(`bby.room.*`)에도 웹에서 `/rooms`로 만든 경우에만 남는다(`create-form.tsx:176`) | '각자 입력' 방은 이 기기 기록이 있으면 복원하고, 없으면 비워 둔다(지금 홈처럼 고르지 않은 상태). '방장이 입력' 방은 `/filled-rooms`가 이 값을 받지 않으므로 해당 없다 |
 
-- **만료 뒤.** 방이 만료되면 방 조회가 404다. 그때를 위해 방을 만들 때 이 기기에 설정(추천 기준, 시간대, 예상 인원)만 남긴다. 친구 칸은 기본 범위에서 남기지 않는다(결정 11).
+- **만료 뒤.** 방이 만료되면 방 조회가 404다. 그때를 위해 방을 만들 때 이 기기에 설정(추천 기준, 시간대, '각자 입력'이면 예상 인원)만 남긴다. 배려 대상은 사람에 묶인 값이라 남기지 않는다. 친구 칸은 기본 범위에서 남기지 않는다(결정 11).
 - **기기 저장의 보관 기간.** 기기에 남긴 설정은 마지막으로 쓴 날부터 1년이 지나면 다음 방문 때 지운다. 이용자가 브라우저에서 지울 수도 있다. 기간은 운영자 결정이다(결정 11).
 - **법률 확인이 필요 없는 범위.** 서버에 새로 저장하거나 새로 보내는 것이 없는 기본 범위에 한한다. I-1, I-2와 기기 설정 저장이다. 모임 이름을 방에 저장하는 I-3, 생성 요청에 값을 더하는 I-4, 친구 칸을 기기에 오래 남기는 확장은 처리방침 변경과 #64 확인을 함께 본다.
 
@@ -187,7 +188,7 @@
 
 - **콜백 위조와 재사용을 막는다.** 로그인 요청마다 한 번만 쓰는 `state`를 만들어 그 브라우저에 묶고, 돌아온 값이 같을 때만 받는다. OpenID Connect의 `nonce`를 보내고 ID 토큰의 `nonce`가 같은지 본다. RFC 9700은 클라이언트가 CSRF를 반드시 막아야 한다고 하고, 그 수단으로 PKCE, OpenID Connect의 `nonce`, 브라우저에 묶은 일회용 `state`를 든다 [확인, M11 2.1]. 셋을 함께 쓰기를 권한다 [추론].
 - **ID 토큰을 검증한 뒤에만 계정을 찾는다.** Google은 서명이 발급자의 공개 키(`jwks_uri`)로 맞는지, `iss`가 `https://accounts.google.com` 또는 `accounts.google.com`인지, `aud`가 우리 클라이언트 ID인지, `exp`가 지나지 않았는지 확인하라고 한다 [확인, M3]. 카카오는 `iss`가 `https://kauth.kakao.com`, `aud`가 앱 키이고 `sub`(회원번호)가 필수다 [확인, M12]. 검증한 뒤 `(iss, sub)` 쌍으로 계정을 찾는다. 이메일로 찾지 않는다 [확인, M3]. Google의 `iss`는 두 표기가 있으므로 저장 전에 하나로 맞춘다(6-6의 K3).
-- **공급자 토큰은 저장하지 않는다.** 서버는 ID 토큰을 검증하고 버린다. 액세스·갱신 토큰도 두지 않는다 [추론]. Apple 로그인을 채택하면 이 원칙과 충돌할 수 있다(6-6의 K9).
+- **1단계 Google은 공급자 토큰을 저장하지 않는다.** 서버는 ID 토큰을 검증하고 버린다. 액세스·갱신 토큰도 두지 않는다 [추론]. Apple 로그인을 채택하면 이 원칙의 예외가 될 수 있다. 폐기 API는 유효한 갱신 토큰이나 액세스 토큰을 요구하고, 둘 다 없으면 인증 코드를 검증할 때 새로 만들 수 있다 [확인, M16]. 그래서 이용자가 탈퇴할 때 다시 로그인받아 코드를 교환하면 토큰을 보관하지 않고도 폐기할 수 있다. 이용자 없이 자동으로 폐기하려면 갱신 토큰을 보관해야 한다 [추론]. 어느 쪽으로 할지는 6-6의 K9에서 정한다.
 
 **연결 단계.**
 
@@ -220,7 +221,7 @@
 
 ### 6-6. 구현 ADR에서 반드시 정할 제약
 
-이 문서는 설계를 정하지 않는다. 아래 제약은 I-5 ADR이 모두 답해야 하며, 답하기 전에는 1단계를 시작하지 않는다(11절). K7은 A1·I1 앞에서, K9는 Apple 로그인을 채택할 때 답한다. 각 항목의 근거는 원문 링크다. 제약을 거는 판단은 [추론]이다.
+이 문서는 설계를 정하지 않는다. 제약을 거는 시점은 세 가지다. K1~K6·K8은 1단계 시작 전에 I-5 ADR이 답한다. K7은 A1·I1 출시 전에 답하며, 앱이 1단계보다 먼저 나오면 앱은 로그인 없이 낸다. K9는 Apple 로그인을 채택할 때 답한다. 11절의 로드맵도 이 시점을 따른다. 각 항목의 근거는 원문 링크다. 제약을 거는 판단은 [추론]이다.
 
 | # | 제약 | 근거 |
 |---|---|---|
@@ -228,11 +229,11 @@
 | K2 | `profile` 범위로도 이름·사진이 오지 않을 수 있다. 그때 확인 화면에 무엇을 보이고, 이용자가 다른 계정으로 다시 고를 길을 어떻게 줄지 정한다 | Google "If the profile scope value is present, the ID token might (but is not guaranteed to) include the user's default profile claims", https://developers.google.com/identity/openid-connect/openid-connect |
 | K3 | Google `iss`의 두 표기(`https://accounts.google.com`, `accounts.google.com`)를 저장 전에 한 표기로 맞춘다. 안 맞추면 같은 사람의 계정이 둘로 갈린다 | Google ID 토큰 검증, https://developers.google.com/identity/openid-connect/openid-connect#validateanidtoken |
 | K4 | 세션을 어디서 발급하고 어디서 확인할지 정한다. 프로덕션 프록시가 `Cookie`와 `Set-Cookie`를 지우므로, Worker에서 다룰지, 프록시 규칙을 바꿀지, 쿠키 없이 헤더로 보낼지 고른다 | `web/src/lib/proxy/headers.ts:32-34`, `web/src/lib/proxy/proxy.ts:65` |
-| K5 | 상태를 바꾸는 계정 요청의 CSRF 검사를 어디서 할지 정한다. 프록시가 `Origin`·`Referer`를 지우므로 서버에서는 그 헤더를 볼 수 없다 | RFC 9700 2.1, `web/src/lib/proxy/headers.ts:32-34` |
+| K5 | 상태를 바꾸는 계정 요청의 CSRF 검사를 어디서 할지 정한다. 프록시가 `Origin`·`Referer`를 지우므로 서버에서는 그 헤더를 볼 수 없다. OWASP는 토큰 방식(synchronizer token)을 권하고, `Origin`·`Referer` 검사는 함께 쓰는 방어로, `SameSite`는 대신할 수 없는 보조 수단으로 둔다 | RFC 9700 2.1, OWASP CSRF Prevention Cheat Sheet("SameSite is useful as a defense-in-depth control but it does not replace a proper CSRF defense"), https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html , `web/src/lib/proxy/headers.ts:32-34` |
 | K6 | 로그인 콜백 주소의 `code`·`state`가 요청 기록과 `Referer`로 새지 않게 한다. 콜백 요청은 Cloudflare Worker를 지나므로 그 요청 기록(최대 7일)에 주소가 남는다. 콜백 페이지의 참조 정책, 바로 다른 주소로 넘기기, 기록 제외를 검토한다 | RFC 9700 4.2 "authorization codes or state values can be disclosed in this way", https://www.rfc-editor.org/rfc/rfc9700.html#section-4.2 , 처리방침 4항 |
 | K7 | 1단계보다 앱이 먼저 나오면 A1·I1은 로그인 없이 낸다. 이때 앱 안 계정 기능이 없으므로 4.8·5.1.1(v)의 계정 조항은 걸리지 않는다고 보고, 로그인 없이 모든 기능을 쓸 수 있는지 확인한다 | App Store 심사 지침 4.8, 5.1.1(v), https://developer.apple.com/app-store/review/guidelines/ |
 | K8 | 공급자마다 `(iss, sub)`가 다르다. 서로 다른 공급자의 신원이 같은 '내 모임'에 접근하는 조건을 정한다. 이메일로 자동으로 잇지 않고, 로그인한 상태에서 이용자가 다른 공급자를 직접 추가할 때만 잇는 식이다 | Google `email`을 기본 식별자로 쓰지 말라는 문장, https://developers.google.com/identity/openid-connect/openid-connect |
-| K9 | Apple 로그인을 채택하면 두 가지를 정한다. 하나는 앱 안 계정 삭제 때 Sign in with Apple REST API로 토큰을 폐기하는 것이다. Apple은 이를 권고(should)한다. 폐기하려면 공급자 토큰을 보관해야 하므로 6-3의 '공급자 토큰 미저장'과 부딪힌다. 다른 하나는 서버 간 알림을 받을 주소다. 이용자가 동의를 철회(`consent-revoked`)하거나 Apple 계정을 지우면(`account-deleted`) 그 신원의 세션을 끊고 계정 경로를 정리하는 방법을 정한다 | Apple 계정 삭제 안내, https://developer.apple.com/support/offering-account-deletion-in-your-app/ ; Apple 알림 처리, https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts |
+| K9 | Apple 로그인을 채택하면 세 가지를 정한다. (1) 앱 안 계정 삭제 때 Sign in with Apple REST API로 토큰을 폐기한다. Apple은 이를 권고(should)한다. 폐기에는 유효한 갱신 토큰이나 액세스 토큰이 필요하고, 없으면 인증 코드를 검증할 때 새로 만들 수 있다. 탈퇴 때 다시 로그인받아 코드를 교환하는 방식은 토큰을 보관하지 않는다. 이용자 없이 자동으로 폐기하는 방식은 갱신 토큰을 보관해야 해서 6-3의 1단계 원칙(공급자 토큰 미저장)의 예외가 된다. 둘 중 하나를 고르고, 보관하면 처리방침 9항에 적는다. (2) 서버 간 알림을 받을 주소를 둔다. 한국에 기반을 둔 개발자는 2026-01-01부터 웹 연결용 Services ID를 새로 등록하거나 갱신할 때 이 주소를 반드시 내야 한다. (3) 이용자가 동의를 철회(`consent-revoked`)하거나 Apple 계정을 지우면(`account-deleted`) 그 신원의 세션을 끊고 계정 경로를 정리하는 방법을 정한다 | Apple 계정 삭제 안내(M14), https://developer.apple.com/support/offering-account-deletion-in-your-app/ ; 토큰 폐기(M16), https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens ; 한국 개발자 알림 주소 요건(M17), https://developer.apple.com/news/?id=j9zukcr6 ; 알림 처리(M15), https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts |
 
 ## 7. 로그인 방식
 
@@ -319,7 +320,7 @@
 | 5항 파기 | 방 정리 작업 | 탈퇴와 미사용 계정 파기 |
 | 7항 위탁·국외 이전 | Google Cloud, Cloudflare, Supabase, PostHog, GitHub | Supabase·Google Cloud 행의 이전 항목에 계정 정보를 더한다. 로그인 요청과 콜백은 Cloudflare Worker를 지나므로 Cloudflare 행의 항목에 인증 요청을 더한다. 로그인 공급자를 위탁 표에 넣을지는 [확인 필요]. 지금 GitHub 행의 백업 설명이 실제 경로(서울 Cloud Run Job, GitHub는 실행 요청만)와 다르다는 점은 계정과 별개로 [확인 필요](2절) |
 | 8항 권리 | 방 정보 지우기, 통계 철회 | 탈퇴, 방 연결 해제 |
-| 9항 안전성 | 토큰 해시만 저장 | 세션도 해시만 저장. 공급자 토큰을 저장하지 않음 |
+| 9항 안전성 | 토큰 해시만 저장 | 세션도 해시만 저장. 1단계 Google은 공급자 토큰을 저장하지 않음. Apple을 채택해 K9에서 갱신 토큰 보관을 고르면 그 사실과 보관 방법을 더한다 |
 | 11항 기기 저장 | 쿠키를 쓰지 않는다 | 세션과 로그인 중 쓰는 `state` 값을 어디에 두는지(쿠키 또는 브라우저 저장소). 위치는 K4로 ADR에서 정한다 |
 | 15항 변경 이력 | 바로 시행, 중요한 변경은 7일 안내 | 변경 이력 한 줄과 이전 판 링크. 수집 정보가 늘므로 7일 화면 안내 |
 
@@ -371,14 +372,16 @@ AGENTS.md와 처리방침 15항은 동의받은 이용 통계의 항목이나 �
 **쓰는 값.** 모두 서버 합계이고 식별자가 없다.
 
 - R = 다시 만들기로 만든 방 ÷ `CREATE_ROOM`. 전체 방 생성 중 다시 만들기의 비중이다. 경로별 채택률이 아니다. 경로별 채택률('방장이 입력' 방 중 다시 만들기 비율)을 보려면 단계를 경로마다 나눠야 한다(I-4에 포함할지는 결정 3).
-- L = 로그인을 마치고 세션을 받은 건수.
-- H = 계정 세션으로 온 방장 요청 건수. 대리 지표다. 처음 만든 기기에서 계정 세션으로 요청해도 같이 센다.
+- L = 한 주 동안 로그인을 마치고 세션을 받은 건수.
+- H = 한 주 동안 계정 세션으로 온 방장 요청 건수. 대리 지표다. 처음 만든 기기에서 계정 세션으로 요청해도 같이 세므로, H로는 다른 기기에서 썼는지 알 수 없다.
+
+**단위.** R은 비율이고 문턱 θ0도 비율(0~1)이다. 분자가 분모의 부분집합이고 같은 제외 규칙을 따르므로 1을 넘지 않는다. 한 주의 `CREATE_ROOM`이 0이면 그 주의 R은 정의하지 않고, W주를 셀 때 그 주는 빼고 센다. L과 H는 주간 건수이고 문턱 θ1·θ2도 주간 건수다. `L ÷ CREATE_ROOM`이나 `H ÷ L` 같은 비율은 쓰지 않는다. 방을 만들지 않고 로그인만 하거나 한 사람이 여러 기기에서 로그인하면 L이 방 생성보다 많아질 수 있고, 세션 하나가 방장 요청을 여러 번 보내면 H가 L보다 많아질 수 있다. 그래서 두 비율은 1을 넘을 수 있고 분모가 0인 주도 생긴다.
 
 | 전환 | 계측 있음(I-4를 함) | 계측 없음 |
 |---|---|---|
 | 0단계 → 1단계 | R ≥ θ0인 주가 W주 이어지고, 인터뷰에서 기기 전환 때문에 끊긴 경험과 계정 연결 의향이 함께 나온다 | 인터뷰 조건만 쓴다. PostHog 근사(9절 첫 줄)는 참고로만 본다 |
 | 0단계에 머문다 | R ≥ θ0이어도 인터뷰에서 기기 전환 불편이 없다. 0단계로 문제가 풀린 것이다 | 인터뷰에서 기기 전환 불편이 없다 |
-| 1단계를 줄이거나 멈춘다 | 출시 W주 뒤 L ÷ `CREATE_ROOM` < θ1이거나 H ÷ L < θ2다. 연결은 해도 다른 기기에서 계정 경로를 쓰지 않는다는 신호다 | 같다. L과 H는 1단계에 들어가는 서버 합계라 0단계 계측과 상관없다 |
+| 1단계를 줄이거나 멈춘다 | 출시 W주 뒤에도 주간 L < θ1건이거나 주간 H < θ2건이다. L이 적으면 가입하는 방장이 적고, H가 적으면 계정 경로 자체를 거의 쓰지 않는다는 신호다. 다른 기기에서 썼는지는 H로 판별할 수 없으므로 인터뷰로 확인한다 | 같다. L과 H는 1단계에 들어가는 서버 합계라 0단계 계측과 상관없다 |
 
 인터뷰의 '함께 나온다'는 운영자 댓글의 세 질문 중 기기 전환으로 끊긴 일과 연결 의향 두 질문에 반복 방장이 그렇다고 답하는 것이다. 몇 명이 답하면 충분한지도 θ와 함께 운영자가 정한다.
 
@@ -400,9 +403,9 @@ AGENTS.md와 처리방침 15항은 동의받은 이용 통계의 항목이나 �
    - 전제: 8-8의 8번(#64). #213 C-1의 전제가 바뀌므로 ADR-0009 재검토와 처리방침 1·2·4항 검토를 같은 PR에서 한다.
    - 틀렸다는 신호: 재검토에서 이 값이 다른 자료와 결합될 위험이 크다고 나오면 세지 않고 인터뷰로 간다.
 4. **1단계로 넘어갈 기준.**
-   - 추천: 9-1의 표를 쓰고 θ0·θ1·θ2와 W, 인터뷰 응답 수를 정한다. 값은 0단계 출시 뒤 첫 숫자를 보고 정한다.
+   - 추천: 9-1의 표를 쓰고 θ0(비율), θ1·θ2(주간 건수), W(주), 인터뷰 응답 수를 정한다. 값은 0단계 출시 뒤 첫 숫자를 보고 정한다.
    - 이유: 대리 지표 하나로는 기기 전환을 판별하지 못한다(9-1).
-   - 틀렸다는 신호: 기준을 넘긴 뒤 1단계 연결 건수가 거의 없다.
+   - 틀렸다는 신호: 기준을 넘긴 뒤 1단계의 주간 L이 θ1건에 못 미친다.
 5. **참여자에게 가입을 묻지 않는 원칙과 5절의 권할 곳·권하지 않을 곳.**
    - 추천: 그대로 정한다.
    - 이유: 핵심 흐름이고, 가입 장벽이 이 분야의 큰 불만이다.
@@ -422,9 +425,9 @@ AGENTS.md와 처리방침 15항은 동의받은 이용 통계의 항목이나 �
    - 전제: 8-8의 4번과 7번(#64).
    - 틀렸다는 신호: #64 검토가 더 짧은 기간을 권하거나, 연 1회 모임이 드물다는 인터뷰가 나온다.
 9. **로그인 공급자.**
-   - 추천: 웹 1단계는 Google 단독이다. 카카오는 수요를 본 뒤 더한다. iOS 앱이 소셜 로그인으로 계정을 만들고 4.8이 적용되면, 그 대응 옵션으로 Apple 로그인을 권한다. 채택하면 6-6의 K9를 먼저 푼다.
+   - 추천: 웹 1단계는 Google 단독이다. 카카오는 수요를 본 뒤 더한다. iOS 앱이 소셜 로그인으로 기본 계정을 만들거나 인증하고 4.8의 예외에 들지 않으면(적용 여부는 추론), 4.8이 요구하는 다른 옵션으로 Apple 로그인을 권한다. 채택하면 6-6의 K9를 먼저 푼다.
    - 이유: 카카오는 공유용 앱이 있고 `sub`만으로 계정을 만들 수 있어 나중에 더하기 쉽다(7절). 4.8은 Apple을 지정하지 않지만, 세 조건을 맞추는 대표 서비스다.
-   - 틀렸다는 신호: 9-1의 L이 θ1에 못 미치거나, 카카오 로그인 요청이 문의로 반복된다.
+   - 틀렸다는 신호: 9-1의 주간 L이 θ1건에 못 미치거나, 카카오 로그인 요청이 문의로 반복된다.
 10. **계정에 넣지 않을 것.**
     - 추천: A(집·회사 역), C의 계정 저장, E, F를 계정에 넣지 않는다. G, H는 앱 뒤로 미룬다.
     - 이유: 가입하지 않은 친구의 정보나 사는 곳을 서버에 오래 둔다(4절).
@@ -436,7 +439,7 @@ AGENTS.md와 처리방침 15항은 동의받은 이용 통계의 항목이나 �
 12. **로드맵 순서.**
     - 추천: L1을 웹과 앱으로 나누고, 웹 계정 연결은 조건이 맞으면 A1보다 먼저 할 수 있게 한다(11절).
     - 이유: 기기 간 이동의 가치는 PC와 폰의 웹 사이에서도 생긴다. 앱을 기다리면 가설 검증이 늦어진다.
-    - 틀렸다는 신호: A1·I1 일정이 1단계보다 빨리 오고, 앱 사용자가 웹보다 많아진다. 그때는 계정을 앱과 함께 낸다.
+    - 틀렸다는 신호: A1·I1 일정이 1단계보다 빨리 오고, 앱 사용자가 웹보다 많아진다. 그때도 앱은 K7대로 로그인 없이 먼저 내고, 계정은 1단계를 앱에서 먼저 하는 쪽으로 순서를 다시 정한다.
 
 ### 10-1. 결정 뒤 나눌 구현 이슈 초안
 
@@ -488,8 +491,8 @@ AGENTS.md와 처리방침 15항은 동의받은 이용 통계의 항목이나 �
 
 - **목표.** 앱에서도 같은 계정과 같은 방을 쓴다.
 - **포함할 이슈.** A1에 I-11, I1에 I-12. 앱이 방 기능을 낼 때 `ANON_ENABLED`와 익명 사용자를 계정 표에 잇는 일.
-- **시작 조건.** 기존 A1·I1 계획. 1단계가 없으면 앱은 K7대로 로그인 없이 내고, 계정은 1단계 뒤에 붙인다. I1은 Apple Developer Program 가입이 먼저다. 앱에 계정을 넣을 때는 K8을 먼저 정한다.
-- **넘어갈 기준.** A1에서 I1로는 기존 계획을 따른다. 계정 쪽 조건은 두 가지다. iOS 앱이 소셜 로그인으로 계정을 만들고 4.8의 예외에 들지 않으면, 4.8의 세 조건을 갖춘 다른 옵션을 심사 전에 갖춘다 [확인 조건, M1; 적용은 추론]. 계정 생성을 지원하면 앱 안 계정 삭제를 갖춘다 [확인, M1 5.1.1(v)]. Apple 로그인을 채택하면 K9도 푼다.
+- **시작 조건.** 기존 A1·I1 계획. 앱 출시 전에 K7에 답한다. 1단계가 없으면 앱은 로그인 없이 내고, 계정은 1단계 뒤에 붙인다. 앱에 계정을 붙일 때는 1단계에서 정한 K1~K6·K8을 따른다. I1은 Apple Developer Program 가입이 먼저다.
+- **넘어갈 기준.** A1에서 I1로는 기존 계획을 따른다. 계정 쪽 조건은 두 가지다. iOS 앱이 소셜 로그인으로 기본 계정을 만들거나 인증하고 4.8의 예외에 들지 않으면, 4.8의 세 조건을 갖춘 다른 옵션을 심사 전에 갖춘다 [확인 조건, M1; 적용은 추론]. 계정 생성을 지원하면 앱 안 계정 삭제를 갖춘다 [확인, M1 5.1.1(v)]. 앱이 `/anon`으로 익명 사용자를 자동 발급하면 그것도 삭제 대상인지 본다(12절 9번). Apple 로그인을 채택하면 K9도 푼다.
 - **멈추거나 되돌릴 조건.** 4.8 적용 판단(7절)이 심사에서 다르게 나오면 그 결과를 따른다. 예를 들어 다른 옵션이 필요 없다고 하면 Apple 로그인은 웹과 앱 모두에서 빼도 된다.
 - **함께 처리할 것.** 처리방침의 앱 기기 토큰·익명 사용자 항목(11항, 2항), Google Play 데이터 안전 섹션의 삭제 항목, App Store 개인정보 라벨. Apple 로그인을 웹에도 넣으면 Services ID 설정(M6).
 - **크기.** 매우 큼. 계정 부분만 보면 큼.
@@ -506,6 +509,7 @@ AGENTS.md와 처리방침 15항은 동의받은 이용 통계의 항목이나 �
 | 6 | 같은 방장의 재생성 비율을 PostHog 브라우저 식별자로 근사할 때 표본이 충분한가 | 운영자가 PostHog에서 직접 조회. 이 문서는 조회하지 않았다 |
 | 7 | 처리방침 7항 GitHub 행이 백업을 GitHub Actions가 만든다고 적지만, 실제로는 서울 Cloud Run Job이 만들고 GitHub는 실행 요청만 보낸다(2절). 이 문서는 처리방침을 고치지 않는다 | 운영자가 별도 처리방침 PR에서 바로잡을지 정한다. #64의 위탁 검토와 함께 본다 |
 | 8 | 처리방침 2·4항은 멱등 캐시의 토큰 원문을 '10분'으로 적지만, 코드는 10분이 지난 항목을 다음 조회·삽입 때 지운다(2절). 실제 보유 시간을 적을지, 주기적으로 지우게 고칠지 | 운영자가 별도 PR에서 정한다 |
+| 9 | 앱이 방 기능을 낼 때 켜는 `/anon` 익명 사용자(기기 토큰)가 Apple이 말하는 자동 생성 계정('guest' 계정)에 해당해 앱 안 삭제를 둬야 하는가. Apple 안내는 "People should have the option to delete automatically generated accounts (sometimes called \"guest\" accounts)"라고 한다(M14) | I1 준비 때 App Review 문의나 심사 결과 |
 
 ## 13. 출처
 
@@ -524,7 +528,10 @@ AGENTS.md와 처리방침 15항은 동의받은 이용 통계의 항목이나 �
 | M11 | IETF, RFC 9700 "Best Current Practice for OAuth 2.0 Security", https://www.rfc-editor.org/rfc/rfc9700.html | 4.2 "Credential Leakage via Referer Headers"("authorization codes or state values can be disclosed in this way"). 2.1 "Clients MUST prevent Cross-Site Request Forgery (CSRF)", PKCE에 기댈 수 있는 조건, "In OpenID Connect flows, the nonce parameter provides CSRF protection", 그 밖에는 브라우저에 묶은 일회용 `state` 토큰 |
 | M12 | 카카오디벨로퍼스, "카카오 로그인 > REST API", https://developers.kakao.com/docs/latest/ko/kakaologin/rest-api | ID 토큰 페이로드 표. `iss`(https://kauth.kakao.com 고정)·`aud`(앱 키)·`sub`(회원번호)·`iat`·`exp`·`auth_time`은 필수, `nonce`·`nickname`·`picture`·`email`은 선택이고 뒤의 셋은 해당 동의항목이 필요 |
 | M13 | Promeet 공개 저장소, https://github.com/duwlsssss/Promeet | README의 "다가오는 / 미확정 / 지난 약속 목록, 고정 일정 등록". 가입이 있다는 것은 `product-ux.md` 1절 표 |
-| M14 | Apple, "Offering account deletion in your app"(5.1.1(v) 안내), https://developer.apple.com/support/offering-account-deletion-in-your-app/ | "Apps that support Sign in with Apple should use the Sign in with Apple REST API to revoke user tokens. Use server-to-server notification endpoints to process changes for Sign in with Apple accounts." |
+| M14 | Apple, "Offering account deletion in your app"(5.1.1(v) 안내), https://developer.apple.com/support/offering-account-deletion-in-your-app/ | "Apps that support Sign in with Apple should use the Sign in with Apple REST API to revoke user tokens. Use server-to-server notification endpoints to process changes for Sign in with Apple accounts." 자동 생성 계정 질문의 답 "People should have the option to delete automatically generated accounts (sometimes called \"guest\" accounts)" |
 | M15 | Apple Developer Documentation, "Processing changes for Sign in with Apple accounts", https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts | 서버 간 알림 설정 안내, 이벤트 `email-disabled`·`email-enabled`·`consent-revoked`·`account-deleted` |
+| M16 | Apple Developer Documentation, "Token revocation", https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens | 갱신 토큰이나 액세스 토큰을 폐기, "If you don't have either token for the user, you can generate tokens when validating an authorization code." |
+| M17 | Apple Developer News, "New requirement for apps using Sign in with Apple for account creation", https://developer.apple.com/news/?id=j9zukcr6 | "Starting January 1, 2026, developers based in the Republic of Korea must provide a server-to-server notification endpoint when registering a new Services ID, or updating an existing Services ID, to associate their website with an app using Sign in with Apple." 검색 결과의 발췌로 읽었다 |
+| M18 | OWASP, "Cross-Site Request Forgery Prevention Cheat Sheet", https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html | synchronizer token 권고, `Origin`·`Referer` 검사, "SameSite is useful as a defense-in-depth control but it does not replace a proper CSRF defense in most deployments" |
 
-저장소 안 자료: #214 본문과 운영자 댓글 두 개, `docs/01-synthesis.md`, `docs/research/competitors.md`, `docs/research/product-ux.md`(1·2절), `docs/research/consent-scope.md`(5절), `docs/research/tech-stack.md`(5.2·5.5·5.6), `docs/adr/0009-daily-stage-counts.md`, `docs/adr/0013-home-room-flow.md`, `docs/legal/privacy-policy.md`(머리말, 1~5·7~9·11·15항), `docs/legal/privacy-policy-review.md`(16번), `docs/setup/accounts.md`, `contracts/openapi.yaml`(`/anon`, `/rooms`, `/draw-rooms`, `/filled-rooms`, `/rooms/{roomId}/participants`, `RoomCreateRequest`, `DrawRoomCreateRequest`, `FilledRoomCreateRequest`, `RoomCreated`, `recoveryKey`, `securitySchemes`), `contracts/events.json`, `server/db/changelog/master.sql`(`anon_users`, `rooms`, `daily_stage_counts`), `server/room/src/main/kotlin/app/banbanyeok/server/room/Tokens.kt`, `ExpiryPolicy.kt`, `RoomService.kt`, `server/app/src/main/kotlin/app/banbanyeok/server/app/http/Routes.kt`, `IdempotencyCache.kt`, `.github/workflows/deploy-web.yml`, `.github/workflows/db-backup.yml`, `infra/backup/job.sh`, `web/src/lib/proxy/headers.ts`, `web/src/lib/proxy/proxy.ts`, `web/src/app/result/page.tsx`, `web/src/app/s/page.tsx`, `web/src/components/result/result-screen.tsx`, `web/src/components/room/room-result.tsx`, `room-states.tsx`, `use-room-actions.ts`, `web/src/components/common/use-recoverable-room.ts`, `web/src/components/home/home-entry.tsx`, `web/src/components/home/home-form.tsx`, `web/src/lib/form/prefill.ts`, `web/src/lib/room/draw-room-attempt.ts`, `web/src/lib/form/remember.ts`, `web/src/lib/room/tokens.ts`, `web/src/lib/analytics/tracker.ts`, `web/src/components/room/create-form.tsx`, `web/src/components/room/room-screen.tsx`.
+저장소 안 자료: #214 본문과 운영자 댓글 두 개, `docs/01-synthesis.md`, `docs/research/competitors.md`, `docs/research/product-ux.md`(1·2절), `docs/research/consent-scope.md`(5절), `docs/research/tech-stack.md`(5.2·5.5·5.6), `docs/adr/0009-daily-stage-counts.md`, `docs/adr/0013-home-room-flow.md`, `docs/legal/privacy-policy.md`(머리말, 1~5·7~9·11·15항), `docs/legal/privacy-policy-review.md`(16번), `docs/setup/accounts.md`, `contracts/openapi.yaml`(`/anon`, `/rooms`, `/draw-rooms`, `/filled-rooms`, `/rooms/{roomId}/participants`, `RoomCreateRequest`, `DrawRoomCreateRequest`, `FilledRoomCreateRequest`, `RoomCreated`, `recoveryKey`, `securitySchemes`), `contracts/events.json`, `server/db/changelog/master.sql`(`anon_users`, `rooms`, `daily_stage_counts`), `server/room/src/main/kotlin/app/banbanyeok/server/room/Tokens.kt`, `ExpiryPolicy.kt`, `RoomService.kt`, `server/app/src/main/kotlin/app/banbanyeok/server/app/http/Routes.kt`, `IdempotencyCache.kt`, `.github/workflows/deploy-web.yml`, `.github/workflows/db-backup.yml`, `infra/backup/job.sh`, `web/src/lib/proxy/headers.ts`, `web/src/lib/proxy/proxy.ts`, `web/src/lib/form/input.ts`, `web/src/app/result/page.tsx`, `web/src/app/s/page.tsx`, `web/src/components/result/result-screen.tsx`, `web/src/components/room/room-result.tsx`, `room-states.tsx`, `use-room-actions.ts`, `web/src/components/common/use-recoverable-room.ts`, `web/src/components/home/home-entry.tsx`, `web/src/components/home/home-form.tsx`, `web/src/lib/form/prefill.ts`, `web/src/lib/room/draw-room-attempt.ts`, `web/src/lib/form/remember.ts`, `web/src/lib/room/tokens.ts`, `web/src/lib/analytics/tracker.ts`, `web/src/components/room/create-form.tsx`, `web/src/components/room/room-screen.tsx`.
