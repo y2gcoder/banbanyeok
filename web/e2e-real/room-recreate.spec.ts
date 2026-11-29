@@ -335,3 +335,48 @@ test("첫 방 조회가 9.65초에 503이면 다시 시도하지 않고 10초 �
   expect(requests, "남은 시간이 부족하면 다시 시도하지 않는다").toBe(1);
   await context.close();
 });
+
+test("지운 방을 다시 조회해 기기 설정으로 '채우기'하면 이전 방의 친구 칸을 남기지 않고, 제출에도 싣지 않는다", async ({
+  page,
+}) => {
+  await gotoHome(page);
+  await page.getByRole("tab", { name: "방장이 입력" }).click();
+  const all = page.getByRole("tabpanel", { name: "방장이 입력" });
+  await all.getByRole("textbox", { name: "1번째 사람 이름(선택)" }).fill("민수");
+  await pick(page, "민수의 출발역", "강남", /^강남\s?2호선/);
+  await all.getByRole("textbox", { name: "2번째 사람 이름(선택)" }).fill("지영");
+  await pick(page, "지영의 출발역", "홍대입구", /^홍대입구\s?2호선/);
+  await all.getByRole("button", { name: "방 만들기" }).click();
+  await expect(page).toHaveURL(ROOM_URL);
+  const roomId = roomIdOf(page);
+  await page.getByRole("link", { name: "이 모임 다시 만들기" }).click();
+  await expect(all.getByRole("combobox", { name: "지영의 출발역" })).toHaveValue("홍대입구");
+  await all.getByRole("textbox", { name: "1번째 사람 이름(선택)" }).fill("민수2");
+
+  const hostToken = await page.evaluate(
+    (id) => (JSON.parse(window.localStorage.getItem(`bby.room.${id}`) ?? "{}") as { hostToken?: string }).hostToken,
+    roomId,
+  );
+  const deleted = await page.request.delete(`/api/v1/rooms/${roomId}`, {
+    headers: { authorization: `Bearer ${hostToken}` },
+  });
+  expect(deleted.ok(), "방장 권한으로 원래 방을 지운다").toBe(true);
+
+  // 뒤로가기 캐시에서 되살아난 화면(헤드리스에서는 bfcache를 띄울 수 없어 같은 이벤트를 보낸다).
+  const gone = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/v1/rooms/${roomId}`);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  expect((await gone).status()).toBe(404);
+  await page.getByRole("button", { name: /^지난 모임 설정으로 채우기/ }).click();
+  await expect(page.getByText("지난 모임의 입력으로 채웠어요.", { exact: false })).toBeVisible();
+  await expect(all.getByRole("combobox", { name: "지영의 출발역" })).toHaveCount(0);
+  await expect(page.getByText("지영")).toHaveCount(0);
+
+  await pick(page, "친구1의 출발역", "신촌", /^신촌\s?2호선/);
+  const creation = page.waitForRequest(
+    (request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/filled-rooms",
+  );
+  await all.getByRole("button", { name: "방 만들기" }).click();
+  const body = (await creation).postDataJSON() as { host: { nickname?: string }; others: { originCode: string }[] };
+  expect(JSON.stringify(body), "지운 방의 친구 이름·출발역을 다시 보내지 않는다").not.toMatch(/지영|ryf/);
+  expect(body.others).toHaveLength(1);
+});

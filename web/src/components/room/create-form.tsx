@@ -140,12 +140,13 @@ export function CreateRoomForm({
   // 홈이 적용하기로 한 계획은 한 번에 전부 채운다. 약속일·시각은 지난 약속이라 비운다.
   useEffect(() => {
     if (!recreate) return;
+    // 계획으로 폼을 통째로 바꾼다. 방이 사라져 기기 설정뿐인 계획이면 내 칸은 처음 열 때처럼 기억해 둔 '나'로 채운다.
     const { plan } = recreate;
-    if (plan.host) {
-      const { nickname, station } = plan.host;
-      if (station) adopt(station.region);
-      setHost({ nickname, station });
-    }
+    const me = loadRememberedMe();
+    const meStation = me ? stationByCode(me.code) : undefined;
+    const host = plan.host ?? (me && meStation?.supported ? { nickname: me.nickname, station: meStation } : null);
+    if (host?.station) adopt(host.station.region);
+    setHost(host ?? { nickname: "", station: null });
     setMode(plan.mode);
     setFavorTarget(plan.favorTarget);
     setWhen({ ...NO_MEETING_WHEN, band: plan.band });

@@ -130,21 +130,27 @@ export function HomeForm({
 
   useEffect(() => {
     if (!recreate) return;
+    // 계획으로 폼을 통째로 바꾼다. 계획에 없는 줄(이전 방에서 채운 친구 칸 등)은 남기지 않는다. 방이 사라져 기기 설정뿐인 계획이면
+    // 처음 열 때처럼 기억해 둔 '나' 한 칸에서 시작한다.
     const { plan } = recreate;
-    if (plan.rows.length > 0) {
-      const region = plan.rows.find((row) => row.station)?.station?.region;
-      if (region) adopt(region);
-      const rows: Row[] = plan.rows.map((row, key) => ({ key, ...row }));
-      while (rows.length < MIN_PEOPLE) rows.push(emptyRow(rows.length));
-      setRows(rows);
-      setHostKey(plan.hostIndex);
-    }
+    const me = loadRememberedMe();
+    const meStation = me ? stationByCode(me.code) : undefined;
+    const planned =
+      plan.rows.length > 0
+        ? plan.rows
+        : me && meStation?.supported
+          ? [{ nickname: me.nickname, station: meStation, favored: false }]
+          : [];
+    const region = planned.find((row) => row.station)?.station?.region;
+    if (region) adopt(region);
+    const rows: Row[] = planned.map((row, key) => ({ key, ...row }));
+    while (rows.length < MIN_PEOPLE) rows.push(emptyRow(rows.length));
+    setRows(rows);
+    setHostKey(plan.rows.length > 0 ? plan.hostIndex : 0);
     setMode(plan.mode);
     const { band } = plan;
-    if (band) {
-      setSlot((current) => slotOf(splitSlot(current).day, band));
-      setSlotIsNow(false);
-    }
+    setSlot((current) => (band ? slotOf(splitSlot(current).day, band) : slotNow()));
+    setSlotIsNow(!band);
   }, [recreate, adopt]);
 
   useEffect(() => {
