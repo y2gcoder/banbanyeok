@@ -3,7 +3,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getRoom } from "@/lib/api/rooms";
 import type { Room } from "@/lib/api/types";
 import { isRoomGone } from "@/lib/room/errors";
@@ -44,6 +44,7 @@ async function getHostedRoom(roomId: string, signal: AbortSignal) {
 export function MyRooms() {
   const [ids, setIds] = useState<string[]>([]);
   const [retryAnnouncement, setRetryAnnouncement] = useState("");
+  const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const refresh = () => setIds(hostedRoomIds());
     const onStorage = (event: StorageEvent) => {
@@ -98,7 +99,7 @@ export function MyRooms() {
           aria-labelledby="my-rooms-title"
           className="min-w-0 rounded-2xl border border-rule-strong bg-surface p-4 wide:p-5"
         >
-          <h2 id="my-rooms-title" className="text-base font-bold text-ink">
+          <h2 ref={titleRef} id="my-rooms-title" tabIndex={-1} className="text-base font-bold text-ink">
             이 기기에서 만든 방
           </h2>
           {rooms.length > 0 && (
@@ -143,7 +144,11 @@ export function MyRooms() {
               type="button"
               className="min-h-11 rounded-sm text-sm font-bold text-ink underline underline-offset-4"
               disabled={retrying}
-              onClick={() => void retryRooms()}
+              onClick={(event) => {
+                // 재시도 버튼이 비활성화되거나 사라져도 목록에 포커스를 남긴다.
+                if (document.activeElement === event.currentTarget) titleRef.current?.focus();
+                void retryRooms();
+              }}
             >
               {retrying ? "다시 불러오는 중…" : "다시 불러오기"}
             </button>

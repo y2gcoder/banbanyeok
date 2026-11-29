@@ -94,15 +94,20 @@ describe("이 기기에서 만든 방", () => {
       .mockReturnValueOnce(retry.promise);
     renderList();
     const retryButton = await screen.findByRole("button", { name: "다시 불러오기" });
+    const heading = screen.getByRole("heading", { name: "이 기기에서 만든 방" });
     const fallbackLink = screen.getByRole("link", { name: new RegExp(FIRST) });
     expect(fallbackLink.getAttribute("href")).toBe(`/r/${FIRST}`);
     expect(screen.getByRole("status").textContent).toBe("");
     expect(window.localStorage.getItem(roomKey(FIRST))).not.toBeNull();
+    retryButton.focus();
     fireEvent.click(retryButton);
+    expect(heading).toHaveFocus();
     expect(screen.getByRole("link", { name: new RegExp(FIRST) })).toBe(fallbackLink);
     retry.resolve(room(FIRST, "2026-11-29T20:00:00Z"));
     await screen.findByRole("link", { name: /에 만든 방/ });
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("방 정보를 다시 불러왔어요."));
+    expect(screen.queryByRole("button", { name: "다시 불러오기" })).toBeNull();
+    expect(heading).toHaveFocus();
   });
 
   it("같은 탭에서 바로 홈으로 돌아오면 최근 조회를 재사용한다", async () => {
