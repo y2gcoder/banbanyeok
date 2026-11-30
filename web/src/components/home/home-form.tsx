@@ -44,8 +44,8 @@ function rowsFor(stations: readonly Station[]): Row[] {
 }
 
 /**
- * '방장이 입력' 홈 입력. 홈이 [recreate]를 적용하면 지난 방의 방장 칸과 방장이 넣은 칸, 추천 기준, 시간대로 한 번에 채운다. 요일은
- * 지금 기준 그대로 둔다(지난 약속의 날짜는 채우지 않는다). [locked]이면 지난 방을 불러오는 중이라 방 만들기를 잠근다.
+ * '방장이 입력' 홈 입력. 홈이 [recreate]를 적용하면 지난 방의 방장 칸과 방장이 넣은 칸, 추천 기준, 시간대로 한 번에 채운다.
+ * 요일은 적용할 때의 서울 시각을 기준으로 다시 고른다. [locked]이면 지난 방을 불러오는 중이라 방 만들기를 잠근다.
  */
 export function HomeForm({
   recreate = null,
@@ -149,7 +149,8 @@ export function HomeForm({
     setHostKey(plan.rows.length > 0 ? plan.hostIndex : 0);
     setMode(plan.mode);
     const { band } = plan;
-    setSlot((current) => (band ? slotOf(splitSlot(current).day, band) : slotNow()));
+    const currentSlot = slotNow();
+    setSlot(band ? slotOf(splitSlot(currentSlot).day, band) : currentSlot);
     setSlotIsNow(!band);
   }, [recreate, adopt]);
 
