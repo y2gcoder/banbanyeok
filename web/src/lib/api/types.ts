@@ -18,7 +18,6 @@ export type RoomCreateRequest = Schemas["RoomCreateRequest"];
 export type DrawRoomCreateRequest = Schemas["DrawRoomCreateRequest"];
 export type FilledRoomCreateRequest = Schemas["FilledRoomCreateRequest"];
 export type CandidateRoomCreateRequest = Schemas["CandidateRoomCreateRequest"];
-export type PartialCandidate = Schemas["PartialCandidate"];
 export type RoomPatch = Schemas["RoomPatch"];
 export type DecisionRequest = Schemas["DecisionRequest"];
 export type RoomPreview = Schemas["RoomPreview"];

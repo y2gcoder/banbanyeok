@@ -3,7 +3,6 @@
  * 후보 비교 방이다(다른 방과 옛 서버는 키를 보내지 않는다). 기준은 늘 공평하게이고 후보는 만든 뒤 바꿀 수 없다.
  */
 import type { Room, RoomPreview } from "@/lib/api/types";
-import { stationLabel } from "@/lib/display/korean";
 
 export const MIN_CANDIDATES = 2;
 export const MAX_CANDIDATES = 5;
@@ -31,9 +30,4 @@ export function candidateCountText(count: number): string {
 /** "강남·홍대입구·성수"(문장 안), 역 접미사 없이. */
 export function candidateNames(candidates: readonly { stationName: string }[]): string {
   return candidates.map((c) => c.stationName).join("·");
-}
-
-/** "강남역·홍대입구역·성수역 중 어디가 공평할까요?" */
-export function candidateQuestion(candidates: readonly { stationName: string }[]): string {
-  return `${candidates.map((c) => stationLabel(c.stationName)).join("·")} 중 어디가 공평할까요?`;
 }

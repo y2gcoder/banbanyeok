@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { getRoom } from "@/lib/api/rooms";
 import type { Room } from "@/lib/api/types";
+import { candidateCountText } from "@/lib/room/candidates";
 import { isRoomGone } from "@/lib/room/errors";
 import { roomPath } from "@/lib/room/id";
 import { hostedRoomIds, loadRoomRecord, ROOM_KEY_PREFIX, removeRoomRecord } from "@/lib/room/tokens";
@@ -19,10 +20,12 @@ const dateAndTime = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
 });
 
+/** 후보 비교 방(#286)은 "후보 3곳 비교 · "를 앞에 붙인다. */
 function roomStatus(room: Room): string {
-  if (room.decision) return `만날 역 ${room.decision.stationName}`;
-  if (room.locked) return "참여 마감";
-  return room.participants.length < 2 ? "출발역 모으는 중" : `${room.participants.length}명 참여`;
+  const prefix = room.candidates ? `${candidateCountText(room.candidates.length)} 비교 · ` : "";
+  if (room.decision) return `${prefix}만날 역 ${room.decision.stationName}`;
+  if (room.locked) return `${prefix}참여 마감`;
+  return prefix + (room.participants.length < 2 ? "출발역 모으는 중" : `${room.participants.length}명 참여`);
 }
 
 async function getHostedRoom(roomId: string, signal: AbortSignal) {

@@ -16,8 +16,8 @@ import { scoreboardCardData } from "@/lib/share-card/scoreboard-card-data";
 import { sharedCardData, sharedPreview } from "@/lib/share-card/shared-preview";
 import { stationByCode } from "@/lib/stations";
 import fixture from "../../../fixtures/seo-pairs.json";
-import { PairCard } from "./pair-card";
 import { CandidateInviteCard } from "./candidate-invite-card";
+import { PairCard } from "./pair-card";
 import {
   ROOM_CANDIDATE_INVITE,
   ROOM_CANDIDATE_RESULT,

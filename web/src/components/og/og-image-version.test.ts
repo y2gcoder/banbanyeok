@@ -24,8 +24,8 @@ import { roomImagePath } from "@/lib/room/share-link";
 import { scoreboardCardData } from "@/lib/share-card/scoreboard-card-data";
 import * as stations from "@/lib/stations";
 import stationIndex from "@/lib/stations/index.gen.json";
-import { OgLineBadges } from "./line-badges";
 import { CandidateInviteCard } from "./candidate-invite-card";
+import { OgLineBadges } from "./line-badges";
 import {
   ROOM_CANDIDATE_INVITE,
   ROOM_CANDIDATE_RESULT,
