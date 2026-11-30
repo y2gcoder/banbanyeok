@@ -33,8 +33,10 @@ async function pickStation(page: Page, field: string, query: string, option: Reg
 /** 강남역 코드(dev 산출물). API로 직접 참여자를 넣을 때 쓴다. */
 const GANGNAM = "k3a";
 /** WCAG 2.1 AA 위반이 없어야 한다. */
-async function expectNoA11yViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+async function expectNoA11yViolations(page: Page, scope?: string) {
+  const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]);
+  if (scope) axe.include(scope);
+  const { violations } = await axe.analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
@@ -58,15 +60,19 @@ async function newFriend(browser: Browser, testInfo: TestInfo) {
   return { context, page: await context.newPage() };
 }
 
-/** 방장이 방을 만든다(이름 "민수", 강남, 숨기지 않음). 방 ID를 돌려준다. */
-async function createRoom(page: Page, options: { shot?: boolean; expectedCount?: number } = {}): Promise<string> {
+/** 방장이 방을 만든다(이름 "민수", 기본 출발역 강남). 방 ID를 돌려준다. */
+async function createRoom(
+  page: Page,
+  options: { shot?: boolean; expectedCount?: number; origin?: { query: string; option: RegExp } } = {},
+): Promise<string> {
   await Promise.all([page.waitForRequest((req) => req.url().endsWith("/api/healthz")), page.goto("/")]);
   if (options.shot) await shot(page, "0-home");
   await expect(page.getByRole("tab", { name: "각자 입력" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel", { name: "각자 입력" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await page.getByRole("textbox", { name: "내 이름 (선택)" }).fill("민수");
-  await pickStation(page, "내 출발역", "강남", /^강남\s?2호선/);
+  const { query, option } = options.origin ?? { query: "강남", option: /^강남\s?2호선/ };
+  await pickStation(page, "내 출발역", query, option);
   if (options.shot) {
     await page.getByRole("tab", { name: "각자 입력" }).focus();
     await shot(page, "1-create");
@@ -263,6 +269,46 @@ test("방 만들기 → 친구 참여(숨기기 없음) → 결과 → 고치기
   await expect(friend.page.getByRole("heading", { name: "찾을 수 없는 방이에요" })).toBeVisible();
   await friend.context.close();
   expect(csp).toEqual([]);
+});
+
+test("홈에서 이 기기로 만든 방 두 개를 다시 열고, 지운 방은 목록에서 뺀다", async ({ page }) => {
+  const region = page.getByRole("region", { name: "이 기기에서 만든 방" });
+  const first = await createRoom(page);
+  const second = await createRoom(page, { origin: { query: "홍대입구", option: /^홍대입구\s?2호선/ } });
+  await expect(page.getByRole("heading", { name: "내가 만든 방" })).toBeVisible();
+  const goHome = () => page.getByRole("link", { name: "반반역", exact: true }).click();
+
+  const secondApiPath = `/api/v1/rooms/${second}`;
+  await page.route(`**${secondApiPath}`, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await goHome();
+  await expect(region.getByRole("link")).toHaveCount(2);
+  const secondLink = region.getByRole("link", { name: new RegExp(second) });
+  await expect(secondLink).toHaveAttribute("href", `/r/${second}`);
+  await expect(secondLink).toContainText("방 정보를 불러오지 못했어요.");
+  const retried = page.waitForRequest((request) => new URL(request.url()).pathname === secondApiPath);
+  await region.getByRole("button", { name: "다시 불러오기" }).click();
+  expect(await (await retried).headerValue("authorization")).toBeNull();
+  await expect(secondLink).toContainText("에 만든 방");
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(await region.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expectNoA11yViolations(page, 'section[aria-labelledby="my-rooms-title"]');
+  if (viewport) await page.setViewportSize(viewport);
+  for (const roomId of [first, second]) {
+    const link = region.getByRole("link", { name: new RegExp(roomId) });
+    await expect(link).toHaveAttribute("href", `/r/${roomId}`);
+    if (roomId === first) await link.press("Enter");
+    else await link.click();
+    await expect(page).toHaveURL(new RegExp(`/r/${roomId}$`));
+    await expect(page.getByRole("heading", { name: "내가 만든 방" })).toBeVisible();
+    if (roomId === first) await goHome();
+  }
+
+  await page.getByRole("button", { name: "방 삭제 방 전체" }).click();
+  await page.getByRole("button", { name: "방 지우기" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(region.getByRole("link")).toHaveCount(1);
+  await expect(region.getByRole("link")).toHaveAttribute("href", `/r/${first}`);
 });
 
 test("잠김·정원 초과: 새로 들어올 수 없고, 이미 들어온 사람은 계속 고칠 수 있다", async ({
