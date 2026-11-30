@@ -15,7 +15,7 @@ import java.nio.file.Path
 /** 응답 표본만 검증해서는 문서에 없는 엔드포인트나 사라진 구현을 발견하지 못한다. */
 class RouteContractTest :
     DescribeSpec({
-        it("registers exactly the OpenAPI operations, including the gated anonymous endpoint") {
+        it("registers exactly the implemented OpenAPI operations, including the gated anonymous endpoint") {
             val spec = Path.of(requireNotNull(System.getProperty("contracts.dir")), "openapi.yaml")
             val contract = requireNotNull(OpenAPIV3Parser().read(spec.toString()))
             val prefix =
@@ -26,7 +26,12 @@ class RouteContractTest :
             val documented =
                 contract.paths
                     .flatMap { (path, item) ->
-                        item.readOperationsMap().keys.map { "${it.name} $prefix$path" }
+                        // 계약을 먼저 내는 경로는 구현과 함께 이 표시를 지운다.
+                        item
+                            .readOperationsMap()
+                            .filterValues { it.extensions?.get("x-implementation-pending") != true }
+                            .keys
+                            .map { "${it.name} $prefix$path" }
                     }.toSet()
             testApplication {
                 val registered = mutableSetOf<String>()

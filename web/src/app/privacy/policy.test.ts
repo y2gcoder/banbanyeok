@@ -252,7 +252,7 @@ describe("개인정보 처리방침", () => {
     expect(markdown.split("## 최근 중요한 변경")[0]).not.toContain("보내는 때");
   });
 
-  it("6항 미리보기 응답: 계약(openapi)의 모으는 중·결과·정한 역 응답의 키가 중첩까지 빠짐없이 6항과 비교표에 있다", () => {
+  it("6항 미리보기 응답: 출시된 키는 중첩까지 6항과 비교표에 있고 후보 두 키는 출시를 기다린다", () => {
     type Schema = {
       $ref?: string;
       properties?: Record<string, Schema>;
@@ -332,7 +332,9 @@ describe("개인정보 처리방침", () => {
       // 이 판(#227)에 더한 키.
       "room.enteredByHost": "방장이 대신 넣은 칸이 있는 방인지",
     };
-    expect(leaves.sort()).toEqual(Object.keys(described).sort());
+    // #286 I-1에서 계약을 먼저 확정한다. I-6에서 후보 비교를 출시할 때 두 키를 6항·비교표와 described에 함께 넣는다.
+    const pendingCandidatePreview = ["room.candidates[].stationCode", "room.candidates[].stationName"];
+    expect(leaves.sort()).toEqual([...Object.keys(described), ...pendingCandidatePreview].sort());
     const sentences = previewSentences(POLICY);
     const api = one(sentences, "서버 응답");
     expect(api).toContain("방 ID만 있으면 누구나 받을 수 있으며");
