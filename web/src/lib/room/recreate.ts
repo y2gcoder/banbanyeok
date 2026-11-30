@@ -18,7 +18,7 @@ type FilledRow = { nickname: string; station: Station | null; favored: boolean }
 
 export type RoomPlan = {
   kind: "room";
-  /** null이면 방장 칸을 건드리지 않는다(폼이 `banbanyeok:me`로 채운다). */
+  /** null이면 계획에 방장 칸이 없다(방이 만료돼 기기 설정만 남은 때 등). 폼은 기억해 둔 '나'(`banbanyeok:me`)로, 없으면 빈 칸으로 채운다. */
   host: { nickname: string; station: Station | null } | null;
   mode: Mode;
   favorTarget: FavorTargetChoice;
@@ -28,13 +28,15 @@ export type RoomPlan = {
 
 export type FilledPlan = {
   kind: "filled";
-  /** 비어 있으면 줄을 건드리지 않는다(폼이 `banbanyeok:me`로 첫 줄을 채운다). */
+  /** 비어 있으면 계획에 줄이 없다(방이 만료돼 기기 설정만 남은 때). 폼은 기억해 둔 '나' 한 줄(없으면 빈 줄)에서 시작하고 방장은 첫 줄이다. */
   rows: FilledRow[];
+  /** [rows]에서 방장 줄의 위치. [rows]가 비어 있으면 쓰지 않는다. */
   hostIndex: number;
   mode: Mode;
   band: Band | null;
 };
 
+/** 폼에는 한 번에 전부 적용하거나 적용하지 않는다(칸별로 섞지 않는다). 적용하면 칸을 계획으로 바꾸고, 계획에 없는 줄은 남기지 않는다. */
 export type RecreatePlan = RoomPlan | FilledPlan;
 
 const RECREATE_PARAM = "recreate";

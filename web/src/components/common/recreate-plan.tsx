@@ -52,10 +52,6 @@ function initialState(): RecreateState {
   return plan ? { status: "applied", applied: { plan } } : { status: "none" };
 }
 
-/**
- * 홈 주소가 `/?recreate=<방 ID>`면 지난 방으로 입력을 채운다. 같은 탭에서 넘겨받은 응답이 없으면 방 ID로 다시 조회하고, 404면 기기
- * 설정으로 채운다. 응답 전에 사용자가 한 칸이라도 입력했으면(`markInput`) 자동으로 적용하지 않고 `offered`로 둔다.
- */
 /** 다시 조회의 전체 대기 한도. 넘거나 연결이 끊기면 실패로 알리고 방 만들기 잠금을 푼다. */
 const RECREATE_FETCH_LIMIT_MS = 10_000;
 
@@ -83,6 +79,10 @@ async function fetchRoomWithin(
   }
 }
 
+/**
+ * 홈 주소가 `/?recreate=<방 ID>`면 지난 방으로 입력을 채운다. 같은 탭에서 넘겨받은 응답이 없으면 방 ID로 다시 조회하고, 404면 기기
+ * 설정으로 채운다. 응답 전에 사용자가 한 칸이라도 입력했으면(`markInput`) 자동으로 적용하지 않고 `offered`로 둔다.
+ */
 export function useRecreatePlan() {
   const [state, setState] = useState<RecreateState>(initialState);
   const typed = useRef(false);
