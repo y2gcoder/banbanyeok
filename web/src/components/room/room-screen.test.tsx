@@ -843,3 +843,79 @@ describe("방장이 모두의 출발역을 넣은 사다리 방(#227)", () => {
     expect(screen.getByRole("heading", { name: "지금은 들어올 수 없는 방이에요" })).toBeInTheDocument();
   });
 });
+
+describe("후보 비교 방(#286)", () => {
+  const candidates: NonNullable<Room["candidates"]> = [
+    { stationCode: "ryf", stationName: "홍대입구", available: true },
+    { stationCode: "bvq", stationName: "성수", available: false },
+  ];
+  const seconds = (participantId: string) => ({ participantId, seconds: 1200, transfers: 0 });
+
+  async function openAsHost(withCandidates: boolean) {
+    window.localStorage.setItem(
+      `bby.room.${ROOM}`,
+      JSON.stringify({
+        v: 1,
+        hostToken: "host-tok",
+        participantToken: "tok-1",
+        participantId: "m1",
+        keepUntil: "2999-01-01T00:00:00Z",
+      }),
+    );
+    members = [{ id: "m1", token: "tok-1" }];
+    version = 3;
+    vi.mocked(api.getRoom).mockImplementation(async (_id, token) => ({
+      ...roomFor(token),
+      ...(withCandidates ? { candidates } : {}),
+    }));
+    vi.mocked(api.getRoomResult).mockImplementation(async () => ({
+      status: "ok",
+      mode: "fair",
+      dataVersion: "20261114.5",
+      participants: roomFor(null).participants,
+      timeBasis: {
+        timeSlot: "weekday-day",
+        requestedTimeSlot: "weekday-day",
+        dayType: "weekday",
+        band: "day",
+        label: "평일 낮",
+        holidayName: null,
+      },
+      shareVersion: 3,
+      candidates: [
+        {
+          rank: 1,
+          stationCode: "ryf",
+          stationName: "홍대입구",
+          times: [seconds("h1"), seconds("m1")],
+          maxSeconds: 1200,
+          spreadSeconds: 0,
+          totalSeconds: 2400,
+          reasonCode: "FAIR_MINIMAX",
+          reason: "공평해요",
+        },
+      ],
+      ...(withCandidates ? { partialCandidates: [] } : {}),
+    }));
+    renderScreen();
+    await screen.findByRole("article");
+  }
+
+  it("머리에 후보 칩을 보이고, 사다리로 정하기와 '실제로 어디서 만났나'는 그리지 않는다", async () => {
+    await openAsHost(true);
+    const chips = screen.getByRole("list", { name: "비교하는 후보" });
+    expect(chips).toHaveTextContent("홍대입구");
+    expect(chips).toHaveTextContent("성수 (지금 계산할 수 없어요)");
+    expect(screen.getByText("후보 2곳 중 공평하게")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "사다리로 정하기" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "실제로 어디서 만났어요?" })).toBeNull();
+    expect(screen.getByText(/이 방의 후보로 채워요/)).toBeInTheDocument();
+  });
+
+  it("후보가 없는 같은 방은 지금처럼 사다리와 질문을 그린다", async () => {
+    await openAsHost(false);
+    expect(screen.queryByRole("list", { name: "비교하는 후보" })).toBeNull();
+    expect(screen.getByRole("button", { name: "사다리로 정하기" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "실제로 어디서 만났어요?" })).toBeInTheDocument();
+  });
+});

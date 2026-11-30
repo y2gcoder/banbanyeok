@@ -25,7 +25,14 @@ import { scoreboardCardData } from "@/lib/share-card/scoreboard-card-data";
 import * as stations from "@/lib/stations";
 import stationIndex from "@/lib/stations/index.gen.json";
 import { OgLineBadges } from "./line-badges";
-import { ROOM_CASES, ROOM_DRAW_TEASER, ROOM_HOST_ENTERED } from "./room-card.cases";
+import { CandidateInviteCard } from "./candidate-invite-card";
+import {
+  ROOM_CANDIDATE_INVITE,
+  ROOM_CANDIDATE_RESULT,
+  ROOM_CASES,
+  ROOM_DRAW_TEASER,
+  ROOM_HOST_ENTERED,
+} from "./room-card.cases";
 import { ScoreboardCard } from "./scoreboard-card";
 import { SharedCard } from "./shared-card";
 import { SHARED_CASES } from "./shared-card.cases";
@@ -165,13 +172,21 @@ const SHARED: Drawn = {
  * 그린다: 막차 줄 스위치(`ROOM_PREVIEW_LAST_TRAIN`)가 꺼져 있으면 막차 줄 없는 그림이 버전의 기준이고, 켜면 마크업이 달라져 버전이 바뀐다.
  */
 function renderedRoomSamples(): string[] {
-  return [...ROOM_CASES, { id: "draw-teaser", preview: ROOM_DRAW_TEASER }, ...ROOM_HOST_ENTERED].map(
-    ({ id, preview }) => {
+  const invite = roomShareCopy(ROOM_CANDIDATE_INVITE).invite;
+  if (!invite) throw new Error("후보 초대 그림 값 없음");
+  return [
+    ...[
+      ...ROOM_CASES,
+      { id: "draw-teaser", preview: ROOM_DRAW_TEASER },
+      ...ROOM_HOST_ENTERED,
+      { id: "candidate-result", preview: ROOM_CANDIDATE_RESULT },
+    ].map(({ id, preview }) => {
       const card = roomShareCopy(preview).card;
       if (!card) throw new Error(`그림 값 없음: ${id}`);
       return renderToStaticMarkup(createElement(SharedCard, { data: card }));
-    },
-  );
+    }),
+    renderToStaticMarkup(createElement(CandidateInviteCard, { names: invite.names })),
+  ];
 }
 
 /**
@@ -219,6 +234,10 @@ const ROOM: Drawn = {
     "banbanPairTail",
     "banbanGroupTail",
     "banbanSame",
+    "pickedLead",
+    "pickedOf",
+    "inviteQuestion",
+    "inviteHint",
   ],
   // 보이는 범위 정책(#142)이 바뀌면 같은 방도 다른 그림이 된다(숨긴 사람의 시간). 정책 버전을 입력에 넣어 그림 버전도 바뀌게 한다.
   constants: { OG_NAME_MAX, ROOM_PREVIEW_LAST_TRAIN, ROOM_SHARE_POLICY_VERSION },
@@ -227,6 +246,7 @@ const ROOM: Drawn = {
   sources: [
     "src/app/r/[roomId]/og/route.tsx",
     "src/components/og/shared-card.tsx",
+    "src/components/og/candidate-invite-card.tsx",
     "src/components/og/bars.tsx",
     "src/lib/result/banban-index.ts",
     "src/components/og/line-badges.tsx",
@@ -363,7 +383,11 @@ describe("미리보기 그림의 버전(입력이 바뀌었는데 버전이 그�
   });
 
   it("방 미리보기 그림이 그리는 문구 목록에 빠진 키가 없다(그림 코드와 그림 값을 만드는 코드가 OG_TEXT를 쓰는 만큼 적는다)", () => {
-    for (const file of ["src/components/og/shared-card.tsx", "src/lib/room/share-copy.ts"]) {
+    for (const file of [
+      "src/components/og/shared-card.tsx",
+      "src/components/og/candidate-invite-card.tsx",
+      "src/lib/room/share-copy.ts",
+    ]) {
       const code = readFileSync(join(ROOT, file), "utf8");
       const used = [...code.matchAll(/OG_TEXT\.(\w+)/g)].map((m) => m[1]);
       for (const key of used) expect(ROOM.texts, `${file}가 OG_TEXT.${key}를 쓴다`).toContain(key);

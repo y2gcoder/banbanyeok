@@ -17,7 +17,14 @@ import { sharedCardData, sharedPreview } from "@/lib/share-card/shared-preview";
 import { stationByCode } from "@/lib/stations";
 import fixture from "../../../fixtures/seo-pairs.json";
 import { PairCard } from "./pair-card";
-import { ROOM_CASES, ROOM_DRAW_TEASER, ROOM_HOST_ENTERED } from "./room-card.cases";
+import { CandidateInviteCard } from "./candidate-invite-card";
+import {
+  ROOM_CANDIDATE_INVITE,
+  ROOM_CANDIDATE_RESULT,
+  ROOM_CASES,
+  ROOM_DRAW_TEASER,
+  ROOM_HOST_ENTERED,
+} from "./room-card.cases";
 import { ScoreboardCard } from "./scoreboard-card";
 import { SharedCard } from "./shared-card";
 import { SHARED_CASES } from "./shared-card.cases";
@@ -272,6 +279,24 @@ describe("OG 이미지 그리기(satori)", () => {
       expectPng(drawn);
       if (screensDir) writeFileSync(join(screensDir, `og-${id}.png`), drawn.bytes);
     }
+  });
+
+  it("후보 비교 방의 링크 이미지(#286): 모으는 중은 후보 이름만, 결과는 '후보 5곳 중'을 붙이고, 글꼴에 없는 글자 없음", async () => {
+    const invite = roomShareCopy(ROOM_CANDIDATE_INVITE).invite;
+    if (!invite) throw new Error("초대 그림 값 없음");
+    expect(invite.names).toEqual(["강남", "홍대입구", "성수", "종로3가", "동대문역사문화공원"]);
+    const inviteMarkup = renderToStaticMarkup(<CandidateInviteCard names={invite.names} />);
+    expect(missingGlyphs(inviteMarkup.replace(/<[^>]+>/g, ""))).toEqual([]);
+    const drawnInvite = await render(<CandidateInviteCard names={invite.names} />);
+    expectPng(drawnInvite);
+    if (screensDir) writeFileSync(join(screensDir, "og-room-candidate-invite.png"), drawnInvite.bytes);
+    const card = roomShareCopy(ROOM_CANDIDATE_RESULT).card;
+    if (!card) throw new Error("결과 그림 값 없음");
+    expect(card.modeLine).toBe("후보 5곳 중 공평하게 고름 · 토요일 저녁 기준");
+    expect(missingGlyphs(card.modeLine)).toEqual([]);
+    const drawn = await render(<SharedCard data={card} />);
+    expectPng(drawn);
+    if (screensDir) writeFileSync(join(screensDir, "og-room-candidate-result.png"), drawn.bytes);
   });
 
   it("방 링크 이미지: 결과(배려), 정한 역(약속·숨긴 사람이 정함·경로 없음), 4명, 새벽 약속(02:59·03:00), 글꼴에 없는 글자 없음", async () => {

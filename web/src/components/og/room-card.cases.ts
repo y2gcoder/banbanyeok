@@ -270,3 +270,26 @@ export const ROOM_HOST_ENTERED: { id: string; preview: RoomPreview }[] = [
     },
   },
 ];
+
+/** 후보 비교 방(#286)의 후보. 방장이 고른 순서. */
+const PICKED = [
+  { stationCode: "k3a", stationName: "강남" },
+  { stationCode: "ryf", stationName: "홍대입구" },
+  { stationCode: "bvq", stationName: "성수" },
+  { stationCode: "7my", stationName: "종로3가" },
+  { stationCode: "s1q", stationName: "동대문역사문화공원" },
+];
+
+/** 후보 비교 방: 모으는 중의 초대 그림(후보 이름만)과 결과 그림("후보 5곳 중 공평하게 고름"). */
+export const ROOM_CANDIDATE_INVITE: RoomPreview = {
+  stage: "collecting",
+  room: { ...ROOM, participantCount: 1, candidates: PICKED },
+};
+
+export const ROOM_CANDIDATE_RESULT: RoomPreview = {
+  stage: "result",
+  room: { ...ROOM, candidates: PICKED },
+  dataVersion: "1",
+  basis: { mode: "fair", favorLabel: null },
+  station: STATION,
+};

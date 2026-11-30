@@ -23,16 +23,9 @@ export function previewCandidates(
   return candidates && candidates.length > 0 ? candidates : null;
 }
 
-const KOREAN_COUNTS = ["", "한", "두", "세", "네", "다섯"] as const;
-
 /** "후보 3곳". */
 export function candidateCountText(count: number): string {
   return `후보 ${count}곳`;
-}
-
-/** "두"·"세"·"네"·"다섯"(안내 문장의 "세 곳 다 비슷해요"). 범위 밖이면 숫자. */
-export function koreanCount(count: number): string {
-  return KOREAN_COUNTS[count] ?? String(count);
 }
 
 /** "강남·홍대입구·성수"(문장 안), 역 접미사 없이. */
