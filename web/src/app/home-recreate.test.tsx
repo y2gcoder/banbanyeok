@@ -9,6 +9,9 @@ import { CreateRoomForm } from "@/components/room/create-form";
 import { ApiRequestError } from "@/lib/api/client";
 import type { Room } from "@/lib/api/types";
 import { saveRoomSettings } from "@/lib/room/recreate-settings";
+import { type Station, stationByCode } from "@/lib/stations";
+import raw from "@/lib/stations/index.gen.json";
+import { blockedReason } from "@/lib/stations/scope";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -165,6 +168,34 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
     expect(await within(panel("후보 비교")).findByRole("list", { name: "고른 후보" })).toHaveTextContent(
       /1성수.*2잠실/,
     );
+  });
+
+  it("후보 비교 방을 다시 만든 뒤 토요일로 바꾸면 그 구분에 계산할 수 없는 후보를 먼저 묻는다", async () => {
+    const busan = (raw as { meeting: string[] }).meeting
+      .map((code) => stationByCode(code))
+      .filter((s): s is Station => s?.region === "busan");
+    const blocked = busan.find((s) => blockedReason(s, { region: "busan", slot: "saturday-day", meeting: true }));
+    const open = busan.filter((s) => !blockedReason(s, { region: "busan", slot: "saturday-day", meeting: true }));
+    const origin = open.find((s) => s.supported);
+    if (!blocked || !open[0] || !open[1] || !origin) return; // 지금 데이터에 토요일에 막히는 부산권 역이 없으면 볼 것이 없다.
+    hostRecord();
+    const candidates = [blocked, open[0], open[1]].map((s) => ({
+      stationCode: s.code,
+      stationName: s.name,
+      available: true,
+    }));
+    getRoom.mockResolvedValue(
+      room([{ ...host, originCode: origin.code, originName: origin.name }], { meetingBand: null, candidates }),
+    );
+    renderHome();
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "후보 비교" })).toHaveAttribute("aria-selected", "true"),
+    );
+    const compare = panel("후보 비교");
+    const picked = await within(compare).findByRole("list", { name: "고른 후보" });
+    expect(picked).toHaveTextContent(blocked.name);
+    await userEvent.setup().click(within(compare).getByRole("radio", { name: /^이번 토요일/ }));
+    expect(within(compare).getByText(/시간표 준비 중이라 후보에서 빠져요/)).toHaveTextContent(blocked.name);
   });
 
   it("다시 조회하는 동안은 방 만들기를 잠그고, 역 칸의 설명으로도 이유를 읽을 수 있다", async () => {

@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { gotoHydrated, pickStation, ROOM_URL, roomIdOf } from "./lib.mjs";
 
 // features/candidate-compare.md: 방장이 고른 후보 2~5곳 중 어디가 공평한지 견주는 방(#286).
-// 수도권 방은 5장 카드·후보 밖 한 줄·정하기·미리보기·내 방 목록·다시 만들기를, 부산권 토요일 방은 일부만 갈 수 있는 후보 묶음을 본다.
+// 수도권 방은 5장 카드·후보 밖 한 줄·정하기·미리보기·내 방 목록·다시 만들기를, 부산권 방은 토요일로 바꿀 때 빠지는 후보를 묻는 화면과
+// 토요일에 계산되지 않아 흐리게 보이는 후보를 본다.
 const CANDIDATES = ["왕십리", "종로3가", "잠실", "합정", "신도림"];
 
 export default async ({ page, step, expect, db, newPerson, note }) => {
@@ -193,25 +195,70 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   note("recreate-settings", stored ?? "");
   expect(JSON.parse(stored ?? "{}")).toMatchObject({ kind: "candidate", mode: "fair" });
 
-  // 부산권 토요일: 동해선·부산김해경전철 배차가 없어 기장·공항에는 아무도 갈 수 없다(일부만 갈 수 있는 후보 묶음).
+  // 부산권 토요일: 배차를 확인하지 못한 계통(지금은 동해선·부산김해경전철)만 지나는 만날 역은 그 구분에 계산되지 않아 고를 수 없다.
+  // 역 목록은 웹 색인의 regionCoverage(토요일 낮, 지원하지 않는 출발역)와 만날 역에서 구한다(데이터가 바뀌면 따라간다).
+  const blockedOnSaturday = saturdayBlockedNames();
+  note("busan-saturday-blocked", blockedOnSaturday.join(", "));
+  expect(blockedOnSaturday.length, "지금 데이터에는 토요일에 계산되지 않는 부산권 만날 역이 있다").toBeGreaterThan(1);
+  const [firstBlocked, secondBlocked] = blockedOnSaturday;
   const busan = await newPerson();
   const busanCompare = busan.getByRole("tabpanel", { name: "후보 비교" });
   await step(
-    "busan-pick",
+    "busan-pick-weekday",
     async () => {
       await gotoHydrated(busan, "/");
       await busan.getByRole("tab", { name: "후보 비교" }).click();
       await busanCompare.getByRole("button", { name: "부산권" }).click();
       await busanCompare.getByRole("textbox", { name: "내 이름 (선택)" }).fill("수진");
       await pickStation(busan, "내 출발역", "서면", /^서면/);
-      for (const name of ["부산", "해운대", "기장", "공항"]) await addCandidate(busanCompare, name);
-      await busanCompare.getByRole("radio", { name: /^이번 토요일/ }).check();
+      for (const name of [firstBlocked, secondBlocked, "부산", "해운대"]) await addCandidate(busanCompare, name);
     },
     { page: busan },
   );
   await step(
+    "busan-saturday-question",
+    async () => {
+      await busanCompare.getByRole("radio", { name: /^이번 토요일/ }).click();
+      const question = busanCompare.getByText(/시간표 준비 중이라 후보에서 빠져요\. 바꿀까요\?/);
+      await expect(question).toBeVisible();
+      await expect(question).toContainText(`${firstBlocked}·${secondBlocked}`);
+      await expect(question).toBeFocused();
+      await expect(busanCompare.getByRole("radio", { name: /^이번 토요일/ })).not.toBeChecked();
+      note("busan-saturday-question", (await question.textContent()) ?? "");
+    },
+    { page: busan },
+  );
+  await step(
+    "busan-saturday-confirmed",
+    async () => {
+      await busanCompare.getByRole("button", { name: "바꾸기" }).click();
+      await expect(busanCompare.getByRole("radio", { name: /^이번 토요일/ })).toBeChecked();
+      const picked = busanCompare.getByRole("list", { name: "고른 후보" }).getByRole("listitem");
+      await expect(picked).toHaveCount(2);
+      await expect(picked.nth(0)).toContainText("부산");
+      await expect(picked.nth(1)).toContainText("해운대");
+    },
+    { page: busan },
+  );
+  for (const [index, name] of blockedOnSaturday.entries()) {
+    await step(
+      `busan-saturday-dimmed-${index + 1}`,
+      async () => {
+        const field = busanCompare.getByRole("combobox", { name: "3번째 후보 (선택)" });
+        await field.fill(name);
+        const option = busan.getByRole("option").filter({ has: busan.getByText(name, { exact: true }) }).first();
+        await expect(option).toHaveAttribute("aria-disabled", "true");
+        await expect(option).toHaveAccessibleName(new RegExp(`${name}.*시간표 준비 중이라 비교할 수 없어요`));
+        note(`busan-saturday-dimmed-${index + 1}`, (await option.textContent()) ?? "");
+      },
+      { page: busan },
+    );
+    await busan.keyboard.press("Escape");
+  }
+  await step(
     "busan-room",
     async () => {
+      await busanCompare.getByRole("combobox", { name: "3번째 후보 (선택)" }).fill("");
       await busanCompare.getByRole("button", { name: "방 만들기" }).click();
       await expect(busan).toHaveURL(ROOM_URL);
     },
@@ -223,22 +270,30 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     "busan-friend-joined",
     async () => {
       await join(busanFriend, busanId, "도윤", "해운대", /^해운대/);
-      await expect(busanFriend.getByRole("heading", { name: "후보 4곳 비교" })).toBeVisible();
+      await expect(busanFriend.getByRole("heading", { name: "후보 2곳 비교" })).toBeVisible();
     },
     { page: busanFriend },
   );
+  // 계산되지 않는 역을 고를 수 없으므로 화면으로 만든 방에는 '일부만 갈 수 있는 후보' 묶음이 생기지 않는다(묶음은 컴포넌트 테스트가 본다).
   await step(
-    "busan-partial-group",
+    "busan-result",
     async () => {
       await busan.reload();
-      const partial = busan.getByRole("region", { name: "일부만 갈 수 있는 후보" });
-      await expect(partial).toBeVisible({ timeout: 30_000 });
-      await expect(partial).toContainText("기장");
-      await expect(partial).toContainText("갈 수 없어요");
-      await partial.scrollIntoViewIfNeeded();
-      note("busan-partial", (await partial.textContent()) ?? "");
+      await expect(busan.getByRole("region", { name: "후보 2곳 비교" }).getByRole("article")).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(busan.getByRole("region", { name: "일부만 갈 수 있는 후보" })).toHaveCount(0);
     },
     { page: busan },
   );
-  db("busan-room-row", `select region, candidate_station_codes from rooms where id = '${busanId}'`);
+  db("busan-room-row", `select region, meeting_date, candidate_station_codes from rooms where id = '${busanId}'`);
 };
+
+/** 웹 색인에서 부산권 토요일 낮에 계산되지 않는 만날 역 이름(지원하지 않는 출발역 ∩ 만날 역). */
+function saturdayBlockedNames() {
+  const index = JSON.parse(readFileSync(new URL("../../../../web/src/lib/stations/index.gen.json", import.meta.url), "utf8"));
+  const coverage = index.regions?.find((r) => r.id === "busan")?.coverage?.["saturday-day"];
+  const unsupported = new Set(coverage?.unsupportedOrigins ?? []);
+  const names = new Map(index.stations.map((row) => [row[0], row[1]]));
+  return index.meeting.filter((code) => unsupported.has(code)).map((code) => names.get(code));
+}

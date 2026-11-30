@@ -13,6 +13,7 @@ import { roomHashProperty, track } from "@/lib/analytics";
 import { warmUpServer } from "@/lib/api/client";
 import { createCandidateRoom, createRoom } from "@/lib/api/rooms";
 import type { CandidateRoomCreateRequest, Mode, RoomCreated, RoomCreateRequest } from "@/lib/api/types";
+import { withJosa } from "@/lib/display/korean";
 import { loadRememberedMe, saveRememberedMe } from "@/lib/form/remember";
 import { MIN_CANDIDATES } from "@/lib/room/candidates";
 import { isCandidateRoomUnsupported, roomErrorMessage } from "@/lib/room/errors";
@@ -25,11 +26,11 @@ import {
 } from "@/lib/room/input";
 import { saveRoomSettings } from "@/lib/room/recreate-settings";
 import { canStoreRoomTokens, keepUntilFrom, saveRoomRecord } from "@/lib/room/tokens";
-import { REGIONS_ENABLED, type Station, stationByCode } from "@/lib/stations";
+import { REGIONS_ENABLED, type RegionId, type Station, stationByCode } from "@/lib/stations";
 import { blockedReason, type StationScope } from "@/lib/stations/scope";
 import { cn } from "@/lib/utils";
 import { todayInSeoul } from "@/lib/when/dates";
-import { bandOfTime, slotForMeeting } from "@/lib/when/time-slot";
+import { bandOfTime, slotForMeeting, slotLabel, type TimeSlot } from "@/lib/when/time-slot";
 import { CandidatePicker } from "./candidate-picker";
 import { keepDayAcrossMidnight, type MeetingWhen, MeetingWhenFields, NO_MEETING_WHEN } from "./meeting-when-fields";
 import { ParticipantFields } from "./participant-fields";
@@ -64,6 +65,17 @@ type Variant = "room" | "candidate";
 type Submission = { kind: "room"; body: RoomCreateRequest } | { kind: "candidate"; body: CandidateRoomCreateRequest };
 
 const CANDIDATE_UNSUPPORTED_MESSAGE = "후보 비교를 아직 쓸 수 없어요. 잠시 뒤에 다시 해 주세요.";
+
+/** 후보 고르기의 범위: 방의 권역과 구분에서 계산할 수 있는 만날 역(권역 화면이 꺼진 데이터는 권역·구분을 보지 않는다). */
+const candidateScope = (region: RegionId, slot: TimeSlot): StationScope =>
+  REGIONS_ENABLED ? { region, slot, meeting: true } : { region: null, slot: null, meeting: true };
+
+/** 그 범위에서 고를 수 없는 후보(시간표 준비 중 등). */
+const blockedCandidates = (candidates: readonly Station[], scope: StationScope) =>
+  candidates.filter((station) => blockedReason(station, scope) !== null);
+
+/** 날짜·시간대를 바꾸면 빠지는 후보가 있을 때, 바꾸기 전에 묻는 상태. */
+type PendingWhen = { next: MeetingWhen; slot: TimeSlot; dropping: Station[] };
 
 /**
  * 방 만들기(방장). 만들면 방장 토큰·참여자 토큰을 이 기기에 저장하고 방 화면으로 간다.
@@ -116,6 +128,7 @@ export function CreateRoomForm({
   const [when, setWhen] = useState<MeetingWhen>(NO_MEETING_WHEN);
   const [expectedCount, setExpectedCount] = useState<number | null>(null);
   const [candidates, setCandidates] = useState<Station[]>([]);
+  const [pendingWhen, setPendingWhen] = useState<PendingWhen | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const countDetails = useRef<HTMLDetailsElement>(null);
   const [storable, setStorable] = useState(true);
@@ -176,7 +189,12 @@ export function CreateRoomForm({
     if (adopted) adopt(adopted);
     setHost(fitted ?? { nickname: "", station: null });
     if (plan.kind === "candidate") {
-      setCandidates(plan.candidates);
+      // 지난 후보 중 이 방의 구분(지금은 시간대만 채운다)에 계산할 수 없는 역은 빼고 채운다.
+      const planSlot = slotForMeeting(null, null, plan.band);
+      const planScope = adopted ? candidateScope(adopted, planSlot) : null;
+      setCandidates(
+        planScope ? plan.candidates.filter((station) => blockedReason(station, planScope) === null) : plan.candidates,
+      );
     } else {
       setMode(plan.mode);
       setFavorTarget(plan.favorTarget);
@@ -259,6 +277,13 @@ export function CreateRoomForm({
         setProblem(`${outside.name}은 다른 권역 역이에요. 후보를 다시 골라 주세요.`);
         return;
       }
+      // 화면을 연 채로 날짜가 바뀌어(자정) 구분이 달라졌을 수 있다. 제출 때의 구분으로 다시 본다.
+      const unavailable = blockedCandidates(candidates, candidateScope(regionChoice.region, slot));
+      if (unavailable.length > 0) {
+        const names = unavailable.map((c) => c.name).join("·");
+        setProblem(`${slotLabel(slot)}에는 ${withJosa(names, "은/는")} 비교할 수 없어요. 후보를 바꿔 주세요.`);
+        return;
+      }
       const checked = toCandidateRoomRequest({ ...meeting, candidates }, now);
       if (!checked.ok) {
         setProblem(checked.message);
@@ -315,6 +340,7 @@ export function CreateRoomForm({
             setCandidates(next);
           }}
           region={REGIONS_ENABLED ? regionChoice.region : null}
+          slot={REGIONS_ENABLED ? slot : null}
           onSwitchRegion={regionChoice.request}
         />
       ) : (
@@ -388,9 +414,35 @@ export function CreateRoomForm({
           setProblem(null);
           const fresh = todayInSeoul();
           setToday(fresh);
+          if (comparing && candidates.length > 0) {
+            // 바꾸면 고른 후보가 그 구분에 계산되지 않으면 권역 바꾸기처럼 먼저 묻는다.
+            const next = keepDayAcrossMidnight(update(when), fresh);
+            const nextSlot = slotForMeeting(next.day?.date ?? null, next.time || null, next.band);
+            const dropping = blockedCandidates(candidates, candidateScope(regionChoice.region, nextSlot));
+            if (dropping.length > 0) {
+              setPendingWhen({ next, slot: nextSlot, dropping });
+              return;
+            }
+            setPendingWhen(null);
+            setWhen(next);
+            return;
+          }
           setWhen((current) => keepDayAcrossMidnight(update(current), fresh));
         }}
       />
+      {pendingWhen ? (
+        <DropCandidatesQuestion
+          pending={pendingWhen}
+          remaining={candidates.length - pendingWhen.dropping.length}
+          onConfirm={() => {
+            const { next, dropping } = pendingWhen;
+            setWhen(next);
+            setCandidates((current) => current.filter((c) => !dropping.some((d) => d.code === c.code)));
+            setPendingWhen(null);
+          }}
+          onCancel={() => setPendingWhen(null)}
+        />
+      ) : null}
       <details ref={countDetails} className="rounded-xl border border-rule bg-surface p-3.5">
         <summary className="-my-3 cursor-pointer py-3 text-[15px] font-bold text-ink">인원 정하기 (선택)</summary>
         <div className="mt-3 flex flex-col gap-4">
@@ -457,5 +509,44 @@ export function CreateRoomForm({
         약속일을 정하면 약속 다음 날, 안 정하면 마지막 변경 후 7일 뒤에 방이 사라져요(만든 뒤 최대 30일).
       </p>
     </form>
+  );
+}
+
+/**
+ * 날짜·시간대를 바꾸면 빠지는 후보를 묻는다(권역 바꾸기의 질문과 같은 모양). 남는 후보가 2곳보다 적으면 더 골라야 한다고 함께 말한다.
+ */
+function DropCandidatesQuestion({
+  pending,
+  remaining,
+  onConfirm,
+  onCancel,
+}: {
+  pending: PendingWhen;
+  remaining: number;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const questionRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    questionRef.current?.scrollIntoView?.({ block: "nearest" });
+    questionRef.current?.focus();
+  }, []);
+  const names = pending.dropping.map((station) => station.name).join("·");
+  const shortBy = MIN_CANDIDATES - remaining;
+  const question = `${slotLabel(pending.slot)}에는 ${withJosa(names, "이/가")} 시간표 준비 중이라 후보에서 빠져요. 바꿀까요?${
+    shortBy > 0 ? ` 남는 후보가 ${remaining}곳이라 ${shortBy}곳을 더 골라야 방을 만들 수 있어요.` : ""
+  }`;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rule-strong bg-surface p-3">
+      <p ref={questionRef} tabIndex={-1} className="text-[14px] text-ink">
+        {question}
+      </p>
+      <Button type="button" onClick={onConfirm} className="h-11 px-3 text-[14px] font-bold">
+        바꾸기
+      </Button>
+      <Button type="button" variant="ghost" onClick={onCancel} className="h-11 px-3 text-[14px]">
+        취소
+      </Button>
+    </div>
   );
 }

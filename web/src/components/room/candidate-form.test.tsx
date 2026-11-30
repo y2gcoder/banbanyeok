@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api/client";
+import { type Station, stationByCode } from "@/lib/stations";
+import raw from "@/lib/stations/index.gen.json";
+import { blockedReason } from "@/lib/stations/scope";
 import { CreateRoomForm } from "./create-form";
 
 const createRoom = vi.fn();
@@ -37,9 +40,12 @@ async function pickHost(user: User) {
 }
 
 async function addCandidate(user: User, name: string) {
-  const field = screen.getByRole("combobox", { name: /번째 후보|첫 후보/ });
-  await user.type(field, name);
-  await user.click(await screen.findByRole("option", { name: new RegExp(`^${name}\\s?\\d`) }));
+  await user.type(screen.getByRole("combobox", { name: /번째 후보|첫 후보/ }), name);
+  await screen.findAllByRole("option");
+  // 노선 배지가 숫자가 아닌 역(동해선 등)도 있어 이름이 정확히 같은 항목을 고른다.
+  const option = screen.getAllByRole("option").find((o) => within(o).queryByText(name, { exact: true }));
+  if (!option) throw new Error(`후보 목록에 ${name}이 없다`);
+  await user.click(option);
 }
 
 beforeEach(() => {
@@ -144,5 +150,69 @@ describe("후보 비교 방 만들기(#286)", () => {
     await addCandidate(user, "성수");
     await user.click(screen.getByRole("button", { name: "방 만들기" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("후보 비교를 아직 쓸 수 없어요");
+  });
+});
+
+describe("후보 비교: 방의 구분에 계산할 수 없는 역(시간표 준비 중)", () => {
+  // 지금 데이터의 부산권 만날 역 중 토요일에 계산할 수 없는 역과 계산할 수 있는 역. 데이터가 바뀌면 고르는 역도 따라간다.
+  const busanMeeting = (raw as { meeting: string[] }).meeting
+    .map((code) => stationByCode(code))
+    .filter((s): s is Station => s?.region === "busan");
+  const saturday = (s: Station) => blockedReason(s, { region: "busan", slot: "saturday-day", meeting: true });
+  const blocked = busanMeeting.find((s) => saturday(s) !== null);
+  const open = busanMeeting.filter((s) => saturday(s) === null);
+
+  async function inBusan(user: User) {
+    await user.click(screen.getByRole("button", { name: "부산권" }));
+  }
+
+  it.runIf(blocked && open.length >= 2)("토요일이면 그 역은 흐리게 보이고 이유가 읽히며 고를 수 없다", async () => {
+    if (!blocked) return;
+    const user = userEvent.setup();
+    renderForm();
+    await inBusan(user);
+    await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+    await user.type(screen.getByRole("combobox", { name: "첫 후보" }), blocked.name);
+    const option = await screen.findByRole("option", {
+      name: new RegExp(`${blocked.name}.*시간표 준비 중이라 비교할 수 없어요`),
+    });
+    expect(option).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it.runIf(blocked && open.length >= 2)(
+    "후보를 고른 뒤 토요일로 바꾸면 빠지는 후보를 먼저 묻고, 남는 후보가 2곳보다 적으면 그렇게 말한다",
+    async () => {
+      if (!blocked || !open[0]) return;
+      const user = userEvent.setup();
+      renderForm();
+      await inBusan(user);
+      await addCandidate(user, blocked.name);
+      await addCandidate(user, open[0].name);
+      await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+      const question = screen.getByText(/시간표 준비 중이라 후보에서 빠져요\. 바꿀까요\?/);
+      expect(question).toHaveTextContent(blocked.name);
+      expect(question).toHaveTextContent("남는 후보가 1곳이라 1곳을 더 골라야 방을 만들 수 있어요.");
+      expect(question).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "취소" }));
+      expect(screen.getByRole("radio", { name: /^이번 토요일/ })).not.toBeChecked();
+      expect(screen.getByRole("list", { name: "고른 후보" })).toHaveTextContent(blocked.name);
+      await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+      await user.click(screen.getByRole("button", { name: "바꾸기" }));
+      expect(screen.getByRole("radio", { name: /^이번 토요일/ })).toBeChecked();
+      expect(screen.getByRole("list", { name: "고른 후보" })).not.toHaveTextContent(blocked.name);
+      expect(screen.getByRole("list", { name: "고른 후보" })).toHaveTextContent(open[0].name);
+    },
+  );
+
+  it.runIf(blocked && open.length >= 2)("빠지는 후보가 없으면 묻지 않고 바로 바꾼다", async () => {
+    if (!open[0] || !open[1]) return;
+    const user = userEvent.setup();
+    renderForm();
+    await inBusan(user);
+    await addCandidate(user, open[0].name);
+    await addCandidate(user, open[1].name);
+    await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+    expect(screen.queryByText(/후보에서 빠져요/)).toBeNull();
+    expect(screen.getByRole("radio", { name: /^이번 토요일/ })).toBeChecked();
   });
 });

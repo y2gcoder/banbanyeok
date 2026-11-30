@@ -7,6 +7,7 @@ import { StationField } from "@/components/common/station-field";
 import { MAX_CANDIDATES, MIN_CANDIDATES } from "@/lib/room/candidates";
 import type { RegionId, Station } from "@/lib/stations";
 import type { StationScope } from "@/lib/stations/scope";
+import type { TimeSlot } from "@/lib/when/time-slot";
 
 type Props = {
   id: string;
@@ -15,6 +16,8 @@ type Props = {
   onChange: (next: Station[]) => void;
   /** 방장 출발역의 권역. 후보는 그 권역의 만날 역만 고른다. */
   region: RegionId | null;
+  /** 방의 요일·시간대 구분. 그 구분에 계산할 수 없는 역(시간표 준비 중)은 흐리게 보이고 고를 수 없다. */
+  slot: TimeSlot | null;
   onSwitchRegion?: (region: RegionId) => void;
 };
 
@@ -23,12 +26,12 @@ type Props = {
  * 다 고르면 검색 칸을 숨긴다. 칸은 고를 때마다 새로 그려 비운다(`key`). 고르거나 뺀 뒤에는 초점을 다음 후보 칸(다 골랐으면 안내 줄)으로
  * 옮긴다. 새로 그린 칸이나 사라진 버튼에 초점이 있으면 문서 맨 앞으로 떨어지기 때문이다.
  */
-export function CandidatePicker({ id, value, onChange, region, onSwitchRegion }: Props) {
+export function CandidatePicker({ id, value, onChange, region, slot, onSwitchRegion }: Props) {
   const codes = value.map((station) => station.code);
   const key = codes.join(",");
   const scope = useMemo<StationScope>(
-    () => ({ region, slot: null, meeting: true, taken: key ? key.split(",") : [] }),
-    [region, key],
+    () => ({ region, slot, meeting: true, taken: key ? key.split(",") : [] }),
+    [region, slot, key],
   );
   const hintId = `${id}-hint`;
   const full = value.length >= MAX_CANDIDATES;
