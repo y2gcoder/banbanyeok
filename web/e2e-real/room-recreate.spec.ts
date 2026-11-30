@@ -14,6 +14,16 @@ async function pick(page: Page, field: string, query: string, option: RegExp) {
   await page.getByRole("option", { name: option }).click();
 }
 
+/**
+ * 다시 만들기의 방 조회만 붙잡는다. 홈의 '이 기기에서 만든 방' 목록(#274)도 같은 방을 토큰 없이 조회하므로, 방 토큰을 실은 요청만
+ * [handler]로 넘기고 나머지는 그대로 보낸다.
+ */
+async function routeRecreateFetch(page: Page, roomId: string, handler: (route: Route) => Promise<unknown> | unknown) {
+  await page.route(`**/api/v1/rooms/${roomId}`, (route) =>
+    route.request().headers().authorization ? handler(route) : route.fallback(),
+  );
+}
+
 /** 다시 만들기 주소에는 방 ID만 있다. 역 코드·이름이 실리면 호스팅 요청 기록에 남는다. */
 async function expectOnlyRoomId(page: Page, roomId: string) {
   await expect(page).toHaveURL(new RegExp(`/\\?recreate=${roomId}$`));
@@ -126,7 +136,7 @@ test("수화 전에 입력했으면 방 조회가 늦어도 검색어를 지우�
     await route.continue();
   };
   await host.route("**/_next/static/**/*.js", holdChunk);
-  await host.route(`**/api/v1/rooms/${roomId}`, holdRoom);
+  await routeRecreateFetch(host, roomId, holdRoom);
   try {
     await host.goto(`/?recreate=${roomId}`, { waitUntil: "commit" });
     // 수화 전에는 탭 패널의 이름이 아직 없다. 방 만들기 폼만 그려져 있으므로 화면 전체에서 찾는다.
@@ -279,7 +289,7 @@ test("방 조회가 응답이 끝나지 않으면 실패를 알리고 방 만들
   test.setTimeout(45_000);
   const { roomId } = await createOwnRoom(page);
   const { context, host } = await hostTab(page, browser);
-  await host.route(`**/api/v1/rooms/${roomId}`, async () => {});
+  await routeRecreateFetch(host, roomId, async () => {});
   const own = host.getByRole("tabpanel", { name: "각자 입력" });
   await host.goto(`/?recreate=${roomId}`);
   await expect(own.getByRole("button", { name: "지난 모임을 불러오는 중…" })).toBeDisabled();
@@ -298,7 +308,7 @@ test("방 조회 도중 연결이 끊기면 다시 연결될 때까지 기다리
   const { roomId } = await createOwnRoom(page);
   const { context, host } = await hostTab(page, browser);
   const requested = Promise.withResolvers<Route>();
-  await host.route(`**/api/v1/rooms/${roomId}`, (route) => requested.resolve(route));
+  await routeRecreateFetch(host, roomId, (route) => requested.resolve(route));
   const own = host.getByRole("tabpanel", { name: "각자 입력" });
   await host.goto(`/?recreate=${roomId}`);
   const route = await requested.promise;
@@ -320,7 +330,7 @@ test("첫 방 조회가 9.65초에 503이면 다시 시도하지 않고 10초 �
   const { context, host } = await hostTab(page, browser);
   let requests = 0;
   let firstAt = 0;
-  await host.route(`**/api/v1/rooms/${roomId}`, async (route) => {
+  await routeRecreateFetch(host, roomId, async (route) => {
     requests += 1;
     if (requests === 1) firstAt = Date.now();
     await new Promise((resolve) => setTimeout(resolve, 9_650));
