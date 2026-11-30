@@ -141,6 +141,12 @@ export function CreateRoomForm({
     const target = origin?.isConnected ? origin : document.getElementById(`${id}-candidates-search`);
     target?.focus();
   }, [pendingWhen, id]);
+  const whenControl = useRef<HTMLElement | null>(null);
+  const noteWhenControl = (event: React.SyntheticEvent) => {
+    const target = (event.target as Element).closest("input, button, label");
+    const control = target instanceof HTMLLabelElement ? target.control : target;
+    if (control instanceof HTMLElement) whenControl.current = control;
+  };
   const closeQuestion = (origin: HTMLElement | null) => {
     returnFocus.current = origin;
     setPendingWhen(null);
@@ -422,35 +428,36 @@ export function CreateRoomForm({
           })}
         </fieldset>
       )}
-      <MeetingWhenFields
-        id={`${id}-when`}
-        today={today}
-        value={when}
-        onChange={(update) => {
-          setProblem(null);
-          const fresh = todayInSeoul();
-          setToday(fresh);
-          if (comparing && candidates.length > 0) {
-            // 바꾸면 고른 후보가 그 구분에 계산되지 않으면 권역 바꾸기처럼 먼저 묻는다.
-            const next = keepDayAcrossMidnight(update(when), fresh);
-            const nextSlot = slotForMeeting(next.day?.date ?? null, next.time || null, next.band);
-            const dropping = blockedCandidates(candidates, candidateScope(regionChoice.region, nextSlot));
-            if (dropping.length > 0) {
-              const active = document.activeElement;
-              setPendingWhen({
-                next,
-                slot: nextSlot,
-                origin: active instanceof HTMLElement && active !== document.body ? active : null,
-              });
-              return;
+      {/* 날짜·시각 칸에서 누르거나 초점을 받은 컨트롤을 적어 둔다. 질문을 닫으면 그곳으로 초점을 돌려준다(마우스로 누른 버튼은 WebKit에서
+          초점을 받지 않으므로 누른 요소로 정한다). */}
+      <div className="contents" onPointerDownCapture={noteWhenControl} onFocusCapture={noteWhenControl}>
+        <MeetingWhenFields
+          id={`${id}-when`}
+          today={today}
+          value={when}
+          onChange={(update) => {
+            setProblem(null);
+            const fresh = todayInSeoul();
+            setToday(fresh);
+            if (comparing && candidates.length > 0) {
+              // 바꾸면 고른 후보가 그 구분에 계산되지 않으면 권역 바꾸기처럼 먼저 묻는다.
+              const next = keepDayAcrossMidnight(update(when), fresh);
+              const nextSlot = slotForMeeting(next.day?.date ?? null, next.time || null, next.band);
+              const dropping = blockedCandidates(candidates, candidateScope(regionChoice.region, nextSlot));
+              if (dropping.length > 0) {
+                setPendingWhen({ next, slot: nextSlot, origin: whenControl.current });
+                return "deferred";
+              }
+              setPendingWhen(null);
+              setWhen(next);
+              return undefined;
             }
-            setPendingWhen(null);
-            setWhen(next);
-            return;
-          }
-          setWhen((current) => keepDayAcrossMidnight(update(current), fresh));
-        }}
-      />
+            setWhen((current) => keepDayAcrossMidnight(update(current), fresh));
+            return undefined;
+          }}
+          asking={pendingWhen !== null}
+        />
+      </div>
       {pendingWhen ? (
         <DropCandidatesQuestion
           slot={pendingWhen.slot}

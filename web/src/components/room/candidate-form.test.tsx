@@ -292,6 +292,66 @@ describe("후보 비교: 방의 구분에 계산할 수 없는 역(시간표 준
     },
   );
 
+  it.runIf(blocked && open.length >= 2)(
+    "시각 빼기를 취소한 뒤 시각 칸을 지워도 칸이 열린 채 초점이 남는다(Codex 재검토)",
+    async () => {
+      if (!blocked || !open[0] || !open[1]) return;
+      const user = userEvent.setup();
+      renderForm();
+      await inBusan(user);
+      const origin = busanMeeting.find((s) => s.supported && saturday(s) === null);
+      if (!origin) return;
+      await user.type(screen.getByRole("combobox", { name: "내 출발역" }), origin.name);
+      const hostOption = screen.getAllByRole("option").find((o) => within(o).queryByText(origin.name, { exact: true }));
+      if (!hostOption) throw new Error("출발역 항목 없음");
+      await user.click(hostOption);
+      await user.click(screen.getByRole("button", { name: "+ 정확한 시각 넣기" }));
+      fireEvent.change(screen.getByLabelText("시각"), { target: { value: "01:00" } });
+      await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+      for (const station of [blocked, open[0], open[1]]) await addCandidate(user, station.name);
+      await user.click(screen.getByRole("button", { name: "정확한 시각 빼기" }));
+      await user.click(screen.getByRole("button", { name: "취소" }));
+      await user.click(screen.getByRole("button", { name: `${blocked.name} 후보 빼기` }));
+      const time = screen.getByLabelText("시각");
+      time.focus();
+      fireEvent.change(time, { target: { value: "" } });
+      expect(screen.getByRole("button", { name: "정확한 시각 빼기" })).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByLabelText("시각")).toBeVisible();
+      expect(screen.getByLabelText("시각")).toHaveFocus();
+      fireEvent.change(screen.getByLabelText("시각"), { target: { value: "02:00" } });
+      expect(screen.getByLabelText("시각")).toHaveValue("02:00");
+    },
+  );
+
+  it.runIf(blocked && open.length >= 2)(
+    "포인터로 눌러 초점이 옮겨지지 않은 컨트롤에서 질문을 열어도, 닫은 뒤 그 컨트롤로 초점이 돌아온다(Codex 재검토)",
+    async () => {
+      if (!blocked || !open[0]) return;
+      const user = userEvent.setup();
+      renderForm();
+      await inBusan(user);
+      await addCandidate(user, blocked.name);
+      await addCandidate(user, open[0].name);
+      // WebKit은 마우스로 누른 버튼·라디오에 초점을 주지 않는다. 초점 없이 누른 것과 같게 pointerdown과 click만 보낸다.
+      const chip = screen.getByRole("radio", { name: /^이번 토요일/ });
+      (document.activeElement as HTMLElement | null)?.blur();
+      fireEvent.pointerDown(chip);
+      fireEvent.click(chip);
+      expect(screen.getByText(/후보에서 빠져요/)).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "취소" }));
+      expect(chip).toHaveFocus();
+    },
+  );
+
+  it.runIf(blocked && open.length >= 2)("묻지 않는 '시각 빼기'는 지금처럼 바로 칸을 닫는다", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole("button", { name: "+ 정확한 시각 넣기" }));
+    fireEvent.change(screen.getByLabelText("시각"), { target: { value: "19:30" } });
+    await user.click(screen.getByRole("button", { name: "정확한 시각 빼기" }));
+    expect(screen.getByRole("button", { name: "+ 정확한 시각 넣기" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it.runIf(blocked && open.length >= 2)("빠지는 후보가 없으면 묻지 않고 바로 바꾼다", async () => {
     if (!open[0] || !open[1]) return;
     const user = userEvent.setup();

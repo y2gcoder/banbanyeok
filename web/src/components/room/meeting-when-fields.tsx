@@ -78,6 +78,7 @@ export function MeetingWhenFields({
   today,
   value,
   onChange,
+  asking = false,
 }: {
   id: string;
   /** 서울 기준 오늘(`YYYY-MM-DD`). 수화 전에는 빈 문자열이라 칩의 날짜 줄을 그리지 않는다. */
@@ -87,11 +88,23 @@ export function MeetingWhenFields({
    * 최신 값에서 다음 값을 만드는 함수를 넘긴다. 부모는 `setValue((current) => update(current))`로 적용한다. 이 렌더의 `value`를 펼쳐
    * 넘기면 다시 그리기 전에 두 변경이 잇달아 올 때 뒤의 것이 앞의 것을 옛 값으로 덮는다(#177).
    */
-  onChange: (update: (current: MeetingWhen) => MeetingWhen) => void;
+  onChange: (update: (current: MeetingWhen) => MeetingWhen) => unknown;
+  /**
+   * 부모가 이 변경을 바로 적용하지 않고 묻는 중이다(후보 비교, `onChange`가 "deferred"를 돌려줌. 그 밖의 반환값은 바로 적용한 것으로 본다). 묻기가 끝났을 때 시각이 비었으면(바꾸기)
+   * '시각 빼기'로 연 닫기를 마치고, 남아 있으면(취소) 칸을 그대로 둔다.
+   */
+  asking?: boolean;
 }) {
-  const [timeWanted, setTimeWanted] = useState(value.time !== "");
-  // 시각이 있으면 칸은 열려 있다. '빼기'는 값을 지우자고 부모에게 청하고, 부모가 받아들여 값이 비면 닫힌다(부모가 묻고 취소하면 그대로).
-  const timeOpen = timeWanted || value.time !== "";
+  // 칸이 열렸는지는 값이 아니라 이 상태로 정한다(열린 칸에서 시각을 지우며 고치는 동안 닫히지 않게). '빼기'를 부모가 묻는 동안에는
+  // 열어 두고, 묻기가 끝난 뒤 시각이 비었을 때만 닫는다.
+  const [timeOpen, setTimeOpen] = useState(value.time !== "");
+  const closeWhenCleared = useRef(false);
+  const timeCleared = value.time === "";
+  useEffect(() => {
+    if (asking || !closeWhenCleared.current) return;
+    closeWhenCleared.current = false;
+    if (timeCleared) setTimeOpen(false);
+  }, [asking, timeCleared]);
   const timeRef = useRef<HTMLInputElement>(null);
   const focusTime = useRef(false);
   useEffect(() => {
@@ -228,9 +241,13 @@ export function MeetingWhenFields({
           aria-expanded={timeOpen}
           aria-controls={`${id}-time-row`}
           onClick={() => {
-            if (timeOpen) onChange((current) => ({ ...current, time: "" }));
             focusTime.current = !timeOpen;
-            setTimeWanted(!timeOpen);
+            if (!timeOpen) {
+              setTimeOpen(true);
+              return;
+            }
+            if (onChange((current) => ({ ...current, time: "" })) === "deferred") closeWhenCleared.current = true;
+            else setTimeOpen(false);
           }}
           className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-[14px] font-semibold text-ink-soft hover:text-ink"
         >

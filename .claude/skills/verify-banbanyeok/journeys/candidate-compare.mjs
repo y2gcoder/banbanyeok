@@ -204,7 +204,11 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   // 역 목록은 웹 색인의 regionCoverage(토요일 낮, 지원하지 않는 출발역)와 만날 역에서 구한다(데이터가 바뀌면 따라간다).
   const blockedOnSaturday = saturdayBlockedNames();
   note("busan-saturday-blocked", blockedOnSaturday.join(", "));
-  expect(blockedOnSaturday.length, "지금 데이터에는 토요일에 계산되지 않는 부산권 만날 역이 있다").toBeGreaterThan(1);
+  // 여정은 계산되지 않는 역 셋을 쓴다(처음 고르는 둘, 묻는 동안 더 고르는 하나). 데이터가 바뀌어 셋보다 적으면 여기서 이유와 함께 멈춘다.
+  expect(
+    blockedOnSaturday.length,
+    `전제: 부산권 토요일 낮에 계산되지 않는 만날 역이 세 곳 이상이어야 한다(지금 ${blockedOnSaturday.length}곳: ${blockedOnSaturday.join(", ")})`,
+  ).toBeGreaterThanOrEqual(3);
   const [firstBlocked, secondBlocked, thirdBlocked] = blockedOnSaturday;
   const busan = await newPerson();
   const busanCompare = busan.getByRole("tabpanel", { name: "후보 비교" });
