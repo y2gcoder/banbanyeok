@@ -573,5 +573,6 @@ describe("후보 비교 방의 미리보기와 공유 문구(#286)", () => {
     expect(copy.card?.middleLine).toBeUndefined();
     const closed = roomShareCopy({ ...result, room: room({ candidates, canJoin: false }) });
     expect(closed.preview.description).toContain("후보 3곳 중 공평하게 고름");
+    expect(closed.preview.title).toBe("후보 3곳 중 홍대입구에서 볼까?");
   });
 });

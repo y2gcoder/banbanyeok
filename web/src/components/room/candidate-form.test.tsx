@@ -62,6 +62,17 @@ describe("후보 비교 방 만들기(#286)", () => {
     expect(screen.getByRole("button", { name: "방 만들기" })).toBeEnabled();
   });
 
+  it("키보드로 고르거나 빼도 초점이 다음 후보 칸에 남고, 다섯 곳을 고르면 안내 줄로 간다", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await addCandidate(user, "홍대입구");
+    expect(screen.getByRole("combobox", { name: "2번째 후보" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "홍대입구 후보 빼기" }));
+    expect(screen.getByRole("combobox", { name: "첫 후보" })).toHaveFocus();
+    for (const name of ["홍대입구", "성수", "잠실", "합정", "강남"]) await addCandidate(user, name);
+    expect(screen.getByText("후보는 5곳까지 고를 수 있어요.")).toHaveFocus();
+  });
+
   it("만날 역이 아닌 역과 이미 고른 역은 고를 수 없다고 보인다", async () => {
     const user = userEvent.setup();
     renderForm();

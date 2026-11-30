@@ -1,7 +1,7 @@
 "use client";
 
 import { XIcon } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { LineBadges } from "@/components/common/line-badge";
 import { StationField } from "@/components/common/station-field";
 import { MAX_CANDIDATES, MIN_CANDIDATES } from "@/lib/room/candidates";
@@ -20,7 +20,8 @@ type Props = {
 
 /**
  * 후보 비교 방의 후보 고르기(#286). 만날 역 축에서만 2~5곳을 고른다. 고른 역은 순서대로 칩으로 남고 칩마다 빼기 버튼이 있다.
- * 다 고르면 검색 칸을 숨긴다. 칸은 고를 때마다 새로 그려 비운다(`key`).
+ * 다 고르면 검색 칸을 숨긴다. 칸은 고를 때마다 새로 그려 비운다(`key`). 고르거나 뺀 뒤에는 초점을 다음 후보 칸(다 골랐으면 안내 줄)으로
+ * 옮긴다. 새로 그린 칸이나 사라진 버튼에 초점이 있으면 문서 맨 앞으로 떨어지기 때문이다.
  */
 export function CandidatePicker({ id, value, onChange, region, onSwitchRegion }: Props) {
   const codes = value.map((station) => station.code);
@@ -31,6 +32,18 @@ export function CandidatePicker({ id, value, onChange, region, onSwitchRegion }:
   );
   const hintId = `${id}-hint`;
   const full = value.length >= MAX_CANDIDATES;
+  const refocus = useRef(false);
+  const fullNote = useRef<HTMLParagraphElement>(null);
+  const change = (next: Station[]) => {
+    refocus.current = true;
+    onChange(next);
+  };
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const target = full ? fullNote.current : document.getElementById(`${id}-search`);
+    target?.focus();
+  });
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 text-[15px] font-bold text-ink">비교할 후보 역</legend>
@@ -50,7 +63,7 @@ export function CandidatePicker({ id, value, onChange, region, onSwitchRegion }:
               <button
                 type="button"
                 aria-label={`${station.name} 후보 빼기`}
-                onClick={() => onChange(value.filter((s) => s.code !== station.code))}
+                onClick={() => change(value.filter((s) => s.code !== station.code))}
                 className="inline-flex size-9 items-center justify-center rounded-full text-ink-soft hover:bg-accent"
               >
                 <XIcon className="size-4" aria-hidden="true" />
@@ -60,7 +73,7 @@ export function CandidatePicker({ id, value, onChange, region, onSwitchRegion }:
         </ol>
       ) : null}
       {full ? (
-        <p role="status" className="text-[13px] text-ink-soft">
+        <p ref={fullNote} tabIndex={-1} role="status" className="text-[13px] text-ink-soft">
           후보는 {MAX_CANDIDATES}곳까지 고를 수 있어요.
         </p>
       ) : (
@@ -76,7 +89,7 @@ export function CandidatePicker({ id, value, onChange, region, onSwitchRegion }:
             describedBy={hintId}
             scope={scope}
             onChange={(station) => {
-              if (station?.meeting && !codes.includes(station.code)) onChange([...value, station]);
+              if (station?.meeting && !codes.includes(station.code)) change([...value, station]);
             }}
             {...(onSwitchRegion ? { onSwitchRegion } : {})}
           />

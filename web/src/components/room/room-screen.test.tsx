@@ -906,6 +906,7 @@ describe("후보 비교 방(#286)", () => {
     const chips = screen.getByRole("list", { name: "비교하는 후보" });
     expect(chips).toHaveTextContent("홍대입구");
     expect(chips).toHaveTextContent("성수 (지금 계산할 수 없어요)");
+    expect(within(chips).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByText("후보 2곳 중 공평하게")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "사다리로 정하기" })).toBeNull();
     expect(screen.queryByRole("region", { name: "실제로 어디서 만났어요?" })).toBeNull();

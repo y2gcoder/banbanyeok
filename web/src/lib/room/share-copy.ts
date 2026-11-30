@@ -278,7 +278,7 @@ function resultCopy(preview: Extract<RoomPreview, { stage: "result" }>, showLast
         leadingTitle(stationName, preview.basis.mode, preview.basis.favorLabel, prefix),
         `아직이면 출발역 넣어 주세요${SEP}${times}${tail}`,
       ]
-    : [`${stationName}${OG_TEXT.sharedSuffix}`, `${times}${SEP}${basisLine}${tail}`];
+    : [`${prefix}${stationName}${OG_TEXT.sharedSuffix}`, `${times}${SEP}${basisLine}${tail}`];
   const favorName = preview.basis.favorLabel === null ? null : cardName(preview, preview.basis.favorLabel);
   return {
     stage: "result",

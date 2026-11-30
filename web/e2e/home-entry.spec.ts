@@ -101,7 +101,9 @@ test("홈 탭: 최대 4명과 두 폼의 서로 다른 초안이 유지된다", 
   await expect(count).toHaveAttribute("aria-pressed", "true");
 });
 
-test("기존 기기 폭에서 홈 탭 셋은 같은 폭이고 이름은 한 줄, 360px부터는 아이콘과 이름도 한 줄이다", async ({ page }) => {
+test("기존 기기 폭에서 홈 탭 셋은 같은 폭이고 이름은 한 줄, 360px부터는 아이콘과 이름도 한 줄이다", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   const tabs = page.getByRole("tablist", { name: "방 만드는 방식" }).getByRole("tab");
