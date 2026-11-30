@@ -3,6 +3,7 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { personColor } from "@/components/common/person-color";
+import type { Applied } from "@/components/common/recreate-plan";
 import { RegionPicker, useRegionChoice } from "@/components/common/region-choice";
 import { StationField } from "@/components/common/station-field";
 import { useRecoverableRoom } from "@/components/common/use-recoverable-room";
@@ -18,10 +19,11 @@ import { loadRememberedMe, saveRememberedMe } from "@/lib/form/remember";
 import { MAX_NICKNAME_CODE_POINTS, MAX_PEOPLE, MIN_PEOPLE } from "@/lib/link/codec";
 import { meetingForSlot, toFilledRoomRequest } from "@/lib/room/draw-room";
 import { isDrawRoomUnsupported, roomErrorMessage } from "@/lib/room/errors";
+import type { FilledPlan } from "@/lib/room/recreate";
 import { REGIONS_ENABLED, type Station, stationByCode } from "@/lib/stations";
 import { blockedReason, type StationScope } from "@/lib/stations/scope";
 import { formatMeetingDay, todayInSeoul } from "@/lib/when/dates";
-import { DEFAULT_SLOT, slotNow, type TimeSlot } from "@/lib/when/time-slot";
+import { DEFAULT_SLOT, slotNow, slotOf, splitSlot, type TimeSlot } from "@/lib/when/time-slot";
 
 /**
  * 이름 칸의 안내 문구(placeholder)와 칸 이름. **표시 이름이 아니다**: 결과·공유 화면의 이름은 서버가 만든 label이다
@@ -41,7 +43,20 @@ function rowsFor(stations: readonly Station[]): Row[] {
   return rows;
 }
 
-export function HomeForm() {
+/**
+ * '방장이 입력' 홈 입력. 홈이 [recreate]를 적용하면 지난 방의 방장 칸과 방장이 넣은 칸, 추천 기준, 시간대로 한 번에 채운다. 요일은
+ * 지금 기준 그대로 둔다(지난 약속의 날짜는 채우지 않는다). [locked]이면 지난 방을 불러오는 중이라 방 만들기를 잠근다.
+ */
+export function HomeForm({
+  recreate = null,
+  locked = false,
+  lockNoteId,
+}: {
+  recreate?: Applied<FilledPlan> | null;
+  locked?: boolean;
+  /** 잠근 이유를 적은 요소의 id. 역 목록이 열려 나머지가 가려져도 역 칸의 설명으로 읽힌다. */
+  lockNoteId?: string | undefined;
+}) {
   const formId = useId();
   const startedAt = useRef(0);
   const [rows, setRows] = useState<Row[]>(() => [emptyRow(0), emptyRow(1)]);
@@ -112,6 +127,31 @@ export function HomeForm() {
       );
     }
   }, [adopt]);
+
+  useEffect(() => {
+    if (!recreate) return;
+    // 계획으로 폼을 통째로 바꾼다. 계획에 없는 줄(이전 방에서 채운 친구 칸 등)은 남기지 않는다. 방이 사라져 기기 설정뿐인 계획이면
+    // 처음 열 때처럼 기억해 둔 '나' 한 칸에서 시작한다.
+    const { plan } = recreate;
+    const me = loadRememberedMe();
+    const meStation = me ? stationByCode(me.code) : undefined;
+    const planned =
+      plan.rows.length > 0
+        ? plan.rows
+        : me && meStation?.supported
+          ? [{ nickname: me.nickname, station: meStation, favored: false }]
+          : [];
+    const region = planned.find((row) => row.station)?.station?.region;
+    if (region) adopt(region);
+    const rows: Row[] = planned.map((row, key) => ({ key, ...row }));
+    while (rows.length < MIN_PEOPLE) rows.push(emptyRow(rows.length));
+    setRows(rows);
+    setHostKey(plan.rows.length > 0 ? plan.hostIndex : 0);
+    setMode(plan.mode);
+    const { band } = plan;
+    setSlot((current) => (band ? slotOf(splitSlot(current).day, band) : slotNow()));
+    setSlotIsNow(!band);
+  }, [recreate, adopt]);
 
   useEffect(() => {
     if (focusKey === null) return;
@@ -244,6 +284,7 @@ export function HomeForm() {
                   </label>
                   <StationField
                     id={stationId}
+                    {...(lockNoteId ? { describedBy: lockNoteId } : {})}
                     value={row.station}
                     onChange={(station) => update(row.key, { station })}
                     scope={scope}
@@ -352,10 +393,10 @@ export function HomeForm() {
           type="button"
           onClick={submit}
           aria-describedby={`${formId}-storage`}
-          disabled={creation.submitted || !today}
+          disabled={creation.submitted || !today || locked}
           className="h-14 rounded-xl text-[17px] font-bold"
         >
-          {creation.pending ? "방 만드는 중…" : "방 만들기"}
+          {creation.pending ? "방 만드는 중…" : locked ? "지난 모임을 불러오는 중…" : "방 만들기"}
         </Button>
       )}
       {creation.removed || creation.pending ? (

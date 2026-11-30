@@ -600,7 +600,13 @@ describe("개인정보 처리방침", () => {
     const text = textOf(POLICY, "changes");
     expect(lineOf(POLICY, "changes", "변경 이력: 2026년 11월 26일 시행판은")).toContain("자체 합계를 도입");
     const { label, previousPeriod } = revisionHistory(REVISION_DATE);
-    expect(lineOf(POLICY, "changes", `변경 이력: ${label}은`)).toContain("홈에서 만든 방 목록을 보여 주고");
+    const current = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
+    expect(current).toContain("홈에서 만든 방 목록을 보여 주고");
+    expect(current).toContain("방 결과의 '이 모임 다시 만들기'를 더했습니다");
+    expect(current).toContain("이름·출발역·배려 대상은 남기지 않고");
+    expect(current).toContain("출발역과 이름을 주소나 기기 저장소에 싣지 않습니다");
+    expect(current).toContain("화면에 따로 알리지 않습니다");
+    expect(current).toContain("2026년 11월 29일 시행판은 이 판을 시행한 날 배포 전까지 적용했습니다.");
     const backup = lineOf(POLICY, "changes", "변경 이력: 2026년 11월 29일 시행판은");
     expect(backup).toContain(
       "7항의 데이터베이스 백업 설명과 2·4·9항의 중복 요청 방지 정보 설명을 실제 처리에 맞게 고쳤습니다.",
@@ -655,6 +661,11 @@ describe("개인정보 처리방침", () => {
     // 사다리 방 만들기 시도를 기기에 두는 키(#227)는 11항에 그 이름 그대로 있고, 복구 키는 해시만 서버에 둔다고 2항에 적는다.
     expect(textOf(POLICY, "cookies")).toContain(`${DRAW_ROOM_ATTEMPT_KEY} (로컬 저장소`);
     expect(textOf(POLICY, "items")).toContain("방장이 채운 방의 복구 키는 원문을 서버에 저장하지 않고");
+    // '이 모임 다시 만들기'(#272)가 기기에 두는 설정 키는 실제 키(recreate-settings.test.ts)와 같은 이름이고, 사람에 묶인 값은 없다고 적는다.
+    const settingsRow = textOf(POLICY, "cookies");
+    expect(settingsRow).toContain("bby.recreate.<방 ID> (로컬 저장소, 이 기기에서 방을 만든 경우만. 방마다 하나)");
+    expect(settingsRow).toContain("이름·출발역·배려 대상은 저장하지 않으며");
+    expect(settingsRow).toContain("부터 1년이 지난 뒤 이 사이트를 다음에 열 때 지움");
     // 처리방침이 부르는 주소 모양이 실제 링크와 같아야 한다(공유 링크는 /s?…, 방 링크는 /r/…).
     const shared = sharePath({
       origins: ["k3a", "ryf"],
@@ -770,6 +781,7 @@ describe("개인정보 처리방침", () => {
       "ed2b8f2",
       "a619ff9",
       "d1c28de7b040e1d1705a89849fe8b7743dd7cfe4",
+      "9d5b3e88ceacfe0deabf1b4f90a9d348cee0aafd",
     ]) {
       expect(links.map((l) => l.url)).toContain(
         `https://github.com/y2gcoder/banbanyeok/blob/${commit}/docs/legal/privacy-policy.md`,

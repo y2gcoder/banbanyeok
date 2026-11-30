@@ -11,6 +11,7 @@ import type { DrawRoomInput } from "@/lib/room/draw-room";
 import { beginDrawRoomAttempt, type DrawRoomAttempt, endDrawRoomAttempt } from "@/lib/room/draw-room-attempt";
 import { isDrawRoomUnsupported, isRoomGone } from "@/lib/room/errors";
 import { roomPath } from "@/lib/room/id";
+import { saveRoomSettings } from "@/lib/room/recreate-settings";
 import { keepUntilFrom, saveRoomRecord } from "@/lib/room/tokens";
 
 type RecoverableRoomInput = DrawRoomInput & { mode?: Mode; favorPosition?: number };
@@ -38,6 +39,7 @@ export function useRecoverableRoom(kind: "draw" | "filled", onEntered?: (input: 
   const enter = ({ created, attemptId, input }: Creation) => {
     setUnsaved(null);
     endDrawRoomAttempt(attemptId);
+    saveRoomSettings(created.roomId, { kind: "filled", mode: input.mode ?? "fair", band: input.meetingBand ?? null });
     onEntered?.(input);
     track("room_created", {
       hidden_used: false,
