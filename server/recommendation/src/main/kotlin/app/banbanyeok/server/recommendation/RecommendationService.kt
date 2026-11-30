@@ -1,5 +1,6 @@
 package app.banbanyeok.server.recommendation
 
+import app.banbanyeok.applogic.ReasonInput
 import app.banbanyeok.schema.StationRegion
 import app.banbanyeok.server.recommendation.lasttrain.LastTrainAttacher
 import app.banbanyeok.server.recommendation.lasttrain.LastTrainSource
@@ -32,16 +33,19 @@ public class RecommendationService(
     routes: RouteSource = RouteSource { null },
 ) {
     private val ranking = Ranking(stationNames, toleranceSeconds)
+    private val candidateRanking = Ranking(stationNames, toleranceSeconds = 0, maxCards = MAX_SELECTED_CARDS)
     private val middlePicker = MapMiddlePicker(locations)
     private val lastTrains = LastTrainAttacher(lastTrains, clock, stationNames::nameOf)
     private val routes = RouteAttacher(routes, stationNames::nameOf)
 
     /**
-     * 요청을 검사하고 한 번 잰 행렬로 평가한다. 규칙에 맞지 않으면 [RecommendationException]. 참가자 목록은 처음에 한 번 복사해 검사부터
+     * 요청을 검사하고 한 번 잰 행렬로 평가한다. 규칙에 맞지 않으면 [RecommendationException]. 참가자와 선택 후보 목록은 처음에 한 번 복사해 검사부터
      * [Evaluation]의 지연 조회까지 그 사본을 쓴다: 호출자가 나중에 목록을 바꿔도 평가는 바뀌지 않는다.
      */
     public suspend fun evaluate(requested: RecommendRequest): Evaluation {
-        val request = requested.withParticipants(requested.participants.toList())
+        val request = requested.snapshot()
+        val selection = request.candidateCodes
+        require(selection == null || (request.mode == RecommendMode.FAIR && selection.size <= MAX_SELECTED_CARDS))
         validate(request)
         slotsReady.await(request.time.slot)
         val matrix = travelTimes.measure(request.participants.map { it.originCode }, request.time.slot)
@@ -50,9 +54,11 @@ public class RecommendationService(
         // 막차 표는 여기서 한 번 읽는다. 순위·시간·이유에는 쓰이지 않고, 순위를 다 정한 뒤 카드에 붙는다.
         val lookup = lastTrains.forRequest(request.time.slot, timeBasis.slot, request.dayCertainty, riders)
         val attached = lookup.attached
+        val ranker = if (selection == null) ranking else candidateRanking
+        val rankedMatrix = selection?.let(matrix::select) ?: matrix
         val ranked =
-            ranking
-                .rank(request, matrix, timeBasis, attached, travelTimes.dataVersion)
+            ranker
+                .rank(request, rankedMatrix, timeBasis, attached, travelTimes.dataVersion)
                 .copy(lastTrainPending = lookup.pending)
         // 경로도 순위를 다 정한 뒤 붙인다. 행렬을 실제로 읽은 구분의 대기로 계산해야 시간이 od와 맞는다(발행 게이트).
         val routed =
@@ -66,11 +72,11 @@ public class RecommendationService(
             } else {
                 ranked.copy(candidates = ranked.candidates.map { it.copy(routes = routed.at(it.stationCode)) })
             }
-        return Evaluation(request, matrix, attached, recommendation, middlePicker, ranking::nameOf)
+        return Evaluation(request, matrix, attached, recommendation, middlePicker, ranker)
     }
 
-    private fun RecommendRequest.withParticipants(people: List<RecommendParticipant>) =
-        RecommendRequest(people, mode, favorId, time, dayCertainty)
+    private fun RecommendRequest.snapshot() =
+        RecommendRequest(participants.toList(), mode, favorId, time, dayCertainty, candidateCodes?.distinct())
 
     /** 실제로 계산한 구분. 요청한 구분의 행렬이 없으면 기본 구분이다. */
     private fun computedBasis(
@@ -104,5 +110,6 @@ public class RecommendationService(
     private companion object {
         const val MIN_PEOPLE = 2
         const val MAX_PEOPLE = 4
+        const val MAX_SELECTED_CARDS = ReasonInput.MAX_RANK
     }
 }

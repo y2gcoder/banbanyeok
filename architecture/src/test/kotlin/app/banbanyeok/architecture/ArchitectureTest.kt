@@ -349,6 +349,8 @@ private val RECOMMENDATION_APP_SURFACE =
         "RecommendedStation",
         "ParticipantTime",
         "MapMiddle",
+        "PartialCandidate",
+        "OutsideCandidate",
         "RecommendationError",
         "RecommendationException",
         // app이 구현하거나 조립하는 포트

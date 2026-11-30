@@ -99,7 +99,8 @@ class ReasonInputValidationTest {
     @Test
     fun rankAndReasonCodeMustAgree() {
         assertEquals(InputErrorCode.RANK_OUT_OF_RANGE, error(fair(34, 38).copy(rank = 0)))
-        assertEquals(InputErrorCode.RANK_OUT_OF_RANGE, error(fair(34, 38).copy(rank = 4)))
+        assertEquals(InputErrorCode.RANK_OUT_OF_RANGE, error(fair(34, 38).copy(rank = 6)))
+        for (rank in 4..5) assertNull(error(fair(34, 38).copy(rank = rank, reasonCode = ReasonCode.FAIR_ALTERNATIVE)))
         assertEquals(
             InputErrorCode.REASON_CODE_MISMATCH,
             error(fair(34, 38).copy(reasonCode = ReasonCode.FAIR_ALTERNATIVE)),

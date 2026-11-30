@@ -1,6 +1,8 @@
 package app.banbanyeok.server.app.application
 
 import app.banbanyeok.server.recommendation.MapMiddle
+import app.banbanyeok.server.recommendation.OutsideCandidate
+import app.banbanyeok.server.recommendation.PartialCandidate
 import app.banbanyeok.server.recommendation.RecommendMode
 import app.banbanyeok.server.recommendation.RecommendParticipant
 import app.banbanyeok.server.recommendation.RecommendRequest
@@ -31,6 +33,8 @@ class RoomResult(
     /** 이 결과를 계산한 방 읽기의 공유 번호. 결과 카드에서 정할 때 보내는 `seenVersion`이다. */
     val shareVersion: ShareVersion,
     val missingServices: List<String>? = null,
+    val partialCandidates: List<PartialCandidate>? = null,
+    val outsideCandidate: OutsideCandidate? = null,
 )
 
 /**
@@ -51,6 +55,9 @@ class RoomResultService(
         favorId: String?,
     ): RoomResult {
         val context = rooms.loadForResult(roomId, viewerToken)
+        if (context.view.candidates != null && mode != null && mode != RecommendMode.FAIR) {
+            throw AppException(ErrorKind.INVALID, "INVALID_MODE", "후보 비교 방에서는 공평하게 기준으로만 비교합니다")
+        }
         if (context.computeParticipants.size < MIN_PEOPLE) {
             throw AppException(ErrorKind.CONFLICT, "NOT_ENOUGH_PARTICIPANTS", "참가자가 2명 이상이어야 합니다")
         }
@@ -61,6 +68,8 @@ class RoomResultService(
             context.view.participants,
             context.view.shareVersion,
             evaluation.missingServices,
+            evaluation.partialCandidates,
+            evaluation.outsideCandidate,
         )
     }
 
@@ -170,6 +179,7 @@ class RoomResultService(
             meetingBand = view.meetingBand,
             timeBasis = times.resolve(view.meetingDate, view.meetingTime, view.meetingBand),
             enteredByHost = view.participants.any { it.enteredByHost },
+            candidateCodes = view.candidates?.map { it.stationCode },
         )
     }
 
@@ -203,6 +213,7 @@ class RoomResultService(
             favorId = favorTarget(requestedMode, favorId, view, roomDefault = mode == null),
             time = time,
             dayCertainty = times.certainty(view.meetingDate, view.meetingTime),
+            candidateCodes = view.candidates?.filter { it.available }?.map { it.stationCode },
         )
     }
 

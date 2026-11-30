@@ -72,6 +72,7 @@ class ApiIntegrationTest :
     DescribeSpec({
         include(coreFlows(TestDatabase.dataSource, TestDatabase.database))
         include(sharingFlows(TestDatabase.dataSource, TestDatabase.database))
+        include(candidateRoomFlows(TestDatabase.dataSource, TestDatabase.database))
 
         it("keeps serving the same room without restarting across the hidden column migration") {
             val url = TestDatabase.createDatabase("api_hidden_migration")
@@ -223,6 +224,7 @@ private fun coreFlows(
 
                 // 익명 조회에도 모든 출발역이 보이고, 계약의 호환 필드 hidden은 false다.
                 val anonymousView = parse(api.call(HttpMethod.Get, room, expected = HttpStatusCode.OK).bodyAsText())
+                anonymousView.jsonObject.containsKey("candidates") shouldBe false
                 val people =
                     anonymousView.jsonObject
                         .getValue("participants")
@@ -245,6 +247,8 @@ private fun coreFlows(
                 val result = api.call(HttpMethod.Get, "$room/result", expected = HttpStatusCode.OK).bodyAsText()
                 val resultJson = parse(result)
                 resultJson.str("status") shouldBe "ok"
+                resultJson.jsonObject.containsKey("partialCandidates") shouldBe false
+                resultJson.jsonObject.containsKey("outsideCandidate") shouldBe false
                 resultJson.jsonObject
                     .getValue("candidates")
                     .jsonArray.size shouldBe 3
@@ -455,6 +459,10 @@ private fun sharingFlows(
                 val invite =
                     parse(api.call(HttpMethod.Get, "$room/preview", expected = HttpStatusCode.OK).bodyAsText())
                 invite.str("stage") shouldBe "collecting"
+                invite.jsonObject
+                    .getValue("room")
+                    .jsonObject
+                    .containsKey("candidates") shouldBe false
 
                 val friend =
                     parse(
@@ -539,6 +547,91 @@ private fun sharingFlows(
                 )
                 stages.forEach { stage -> awaitTotal(pool, stage, before.getValue(stage) + 1) }
             }
+        }
+    }
+}
+
+private fun candidateRoomFlows(
+    pool: HikariDataSource,
+    database: Database,
+) = describeSpec {
+    it("compares five selected stations and previews the chosen meeting station against Postgres") {
+        integration(pool, database) { api, _ ->
+            val selection = listOf("k17", "bvq", "ct5", "7gf", "n4x")
+            val beforeCreate = stageTotal(pool, "CREATE_ROOM")
+            val created =
+                parse(
+                    api
+                        .call(
+                            HttpMethod.Post,
+                            "/v1/candidate-rooms",
+                            """{"host":{"originCode":"02f"},"candidates":${Json.encodeToString(
+                                selection,
+                            )},"expectedCount":4}""",
+                            expected = HttpStatusCode.Created,
+                        ).bodyAsText(),
+                )
+            awaitTotal(pool, "CREATE_ROOM", beforeCreate + 1)
+            val room = "/v1/rooms/${created.str("roomId")}"
+
+            suspend fun read(path: String) =
+                parse(api.call(HttpMethod.Get, path, expected = HttpStatusCode.OK).bodyAsText())
+
+            val invite = read("$room/preview")
+            invite.str("stage") shouldBe "collecting"
+            val chosen =
+                invite.jsonObject
+                    .getValue("room")
+                    .jsonObject
+                    .getValue("candidates")
+                    .jsonArray
+            chosen.map { it.str("stationCode") } shouldBe selection
+            for (candidate in chosen) candidate.jsonObject.keys shouldBe setOf("stationCode", "stationName")
+
+            for (origin in listOf("dd9", "k3a", "dxy")) {
+                api.call(
+                    HttpMethod.Post,
+                    "$room/participants",
+                    """{"originCode":"$origin"}""",
+                    expected = HttpStatusCode.Created,
+                )
+            }
+
+            val badMode = api.call(HttpMethod.Get, "$room/result?mode=fast", expected = HttpStatusCode.BadRequest)
+            parse(badMode.bodyAsText()).str("code") shouldBe "INVALID_MODE"
+
+            val result = read("$room/result").jsonObject
+            val cards = result.getValue("candidates").jsonArray
+            cards.map { it.str("rank") } shouldBe listOf("1", "2", "3", "4", "5")
+            cards.map { it.str("stationCode") }.toSet() shouldBe selection.toSet()
+            result.getValue("partialCandidates").jsonArray shouldBe emptyList()
+            val best = cards.first().str("stationCode")
+            result.getValue("baselineStationCode").jsonPrimitive.content shouldBe best
+            (result.getValue("outsideCandidate").str("stationCode") in selection) shouldBe false
+            result.containsKey("mapMiddle") shouldBe false
+
+            val preview = read("$room/preview")
+            preview.str("stage") shouldBe "result"
+            preview.jsonObject.getValue("station").str("stationCode") shouldBe best
+            preview.jsonObject.containsKey("mapMiddle") shouldBe false
+            preview.jsonObject.containsKey("outsideCandidate") shouldBe false
+
+            val fifth = cards.last().str("stationCode")
+            api.call(
+                HttpMethod.Put,
+                "$room/decision",
+                """{"stationCode":"$fifth","seenVersion":${result.getValue("shareVersion")}}""",
+                token = created.str("participantToken"),
+                expected = HttpStatusCode.OK,
+            )
+            val decided = read("$room/preview")
+            decided.str("stage") shouldBe "decided"
+            decided.jsonObject.getValue("station").str("stationCode") shouldBe fifth
+            decided.jsonObject
+                .getValue("room")
+                .jsonObject
+                .getValue("candidates")
+                .jsonArray shouldBe chosen
         }
     }
 }

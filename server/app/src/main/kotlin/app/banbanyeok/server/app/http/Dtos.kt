@@ -359,6 +359,23 @@ data class ResultDto(
     val lastTrainPending: Boolean? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val missingServices: List<String>? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val partialCandidates: List<PartialCandidateDto>? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val outsideCandidate: MapMiddleDto? = null,
+)
+
+@Serializable
+data class PartialCandidateDto(
+    val stationCode: String,
+    val stationName: String,
+    val times: List<ParticipantTimeDto?>,
+)
+
+@Serializable
+data class PreviewCandidateDto(
+    val stationCode: String,
+    val stationName: String,
 )
 
 @Serializable
@@ -374,6 +391,8 @@ data class PreviewRoomDto(
     /** 방장이 대신 넣은 칸이 있는 방(#227)일 때만 `true`. 아니면 키가 없다. */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val enteredByHost: Boolean? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val candidates: List<PreviewCandidateDto>? = null,
 )
 
 @Serializable

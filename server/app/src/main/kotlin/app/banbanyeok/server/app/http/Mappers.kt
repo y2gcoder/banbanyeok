@@ -146,6 +146,7 @@ fun RoomPreview.toDto(
             meetingBand = room.meetingBand?.id,
             timeBasis = room.timeBasis.toDto(requested = room.timeBasis.slot),
             enteredByHost = true.takeIf { room.enteredByHost },
+            candidates = room.candidateCodes?.map { PreviewCandidateDto(it, stations.stationName(it)) },
         )
 
     fun PreviewBasis.dto() = PreviewBasisDto(mode.wire(), favorLabel, drawRound)
@@ -229,7 +230,22 @@ fun RoomResult.toDto(
         .toDto(
             participants.zip(recommendation.labels) { participant, label -> participant.toDto(stations, label) },
             reader,
-        ).copy(shareVersion = shareVersion.value, missingServices = missingServices)
+        ).copy(
+            shareVersion = shareVersion.value,
+            missingServices = missingServices,
+            partialCandidates =
+                partialCandidates?.map { candidate ->
+                    PartialCandidateDto(
+                        candidate.stationCode,
+                        candidate.stationName,
+                        candidate.times.map { it?.toDto() },
+                    )
+                },
+            outsideCandidate =
+                outsideCandidate?.let { candidate ->
+                    MapMiddleDto(candidate.stationCode, candidate.stationName, candidate.times.map { it.toDto() })
+                },
+        )
 
 /** 무상태 추천: 참가자는 입력 순서의 인덱스 문자열("0", "1", …)로 구분한다. */
 fun StatelessResult.toDto(

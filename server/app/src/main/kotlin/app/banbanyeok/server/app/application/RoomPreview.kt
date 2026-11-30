@@ -64,6 +64,7 @@ data class PreviewRoom(
     val timeBasis: TimeBasis,
     /** 방장이 대신 넣은 칸이 있다(#227). 이름은 순번("참가자 N")이고 사람별 소요시간은 null, 막차·지도 한가운데 비교가 없다. */
     val enteredByHost: Boolean = false,
+    val candidateCodes: List<String>? = null,
 )
 
 /**

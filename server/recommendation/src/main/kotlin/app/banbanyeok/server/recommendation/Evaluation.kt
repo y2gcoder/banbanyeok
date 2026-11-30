@@ -3,6 +3,7 @@ package app.banbanyeok.server.recommendation
 import app.banbanyeok.server.recommendation.lasttrain.LastTrainAttacher
 import app.banbanyeok.server.recommendation.lasttrain.ParticipantLastTrain
 import app.banbanyeok.server.recommendation.mapmiddle.MapMiddlePicker
+import app.banbanyeok.server.recommendation.mapmiddle.MapMiddleRule
 
 /**
  * 한 요청을 **한 번 잰 행렬**과 **한 번 읽은 막차 표**로 평가한 결과([RecommendationService.evaluate]). 여기서 꺼내는 값은 모두 같은
@@ -12,10 +13,10 @@ public class Evaluation internal constructor(
     private val request: RecommendRequest,
     private val matrix: TravelMatrix,
     private val lastTrains: LastTrainAttacher.Attached?,
-    /** 순위와 상위 3개의 이유·시간·막차. */
+    /** 순위와 결과 카드의 이유·시간·막차. */
     public val recommendation: Recommendation,
     private val middlePicker: MapMiddlePicker,
-    private val nameOf: (String) -> String,
+    private val ranking: Ranking,
 ) {
     /**
      * "지도 한가운데" 비교(#68). 보일 조건을 채울 때만 있고, 순위는 건드리지 않는다. 쓰는 곳(무상태 추천과 방 링크 미리보기)에서만 계산한다.
@@ -23,6 +24,18 @@ public class Evaluation internal constructor(
      * - 나머지(좌표, 모두가 갈 수 있는 역, 1위와 다름, 충분히 더 오래 걸림)는 [MapMiddlePicker.pick].
      */
     public val mapMiddle: MapMiddle? by lazy { middle() }
+
+    /** 일부 또는 전원이 갈 수 없는 선택 후보 목록. 일반 추천에는 없다. */
+    public val partialCandidates: List<PartialCandidate>? by lazy {
+        request.candidateCodes?.mapNotNull { code ->
+            val times = timesTo(code) ?: return@mapNotNull null
+            if (times.none { it == null }) return@mapNotNull null
+            PartialCandidate(code, ranking.nameOf(code), times)
+        }
+    }
+
+    /** 후보 밖 공평 1위는 결과에서 이 비교를 읽을 때만 계산한다. */
+    public val outsideCandidate: OutsideCandidate? by lazy { outside() }
 
     /** 이 구분에서 배차 미확인으로 제외한 계통. */
     public val missingServices: List<String>?
@@ -47,7 +60,21 @@ public class Evaluation internal constructor(
      */
     public fun lastTrainsAt(stationCode: String): List<ParticipantLastTrain>? = lastTrains?.at(stationCode)
 
+    private fun outside(): OutsideCandidate? {
+        val selected = request.candidateCodes ?: return null
+        val winner = ranking.fairWinner(request, matrix) ?: return null
+        if (winner.stationCode in selected) return null
+        val top = recommendation.candidates.firstOrNull()
+        if (top != null && !MapMiddleRule.isFarEnough(top.maxSeconds, winner.maxSeconds)) return null
+        return OutsideCandidate(
+            winner.stationCode,
+            ranking.nameOf(winner.stationCode),
+            winner.times.map { ParticipantTime(it.participantId, it.seconds, it.transfers) },
+        )
+    }
+
     private fun middle(): MapMiddle? {
+        if (request.candidateCodes != null) return null
         val top = recommendation.candidates.firstOrNull() ?: return null
         val fair = request.mode == RecommendMode.FAIR && recommendation.mode == RecommendMode.FAIR
         if (!fair) return null
@@ -69,6 +96,6 @@ public class Evaluation internal constructor(
                     requireNotNull(matrix.transfers[row][column]),
                 )
             }
-        return MapMiddle(code, nameOf(code), times)
+        return MapMiddle(code, ranking.nameOf(code), times)
     }
 }
