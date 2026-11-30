@@ -286,7 +286,11 @@ export function CreateRoomForm({
       noValidate
       className={cn("flex min-w-0 flex-col gap-5", className)}
     >
-      <RegionPicker id={`${id}-region`} choice={regionChoice} />
+      <RegionPicker
+        id={`${id}-region`}
+        choice={regionChoice}
+        picked={comparing && candidates.length > 0 ? (host.station ? "출발역과 후보를" : "후보를") : "출발역을"}
+      />
       <ParticipantFields
         idPrefix={`${id}-host`}
         scope={scope}

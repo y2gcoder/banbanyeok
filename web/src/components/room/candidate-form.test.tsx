@@ -73,6 +73,19 @@ describe("후보 비교 방 만들기(#286)", () => {
     expect(screen.getByText("후보는 5곳까지 고를 수 있어요.")).toHaveFocus();
   });
 
+  it("후보를 고른 뒤 권역을 바꾸려 하면 지워지는 것을 후보라고 말한다", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await addCandidate(user, "홍대입구");
+    const busan = screen.queryByRole("button", { name: "부산권" });
+    if (!busan) return; // 권역이 하나뿐인 색인에서는 권역 고르기가 없다.
+    await user.click(busan);
+    expect(screen.getByText(/고른 후보를 지우고 부산권으로 바꿀까요\?/)).toBeInTheDocument();
+    await pickHost(user);
+    await user.click(screen.getByRole("button", { name: "부산권" }));
+    expect(screen.getByText(/고른 출발역과 후보를 지우고 부산권으로 바꿀까요\?/)).toBeInTheDocument();
+  });
+
   it("만날 역이 아닌 역과 이미 고른 역은 고를 수 없다고 보인다", async () => {
     const user = userEvent.setup();
     renderForm();
