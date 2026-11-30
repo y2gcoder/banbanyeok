@@ -263,6 +263,34 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
       expect(within(own).getByRole("radio", { name: /^밤/ })).not.toBeChecked();
     });
 
+    it.each([
+      { label: "있으면 지금 요일과 계획의 시간대로", meetingBand: "evening", expectedBand: /^저녁/ },
+      { label: "없으면 지금 요일과 시간대로", meetingBand: null, expectedBand: /^낮/ },
+    ] as const)("'방장이 입력' 계획에 시간대가 $label 채운다", async ({ meetingBand, expectedBand }) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-18T03:00:00Z") }); // 서울 수요일 12:00
+      try {
+        const { user } = await typedBeforeResponse(
+          room([host, person("지영", { enteredByHost: true })], { meetingBand }),
+          async (_, user) => {
+            await user.click(screen.getByRole("tab", { name: "방장이 입력" }));
+            const all = within(panel("방장이 입력"));
+            await user.click(all.getByRole("radio", { name: "토요일" }));
+            await user.click(all.getByRole("radio", { name: /^밤/ }));
+          },
+        );
+        const all = within(panel("방장이 입력"));
+        expect(all.getByRole("radio", { name: "토요일" })).toBeChecked();
+        expect(all.getByRole("radio", { name: /^밤/ })).toBeChecked();
+
+        await user.click(screen.getByRole("button", { name: /^지난 모임 설정으로 채우기/ }));
+
+        expect(all.getByRole("radio", { name: "평일" })).toBeChecked();
+        expect(all.getByRole("radio", { name: expectedBand })).toBeChecked();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("버튼을 누르면 계획을 한 번에 전부 적용하고 그 입력 방식의 탭으로 간다", async () => {
       const { user } = await typedBeforeResponse(
         room([host, person("지영", { enteredByHost: true })], { mode: "fast" }),
