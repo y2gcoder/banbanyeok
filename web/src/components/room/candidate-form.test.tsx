@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api/client";
@@ -201,6 +201,94 @@ describe("후보 비교: 방의 구분에 계산할 수 없는 역(시간표 준
       expect(screen.getByRole("radio", { name: /^이번 토요일/ })).toBeChecked();
       expect(screen.getByRole("list", { name: "고른 후보" })).not.toHaveTextContent(blocked.name);
       expect(screen.getByRole("list", { name: "고른 후보" })).toHaveTextContent(open[0].name);
+    },
+  );
+
+  const saturdayBlocked = busanMeeting.filter((s) => saturday(s) !== null);
+
+  it.runIf(saturdayBlocked.length >= 2 && open.length >= 1)(
+    "묻는 동안 계산되지 않는 후보를 더 고르면 질문이 그 후보까지 세고, 바꾸면 그 후보도 빠진다(Codex 리뷰 1)",
+    async () => {
+      const [first, second] = saturdayBlocked;
+      if (!first || !second || !open[0]) return;
+      const user = userEvent.setup();
+      renderForm();
+      await inBusan(user);
+      await addCandidate(user, first.name);
+      await addCandidate(user, open[0].name);
+      await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+      expect(screen.getByText(/후보에서 빠져요/)).not.toHaveTextContent(second.name);
+      await addCandidate(user, second.name);
+      const question = screen.getByText(/후보에서 빠져요/);
+      expect(question).toHaveTextContent(`${first.name}·${second.name}`);
+      expect(question).toHaveTextContent("남는 후보가 1곳이라 1곳을 더 골라야 방을 만들 수 있어요.");
+      await user.click(screen.getByRole("button", { name: "바꾸기" }));
+      const picked = screen.getByRole("list", { name: "고른 후보" });
+      expect(picked).not.toHaveTextContent(first.name);
+      expect(picked).not.toHaveTextContent(second.name);
+      expect(picked).toHaveTextContent(open[0].name);
+      expect(screen.getByRole("button", { name: "방 만들기" })).toBeDisabled();
+    },
+  );
+
+  it.runIf(blocked && open.length >= 2)(
+    "질문을 취소하거나 바꾸면 초점이 변경을 시작한 날짜 칩으로 돌아온다(Codex 리뷰 4)",
+    async () => {
+      if (!blocked || !open[0]) return;
+      const user = userEvent.setup();
+      renderForm();
+      await inBusan(user);
+      await addCandidate(user, blocked.name);
+      await addCandidate(user, open[0].name);
+      const saturdayChip = screen.getByRole("radio", { name: /^이번 토요일/ });
+      await user.click(saturdayChip);
+      expect(screen.getByText(/후보에서 빠져요/)).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "취소" }));
+      expect(saturdayChip).toHaveFocus();
+      await user.click(saturdayChip);
+      await user.click(screen.getByRole("button", { name: "바꾸기" }));
+      expect(saturdayChip).toHaveFocus();
+      expect(saturdayChip).toBeChecked();
+    },
+  );
+
+  it.runIf(blocked && open.length >= 2)(
+    "정확한 시각 빼기를 묻고 취소하면 시각 칸과 값이 그대로이고 그 시각으로 보낸다(Codex 리뷰 2)",
+    async () => {
+      if (!blocked || !open[0]) return;
+      createCandidateRoom.mockResolvedValue({
+        roomId: "qt7yvmsht3",
+        hostToken: "h",
+        participantToken: "p",
+        participantId: "x",
+        roomHash: "abc",
+      });
+      const user = userEvent.setup();
+      renderForm();
+      await inBusan(user);
+      const origin = busanMeeting.find((s) => s.supported && saturday(s) === null);
+      if (!origin) return;
+      await user.type(screen.getByRole("combobox", { name: "내 출발역" }), origin.name);
+      const hostOption = screen.getAllByRole("option").find((o) => within(o).queryByText(origin.name, { exact: true }));
+      if (!hostOption) throw new Error("출발역 항목 없음");
+      await user.click(hostOption);
+      // 토요일 01:00은 금요일 운행일의 밤이라 토요일에 계산되지 않는 역도 고를 수 있다.
+      await user.click(screen.getByRole("button", { name: "+ 정확한 시각 넣기" }));
+      fireEvent.change(screen.getByLabelText("시각"), { target: { value: "01:00" } });
+      await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+      await addCandidate(user, blocked.name);
+      await addCandidate(user, open[0].name);
+      await user.click(screen.getByRole("button", { name: "정확한 시각 빼기" }));
+      expect(screen.getByText(/후보에서 빠져요/)).toHaveTextContent(blocked.name);
+      await user.click(screen.getByRole("button", { name: "취소" }));
+      expect(screen.getByRole("button", { name: "정확한 시각 빼기" })).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByLabelText("시각")).toBeVisible();
+      expect(screen.getByLabelText("시각")).toHaveValue("01:00");
+      expect(screen.getByRole("button", { name: "정확한 시각 빼기" })).toHaveFocus();
+      await user.click(screen.getByRole("button", { name: "방 만들기" }));
+      await waitFor(() => expect(createCandidateRoom).toHaveBeenCalledTimes(1));
+      expect(createCandidateRoom.mock.calls[0]?.[0]).toMatchObject({ meetingTime: "01:00" });
+      expect(createCandidateRoom.mock.calls[0]?.[0].candidates).toContain(blocked.code);
     },
   );
 

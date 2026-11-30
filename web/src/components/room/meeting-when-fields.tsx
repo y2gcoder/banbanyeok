@@ -89,7 +89,9 @@ export function MeetingWhenFields({
    */
   onChange: (update: (current: MeetingWhen) => MeetingWhen) => void;
 }) {
-  const [timeOpen, setTimeOpen] = useState(value.time !== "");
+  const [timeWanted, setTimeWanted] = useState(value.time !== "");
+  // 시각이 있으면 칸은 열려 있다. '빼기'는 값을 지우자고 부모에게 청하고, 부모가 받아들여 값이 비면 닫힌다(부모가 묻고 취소하면 그대로).
+  const timeOpen = timeWanted || value.time !== "";
   const timeRef = useRef<HTMLInputElement>(null);
   const focusTime = useRef(false);
   useEffect(() => {
@@ -228,7 +230,7 @@ export function MeetingWhenFields({
           onClick={() => {
             if (timeOpen) onChange((current) => ({ ...current, time: "" }));
             focusTime.current = !timeOpen;
-            setTimeOpen(!timeOpen);
+            setTimeWanted(!timeOpen);
           }}
           className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-md text-[14px] font-semibold text-ink-soft hover:text-ink"
         >

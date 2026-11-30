@@ -177,7 +177,13 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     await list.scrollIntoViewIfNeeded();
   });
 
-  const roomsBeforeRecreate = db("rooms-before-recreate", "select count(*) from rooms");
+  // 다시 만들기는 방을 만들지 않는다. 다른 여정이 같은 DB에 방을 만들 수 있으므로 전체 방 수가 아니라 이 화면의 만들기 요청을 센다.
+  const createRequests = [];
+  const countCreate = (request) => {
+    if (request.method() === "POST" && /\/api\/v1\/(candidate-|filled-|draw-)?rooms$/.test(new URL(request.url()).pathname))
+      createRequests.push(request.url());
+  };
+  page.on("request", countCreate);
   await step("recreate", async () => {
     await page.goto(`/r/${roomId}`);
     await press(page.getByRole("link", { name: "이 모임 다시 만들기" }));
@@ -188,9 +194,8 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     for (const [i, name] of CANDIDATES.entries()) await expect(picked.nth(i)).toContainText(`${i + 1}${name}`);
     await expect(compare.getByRole("combobox", { name: "내 출발역" })).toHaveValue("강남");
   });
-  expect(db("rooms-after-recreate", "select count(*) from rooms"), "다시 만들기는 방을 만들지 않는다").toEqual(
-    roomsBeforeRecreate,
-  );
+  page.off("request", countCreate);
+  expect(createRequests, "다시 만들기는 방을 만들지 않는다").toEqual([]);
   const stored = await page.evaluate((id) => window.localStorage.getItem(`bby.recreate.${id}`), roomId);
   note("recreate-settings", stored ?? "");
   expect(JSON.parse(stored ?? "{}")).toMatchObject({ kind: "candidate", mode: "fair" });
@@ -200,9 +205,15 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   const blockedOnSaturday = saturdayBlockedNames();
   note("busan-saturday-blocked", blockedOnSaturday.join(", "));
   expect(blockedOnSaturday.length, "지금 데이터에는 토요일에 계산되지 않는 부산권 만날 역이 있다").toBeGreaterThan(1);
-  const [firstBlocked, secondBlocked] = blockedOnSaturday;
+  const [firstBlocked, secondBlocked, thirdBlocked] = blockedOnSaturday;
   const busan = await newPerson();
   const busanCompare = busan.getByRole("tabpanel", { name: "후보 비교" });
+  const saturdayChip = busanCompare.getByRole("radio", { name: /^이번 토요일/ });
+  const focusedName = () =>
+    busan.evaluate(() => {
+      const el = document.activeElement;
+      return `${el?.tagName} ${el?.getAttribute("aria-label") ?? el?.closest("label")?.textContent ?? el?.textContent ?? ""}`.trim();
+    });
   await step(
     "busan-pick-weekday",
     async () => {
@@ -215,16 +226,41 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     },
     { page: busan },
   );
+  const question = busanCompare.getByText(/시간표 준비 중이라 후보에서 빠져요\. 바꿀까요\?/);
   await step(
     "busan-saturday-question",
     async () => {
-      await busanCompare.getByRole("radio", { name: /^이번 토요일/ }).click();
-      const question = busanCompare.getByText(/시간표 준비 중이라 후보에서 빠져요\. 바꿀까요\?/);
+      await saturdayChip.click();
       await expect(question).toBeVisible();
       await expect(question).toContainText(`${firstBlocked}·${secondBlocked}`);
       await expect(question).toBeFocused();
-      await expect(busanCompare.getByRole("radio", { name: /^이번 토요일/ })).not.toBeChecked();
+      await expect(saturdayChip).not.toBeChecked();
       note("busan-saturday-question", (await question.textContent()) ?? "");
+    },
+    { page: busan },
+  );
+  // 취소하면 날짜와 후보가 그대로이고 초점이 누른 날짜 칩으로 돌아온다(문서 맨 앞으로 떨어지지 않는다).
+  await step(
+    "busan-question-cancelled",
+    async () => {
+      await busanCompare.getByRole("button", { name: "취소" }).click();
+      await expect(question).toHaveCount(0);
+      await expect(saturdayChip).not.toBeChecked();
+      await expect(saturdayChip).toBeFocused();
+      await expect(busanCompare.getByRole("list", { name: "고른 후보" }).getByRole("listitem")).toHaveCount(4);
+      note("busan-focus-after-cancel", await focusedName());
+    },
+    { page: busan },
+  );
+  // 묻는 동안 계산되지 않는 후보를 더 고르면 질문이 그 후보까지 센다.
+  await step(
+    "busan-question-updated",
+    async () => {
+      await saturdayChip.click();
+      await expect(question).toBeVisible();
+      await addCandidate(busanCompare, thirdBlocked);
+      await expect(question).toContainText(`${firstBlocked}·${secondBlocked}·${thirdBlocked}`);
+      note("busan-question-updated", (await question.textContent()) ?? "");
     },
     { page: busan },
   );
@@ -232,11 +268,13 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     "busan-saturday-confirmed",
     async () => {
       await busanCompare.getByRole("button", { name: "바꾸기" }).click();
-      await expect(busanCompare.getByRole("radio", { name: /^이번 토요일/ })).toBeChecked();
+      await expect(saturdayChip).toBeChecked();
+      await expect(saturdayChip).toBeFocused();
       const picked = busanCompare.getByRole("list", { name: "고른 후보" }).getByRole("listitem");
       await expect(picked).toHaveCount(2);
       await expect(picked.nth(0)).toContainText("부산");
       await expect(picked.nth(1)).toContainText("해운대");
+      note("busan-focus-after-confirm", await focusedName());
     },
     { page: busan },
   );
@@ -255,22 +293,54 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     );
     await busan.keyboard.press("Escape");
   }
+  // 토요일 01:00은 금요일 운행일의 밤이라 토요일에 계산되지 않는 역도 고를 수 있다. 시각을 빼면 토요일 밤이 되어 묻는다.
+  await step(
+    "busan-time-question",
+    async () => {
+      await busanCompare.getByRole("combobox", { name: "3번째 후보 (선택)" }).fill("");
+      await busanCompare.getByRole("button", { name: "+ 정확한 시각 넣기" }).click();
+      await busanCompare.getByLabel("시각").fill("01:00");
+      await addCandidate(busanCompare, firstBlocked);
+      await busanCompare.getByRole("button", { name: "정확한 시각 빼기" }).click();
+      await expect(question).toContainText(firstBlocked);
+      note("busan-time-question", (await question.textContent()) ?? "");
+    },
+    { page: busan },
+  );
+  // 취소하면 시각 칸과 값이 그대로다(칸만 닫히고 값이 숨은 채 남지 않는다).
+  await step(
+    "busan-time-cancelled",
+    async () => {
+      await busanCompare.getByRole("button", { name: "취소" }).click();
+      const toggle = busanCompare.getByRole("button", { name: "정확한 시각 빼기" });
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(toggle).toBeFocused();
+      await expect(busanCompare.getByLabel("시각")).toBeVisible();
+      await expect(busanCompare.getByLabel("시각")).toHaveValue("01:00");
+    },
+    { page: busan },
+  );
+  const createdBody = busan.waitForRequest(
+    (request) => request.method() === "POST" && new URL(request.url()).pathname.endsWith("/candidate-rooms"),
+  );
   await step(
     "busan-room",
     async () => {
-      await busanCompare.getByRole("combobox", { name: "3번째 후보 (선택)" }).fill("");
       await busanCompare.getByRole("button", { name: "방 만들기" }).click();
       await expect(busan).toHaveURL(ROOM_URL);
     },
     { page: busan },
   );
+  const submitted = JSON.parse((await createdBody).postData() ?? "{}");
+  note("busan-submitted", JSON.stringify({ meetingDate: submitted.meetingDate, meetingTime: submitted.meetingTime }));
+  expect(submitted.meetingTime, "보이는 시각 그대로 보낸다").toBe("01:00");
   const busanId = roomIdOf(busan);
   const busanFriend = await newPerson();
   await step(
     "busan-friend-joined",
     async () => {
       await join(busanFriend, busanId, "도윤", "해운대", /^해운대/);
-      await expect(busanFriend.getByRole("heading", { name: "후보 2곳 비교" })).toBeVisible();
+      await expect(busanFriend.getByRole("heading", { name: "후보 3곳 비교" })).toBeVisible();
     },
     { page: busanFriend },
   );
@@ -279,14 +349,17 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     "busan-result",
     async () => {
       await busan.reload();
-      await expect(busan.getByRole("region", { name: "후보 2곳 비교" }).getByRole("article")).toBeVisible({
+      await expect(busan.getByRole("region", { name: "후보 3곳 비교" }).getByRole("article")).toBeVisible({
         timeout: 30_000,
       });
       await expect(busan.getByRole("region", { name: "일부만 갈 수 있는 후보" })).toHaveCount(0);
     },
     { page: busan },
   );
-  db("busan-room-row", `select region, meeting_date, candidate_station_codes from rooms where id = '${busanId}'`);
+  db(
+    "busan-room-row",
+    `select region, meeting_date, meeting_time, candidate_station_codes from rooms where id = '${busanId}'`,
+  );
 };
 
 /** 웹 색인에서 부산권 토요일 낮에 계산되지 않는 만날 역 이름(지원하지 않는 출발역 ∩ 만날 역). */

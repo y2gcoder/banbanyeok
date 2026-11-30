@@ -374,6 +374,45 @@ describe("개인정보 처리방침", () => {
     }
   });
 
+  it("6항 공유: 후보 비교 방의 모으는 중에는 제목·그림에만 후보 역 이름을 싣고 설명·본문에는 개수만 싣는다(처리방침 문구와 같다)", () => {
+    const candidates = [
+      { stationCode: "k3a", stationName: "강남" },
+      { stationCode: "ryf", stationName: "홍대입구" },
+    ];
+    const copy = roomShareCopy({
+      stage: "collecting",
+      room: {
+        roomId: "qt7yvmsht3",
+        shareVersion: 1,
+        participantCount: 1,
+        canJoin: true,
+        meetingDate: null,
+        meetingTime: null,
+        meetingBand: null,
+        timeBasis: {
+          timeSlot: "weekday-day",
+          requestedTimeSlot: "weekday-day",
+          label: "평일 낮",
+          dayType: "weekday",
+          band: "day",
+          holidayName: null,
+        },
+        candidates,
+      },
+    });
+    for (const { stationName } of candidates) {
+      expect(copy.preview.title).toContain(stationName);
+      expect(copy.message.title).toContain(stationName);
+      expect(copy.invite?.names).toContain(stationName);
+      expect(copy.preview.description).not.toContain(stationName);
+      expect(copy.message.text).not.toContain(stationName);
+    }
+    expect(copy.message.text).toContain("후보 2곳");
+    const text = textOf(POLICY, "third-party");
+    expect(text).toContain("아직 모으는 중이면 초대 문구입니다(후보 비교 방은 제목에 후보 역 이름, 본문에 후보 개수).");
+    expect(text).toContain("(후보 비교 방은 제목과 그림에 후보 역 이름, 설명에 후보 개수)");
+  });
+
   it("6항 미리보기: 배려 방은 배려 대상을, 정한 방은 정한 사람과 약속 시각을 그림과 글에 싣고, 모으는 중은 초대 문구다", () => {
     const room = {
       roomId: "qt7yvmsht3",
@@ -613,7 +652,9 @@ describe("개인정보 처리방침", () => {
     const current = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
     expect(current).toContain("'후보 비교' 방을 더했습니다");
     expect(current).toContain("2항: 방 정보에 방장이 고른 만날 역 후보(2~5곳, 후보 비교 방만)를 더했습니다");
-    expect(current).toContain("출발역을 모으는 중부터 링크 미리보기(그림과 글)");
+    expect(current).toContain(
+      "출발역을 모으는 중부터 링크 미리보기의 제목과 그림, 카카오톡 공유 메시지의 제목과 그림, 기기 공유 창으로 보내는 제목에 후보 역 이름이 보이고(설명과 본문에는 후보 개수만)",
+    );
     expect(current).toContain("11항: 이 기기의 다시 만들기 설정(bby.recreate.<방 ID>)");
     expect(current).toContain("중요한 변경이라 화면에 알립니다");
     expect(current).toContain(`2026년 11월 30일 시행판${revisionHistory(REVISION_DATE).previousEnd}`);
@@ -933,7 +974,7 @@ describe("개인정보 처리방침", () => {
     expect(mine[1]?.before).toBe("방의 내용이 없는 초대 문구와 기본 그림");
     expect(mine[1]?.after).toContain("사람의 이름·출발역·소요시간은 없음");
     expect(CHANGE_NOTICE?.summary).toContain(
-      "출발역을 모으는 중부터 링크 미리보기와 공유 메시지에 후보 역 이름이 보입니다",
+      "출발역을 모으는 중부터 링크 미리보기와 공유 메시지의 제목·그림에 후보 역 이름이 보입니다",
     );
     expect(CHANGE_NOTICE?.summary).not.toMatch(/\d+일까지/);
     // 앞선 판 중 이 판 시행일에 7일 안내 기간이 남은 판만, 새 판부터 머리말을 붙여 뒤에 싣는다(15항의 7일 약속을 끊지 않는다).

@@ -74,8 +74,11 @@ const candidateScope = (region: RegionId, slot: TimeSlot): StationScope =>
 const blockedCandidates = (candidates: readonly Station[], scope: StationScope) =>
   candidates.filter((station) => blockedReason(station, scope) !== null);
 
-/** 날짜·시간대를 바꾸면 빠지는 후보가 있을 때, 바꾸기 전에 묻는 상태. */
-type PendingWhen = { next: MeetingWhen; slot: TimeSlot; dropping: Station[] };
+/**
+ * 날짜·시간대를 바꾸면 빠지는 후보가 있을 때, 바꾸기 전에 묻는 상태. 빠지는 후보는 저장하지 않고 그릴 때마다 지금 후보에서 다시 구한다
+ * (묻는 동안 후보를 더 고를 수 있다). `origin`은 변경을 시작한 컨트롤이라 질문을 닫으면 초점을 돌려준다.
+ */
+type PendingWhen = { next: MeetingWhen; slot: TimeSlot; origin: HTMLElement | null };
 
 /**
  * 방 만들기(방장). 만들면 방장 토큰·참여자 토큰을 이 기기에 저장하고 방 화면으로 간다.
@@ -129,6 +132,19 @@ export function CreateRoomForm({
   const [expectedCount, setExpectedCount] = useState<number | null>(null);
   const [candidates, setCandidates] = useState<Station[]>([]);
   const [pendingWhen, setPendingWhen] = useState<PendingWhen | null>(null);
+  // 질문을 닫은 뒤 초점을 돌려줄 곳. 질문의 버튼이 사라지면 초점이 문서 맨 앞으로 떨어지므로 다음 그리기에서 옮긴다.
+  const returnFocus = useRef<HTMLElement | null | undefined>(undefined);
+  useEffect(() => {
+    if (pendingWhen || returnFocus.current === undefined) return;
+    const origin = returnFocus.current;
+    returnFocus.current = undefined;
+    const target = origin?.isConnected ? origin : document.getElementById(`${id}-candidates-search`);
+    target?.focus();
+  }, [pendingWhen, id]);
+  const closeQuestion = (origin: HTMLElement | null) => {
+    returnFocus.current = origin;
+    setPendingWhen(null);
+  };
   const [problem, setProblem] = useState<string | null>(null);
   const countDetails = useRef<HTMLDetailsElement>(null);
   const [storable, setStorable] = useState(true);
@@ -420,7 +436,12 @@ export function CreateRoomForm({
             const nextSlot = slotForMeeting(next.day?.date ?? null, next.time || null, next.band);
             const dropping = blockedCandidates(candidates, candidateScope(regionChoice.region, nextSlot));
             if (dropping.length > 0) {
-              setPendingWhen({ next, slot: nextSlot, dropping });
+              const active = document.activeElement;
+              setPendingWhen({
+                next,
+                slot: nextSlot,
+                origin: active instanceof HTMLElement && active !== document.body ? active : null,
+              });
               return;
             }
             setPendingWhen(null);
@@ -432,15 +453,18 @@ export function CreateRoomForm({
       />
       {pendingWhen ? (
         <DropCandidatesQuestion
-          pending={pendingWhen}
-          remaining={candidates.length - pendingWhen.dropping.length}
+          slot={pendingWhen.slot}
+          // 지금 후보로 다시 구한다: 묻는 동안 새로 고른 후보도 빠질 목록과 남는 수에 든다.
+          dropping={blockedCandidates(candidates, candidateScope(regionChoice.region, pendingWhen.slot))}
+          total={candidates.length}
           onConfirm={() => {
-            const { next, dropping } = pendingWhen;
+            const { next, slot: nextSlot, origin } = pendingWhen;
+            const scopeAt = candidateScope(regionChoice.region, nextSlot);
             setWhen(next);
-            setCandidates((current) => current.filter((c) => !dropping.some((d) => d.code === c.code)));
-            setPendingWhen(null);
+            setCandidates((current) => current.filter((c) => blockedReason(c, scopeAt) === null));
+            closeQuestion(origin);
           }}
-          onCancel={() => setPendingWhen(null)}
+          onCancel={() => closeQuestion(pendingWhen.origin)}
         />
       ) : null}
       <details ref={countDetails} className="rounded-xl border border-rule bg-surface p-3.5">
@@ -516,13 +540,15 @@ export function CreateRoomForm({
  * 날짜·시간대를 바꾸면 빠지는 후보를 묻는다(권역 바꾸기의 질문과 같은 모양). 남는 후보가 2곳보다 적으면 더 골라야 한다고 함께 말한다.
  */
 function DropCandidatesQuestion({
-  pending,
-  remaining,
+  slot,
+  dropping,
+  total,
   onConfirm,
   onCancel,
 }: {
-  pending: PendingWhen;
-  remaining: number;
+  slot: TimeSlot;
+  dropping: readonly Station[];
+  total: number;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -531,11 +557,16 @@ function DropCandidatesQuestion({
     questionRef.current?.scrollIntoView?.({ block: "nearest" });
     questionRef.current?.focus();
   }, []);
-  const names = pending.dropping.map((station) => station.name).join("·");
+  const names = dropping.map((station) => station.name).join("·");
+  const remaining = total - dropping.length;
   const shortBy = MIN_CANDIDATES - remaining;
-  const question = `${slotLabel(pending.slot)}에는 ${withJosa(names, "이/가")} 시간표 준비 중이라 후보에서 빠져요. 바꿀까요?${
-    shortBy > 0 ? ` 남는 후보가 ${remaining}곳이라 ${shortBy}곳을 더 골라야 방을 만들 수 있어요.` : ""
-  }`;
+  // 묻는 동안 빠질 후보를 모두 뺐으면 바꿔도 빠지는 후보가 없다고 말한다.
+  const question =
+    dropping.length === 0
+      ? `이제 ${slotLabel(slot)}으로 바꿔도 빠지는 후보가 없어요. 바꿀까요?`
+      : `${slotLabel(slot)}에는 ${withJosa(names, "이/가")} 시간표 준비 중이라 후보에서 빠져요. 바꿀까요?${
+          shortBy > 0 ? ` 남는 후보가 ${remaining}곳이라 ${shortBy}곳을 더 골라야 방을 만들 수 있어요.` : ""
+        }`;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rule-strong bg-surface p-3">
       <p ref={questionRef} tabIndex={-1} className="text-[14px] text-ink">
