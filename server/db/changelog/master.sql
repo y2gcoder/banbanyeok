@@ -315,3 +315,41 @@ CREATE OR REPLACE TRIGGER participants_share_version
     FOR EACH ROW EXECUTE FUNCTION public.participants_share_version();
 ALTER TABLE public.participants DROP COLUMN hidden;
 -- 열 삭제는 순방향 전용이다. 배포를 되돌릴 때는 열을 참조하지 않는 3단계 이후 서버로만 트래픽을 돌린다.
+
+--changeset banbanyeok:20261130-candidate-rooms splitStatements:false
+-- 순서가 있는 정식 후보 역 코드. 일반 방은 NULL이다.
+CREATE FUNCTION public.valid_candidate_station_codes(codes text[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE STRICT
+    SET search_path = pg_catalog
+    AS $$
+        SELECT array_ndims(codes) = 1 AND array_lower(codes, 1) = 1 AND cardinality(codes) BETWEEN 2 AND 5
+            AND count(*) = count(DISTINCT code) AND bool_and(code ~ '^[0-9a-hjkmnp-tv-z]{3}$')
+        FROM unnest(codes) AS stations(code)
+    $$;
+
+ALTER TABLE public.rooms
+    ADD COLUMN candidate_station_codes text[],
+    ADD CONSTRAINT rooms_candidate_stations CHECK (
+        candidate_station_codes IS NULL OR (
+            public.valid_candidate_station_codes(candidate_station_codes)
+            AND mode = 'fair' AND NOT favor_draw AND favor_pid IS NULL
+        )
+    );
+
+CREATE FUNCTION public.keep_candidate_room_selection() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog
+    AS $$
+    BEGIN
+        IF NEW.candidate_station_codes IS DISTINCT FROM OLD.candidate_station_codes
+            OR (OLD.candidate_station_codes IS NOT NULL AND NEW.region IS DISTINCT FROM OLD.region) THEN
+            RAISE EXCEPTION 'candidate room selection and region are fixed' USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+    END;
+    $$;
+
+CREATE TRIGGER rooms_keep_candidate_room_selection
+    BEFORE UPDATE OF candidate_station_codes, region ON public.rooms
+    FOR EACH ROW EXECUTE FUNCTION public.keep_candidate_room_selection();
+-- 서버 롤백에도 선택과 권역은 보존한다(ADR-0014). 열 삭제는 후보를 잃으므로 이 changeset은 순방향 전용이다.

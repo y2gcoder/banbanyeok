@@ -98,6 +98,7 @@ public class ExposedRoomRepository(
             it[expiresAt] = room.expiresAt
             it[favorDraw] = room.favorDraw != null
             it[region] = requireNotNull(room.region).name.lowercase()
+            it[candidateStationCodes] = room.candidateStationCodes
             it[RoomsTable.recoveryHash] = recovery?.hash?.bytes
         }
         participants.forEach { insertParticipant(room.id, it) }
@@ -472,6 +473,7 @@ public class ExposedRoomRepository(
             favorDraw = favorDrawOf(),
             // 이 서버보다 새 서버가 더한 권역이면 null이다(어떤 역도 받지 않는다).
             region = StationRegion.entries.firstOrNull { it.name.lowercase() == this[RoomsTable.region] },
+            candidateStationCodes = this[RoomsTable.candidateStationCodes],
         )
 
     /** CHECK rooms_draw_complete가 회차 0 ⇔ 대상·명단·시각 없음을 보장한다. */

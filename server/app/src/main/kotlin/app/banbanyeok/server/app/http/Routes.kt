@@ -63,6 +63,11 @@ private fun Route.roomCreationRoute(
         val command = call.receive<RoomCreateRequestDto>().toCommand(call.bearerToken())
         call.createRoom(services, idempotency) { services.rooms.create(command) }
     }
+    post("/candidate-rooms") {
+        val body = call.receive<CandidateRoomCreateRequestDto>()
+        val command = body.toCommand(call.bearerToken())
+        call.createRoom(services, idempotency) { services.rooms.createCandidateRoom(command, body.candidates) }
+    }
     // 방장이 모두의 칸을 채운 사다리 방(#227). 경로를 나눠, 이 경로를 모르는 옛 서버는 다른 사람 칸을 버린 방을 만들지 않고 404로 거절한다.
     // 같은 복구 키는 인스턴스가 달라도 같은 방을 돌려준다(RoomService.createDrawRoom).
     post("/draw-rooms") {

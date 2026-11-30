@@ -97,7 +97,7 @@ public data class ReasonInput(
     val isFairBaseline: Boolean = false,
 ) {
     public companion object {
-        public const val MAX_RANK: Int = 3
+        public const val MAX_RANK: Int = 5
     }
 }
 

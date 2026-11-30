@@ -1,6 +1,6 @@
 /**
  * 방을 만들 때 이 기기에 남기는 설정(처리방침 11항, `bby.recreate.<방 ID>`). 방이 만료돼 조회가 404여도 '이 모임 다시 만들기'가 새 방
- * 입력을 채우게 한다. 입력 방식, 추천 기준, 시간대, '각자 입력'이면 예상 인원만 둔다. 마지막으로 쓴 날부터 1년이 지나면 다음 방문 때 지운다.
+ * 입력을 채우게 한다. 입력 방식, 추천 기준, 시간대, '각자 입력'·'후보 비교'면 예상 인원, '후보 비교'면 방장이 고른 후보 역 코드만 둔다. 마지막으로 쓴 날부터 1년이 지나면 다음 방문 때 지운다.
  * 저장소가 막혀 있으면 조용히 무시한다(다시 만들기가 방 응답으로만 채울 뿐이다).
  */
 
@@ -15,10 +15,16 @@ const KEEP_MS = 365 * 86_400_000;
 
 const recordSchema = z.object({
   v: z.literal(1),
-  kind: z.enum(["room", "filled"]),
+  kind: z.enum(["room", "filled", "candidate"]),
   mode: z.enum(["fair", "fast", "favor"]),
   band: z.enum(BANDS.map((b) => b.id) as [Band, ...Band[]]).nullable(),
   expectedCount: z.number().int().min(2).max(4).optional(),
+  candidates: z
+    .array(z.string().regex(/^[0-9a-z]{3}$/))
+    .min(1)
+    .max(5)
+    .readonly()
+    .optional(),
   usedAt: z.iso.datetime({ offset: true }),
 });
 

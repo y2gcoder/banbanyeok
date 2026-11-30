@@ -84,6 +84,9 @@ class StationDirectory(
 
     override fun isMeetingStation(code: String): Boolean = code in meetingCodes
 
+    override fun meetingRegionOf(code: String): StationRegion? =
+        if (regions == null) StationRegion.CAPITAL.takeIf { isMeetingStation(code) } else regions[code]
+
     override fun nameOf(code: String): String? = names[code]
 
     override fun locate(code: String): GeoPoint? = points[code]

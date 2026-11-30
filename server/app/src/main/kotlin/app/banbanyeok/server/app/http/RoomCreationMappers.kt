@@ -54,3 +54,13 @@ fun FilledRoomCreateRequestDto.toCommand(): CreateRoomCommand {
         initialFavorPosition = favorPosition,
     )
 }
+
+fun CandidateRoomCreateRequestDto.toCommand(deviceToken: String?): CreateRoomCommand =
+    RoomCreateRequestDto(
+        mode = "fair",
+        meetingDate = meetingDate,
+        meetingTime = meetingTime,
+        meetingBand = meetingBand,
+        host = host,
+        expectedCount = expectedCount,
+    ).toCommand(deviceToken)

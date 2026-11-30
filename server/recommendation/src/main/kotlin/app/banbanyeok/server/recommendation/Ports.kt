@@ -14,7 +14,19 @@ public class TravelMatrix(
     public val transfers: List<List<Int?>>,
     public val slot: TimeSlot = TimeSlot.DEFAULT,
     public val missingServices: List<String> = emptyList(),
-)
+) {
+    /** 요청한 순서대로 열을 고른다. 데이터에 없는 열은 없다. */
+    internal fun select(codes: List<String>): TravelMatrix {
+        val columns = codes.mapNotNull { code -> candidates.indexOf(code).takeIf { it >= 0 } }
+        return TravelMatrix(
+            columns.map(candidates::get),
+            times.map { row -> columns.map(row::get) },
+            transfers.map { row -> columns.map(row::get) },
+            slot,
+            missingServices,
+        )
+    }
+}
 
 /** 출발역에서 모든 후보역까지의 시간·환승(정수 초, 횟수). 지금 구현은 od.bin 기반이다. */
 public interface TravelTimeProvider {

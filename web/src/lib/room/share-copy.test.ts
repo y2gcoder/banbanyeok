@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { RoomPreview, TimeBasis } from "@/lib/api/types";
 import { ROOM_OG_IMAGE_VERSION, ROOM_SHARE_POLICY_VERSION, SITE_OG_IMAGE_PATH } from "@/lib/copy/og-text";
 import { kakaoFeedSettings } from "@/lib/share/kakao";
-import { INVITE_COPY, ROOM_PREVIEW_LAST_TRAIN, roomKakaoMessage, roomShareCopy } from "./share-copy";
+import {
+  INVITE_COPY,
+  ROOM_PREVIEW_LAST_TRAIN,
+  roomKakaoMessage,
+  roomPreviewImagePath,
+  roomShareCopy,
+} from "./share-copy";
 
 const WEEKDAY_DAY: TimeBasis = {
   timeSlot: "weekday-day",
@@ -515,5 +521,58 @@ describe("카카오톡 공유 메시지", () => {
       expect(text).toContain("참가자 2 12분");
       expect(text).not.toContain("신촌");
     }
+  });
+});
+
+describe("후보 비교 방의 미리보기와 공유 문구(#286)", () => {
+  const candidates = [
+    { stationCode: "k3a", stationName: "강남" },
+    { stationCode: "ryf", stationName: "홍대입구" },
+    { stationCode: "bvq", stationName: "성수" },
+  ];
+  const collecting: RoomPreview = { stage: "collecting", room: room({ participantCount: 1, candidates }) };
+
+  it("모으는 중에도 후보 이름을 초대 문구와 그림에 싣는다", () => {
+    const copy = roomShareCopy(collecting);
+    expect(copy.preview.title).toBe("강남·홍대입구·성수 중 어디가 공평할까요?");
+    expect(copy.preview.description).toContain("후보 3곳 중 모두에게 공평한 역");
+    expect(copy.message).toMatchObject({ title: copy.preview.title, button: "카톡으로 보내기" });
+    expect(copy.card).toBeNull();
+    expect(copy.invite).toEqual({ names: ["강남", "홍대입구", "성수"] });
+    expect(roomPreviewImagePath("qt7yvmsht3", collecting)).toBe(
+      `/r/qt7yvmsht3/og?sv=5&dv=invite&pv=${ROOM_SHARE_POLICY_VERSION}&iv=${ROOM_OG_IMAGE_VERSION}`,
+    );
+    expect(roomKakaoMessage("qt7yvmsht3", collecting).imagePath).toBe(roomPreviewImagePath("qt7yvmsht3", collecting));
+  });
+
+  it("후보가 없는 방의 모으는 중은 지금처럼 방 내용 없는 초대 문구와 기본 그림이다", () => {
+    const plain: RoomPreview = { stage: "collecting", room: room({ participantCount: 1 }) };
+    expect(roomShareCopy(plain)).toBe(INVITE_COPY);
+    expect(roomPreviewImagePath("qt7yvmsht3", plain)).toBeNull();
+    expect(roomKakaoMessage("qt7yvmsht3", plain).imagePath).toBe(SITE_OG_IMAGE_PATH);
+  });
+
+  it("결과 단계는 1위 문구에 '후보 3곳 중'을 붙이고, 지도 한가운데·후보 밖 비교는 싣지 않는다", () => {
+    const result: RoomPreview = {
+      stage: "result",
+      room: room({ candidates }),
+      dataVersion: "1",
+      basis: { mode: "fair", favorLabel: null },
+      station: {
+        stationCode: "ryf",
+        stationName: "홍대입구",
+        times: [
+          { label: "민수", seconds: 1200 },
+          { label: "지영", seconds: 1260 },
+        ],
+      },
+    };
+    const copy = roomShareCopy(result);
+    expect(copy.preview.title).toBe("지금은 후보 3곳 중 홍대입구가 제일 공평해요");
+    expect(copy.card?.modeLine).toBe("후보 3곳 중 공평하게 고름");
+    expect(copy.card?.middleLine).toBeUndefined();
+    const closed = roomShareCopy({ ...result, room: room({ candidates, canJoin: false }) });
+    expect(closed.preview.description).toContain("후보 3곳 중 공평하게 고름");
+    expect(closed.preview.title).toBe("후보 3곳 중 홍대입구에서 볼까?");
   });
 });

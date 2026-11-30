@@ -17,12 +17,13 @@ import app.banbanyeok.server.recommendation.lasttrain.LastTrainAttacher
 import app.banbanyeok.server.recommendation.time.TimeBasis
 
 /**
- * shared:core의 rank를 서버 요청에 맞게 감싼다: 잰 행렬에서 순위를 내고, 상위 3개에 이유 문장(shared:app-logic)을 붙인다.
+ * shared:core의 rank를 서버 요청에 맞게 감싼다: 잰 행렬에서 순위를 내고, 상위 카드에 이유 문장(shared:app-logic)을 붙인다.
  * 시간은 정수 초 그대로 돌려준다. 표시 반올림은 클라이언트가 DisplayMinutes 규칙으로 한다.
  */
 internal class Ranking(
     private val stationNames: StationNames,
     private val toleranceSeconds: Int,
+    private val maxCards: Int = 3,
 ) {
     /** [matrix]는 [request]에 대해 한 번 잰 행렬이고 [timeBasis]는 그 행렬의 실제 구분이다. 막차는 순위를 다 정한 뒤에 붙인다. */
     fun rank(
@@ -35,18 +36,9 @@ internal class Ranking(
         val people = request.participants
         val ids = people.map { it.id }
         val favorIndex = if (request.mode == RecommendMode.FAVOR) ids.indexOf(request.favorId) else -1
-        val result =
-            rank(
-                RankInput(
-                    participants = ids,
-                    candidates = matrix.candidates,
-                    times = matrix.times,
-                    transfers = matrix.transfers,
-                    mode = if (favorIndex >= 0) "favor:${request.favorId}" else request.mode.name.lowercase(),
-                    toleranceSeconds = toleranceSeconds,
-                ),
-            )
-        val top = result.recommendations.take(MAX_CARDS)
+        val mode = if (favorIndex >= 0) "favor:${request.favorId}" else request.mode.name.lowercase()
+        val result = rankMatrix(ids, matrix, mode)
+        val top = result.recommendations.take(maxCards)
         val refs = personRefs(people)
         val favor = if (favorIndex >= 0) favorContext(result, matrix, favorIndex) else null
         return Recommendation(
@@ -160,7 +152,16 @@ internal class Ranking(
             RecommendMode.FAVOR -> ReasonMode.FAVOR
         }
 
-    private companion object {
-        const val MAX_CARDS = 3
-    }
+    /** 전체 비교에는 1위의 순위 정보만 필요하다. 이유·막차·경로는 만들지 않는다. */
+    fun fairWinner(
+        request: RecommendRequest,
+        matrix: TravelMatrix,
+    ): Candidate? = rankMatrix(request.participants.map { it.id }, matrix, mode = "fair").recommendations.firstOrNull()
+
+    private fun rankMatrix(
+        participantIds: List<String>,
+        matrix: TravelMatrix,
+        mode: String,
+    ): RankResult =
+        rank(RankInput(participantIds, matrix.candidates, matrix.times, matrix.transfers, mode, toleranceSeconds))
 }

@@ -20,15 +20,20 @@ public class OriginRule(
     }
 
     /**
-     * 참여를 받은 뒤의 방. 아무도 남지 않은 방(방장도 나갔다)은 들어오는 사람의 권역을 따른다. 방 응답에 권역이 없어 웹은 빈 방의
-     * 권역을 모르고 어느 권역의 역이든 고르게 하기 때문이다. 참여자가 있으면 저장된 권역 그대로다.
+     * 참여를 받은 뒤의 방. 일반 방에서 아무도 남지 않았으면 들어오는 사람의 권역을 따른다.
+     * 후보 지정 방과 참가자가 남아 있는 방의 권역은 유지한다.
      */
     public fun joined(
         room: Room,
         participants: List<Participant>,
         code: String,
     ): Room {
-        val target = if (participants.isEmpty()) room.copy(region = regions.regionFor(code)) else room
+        val target =
+            if (participants.isEmpty() && room.candidateStationCodes == null) {
+                room.copy(region = regions.regionFor(code))
+            } else {
+                room
+            }
         requireAllowed(target, code)
         return target
     }

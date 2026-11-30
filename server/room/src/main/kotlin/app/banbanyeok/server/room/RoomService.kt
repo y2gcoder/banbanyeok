@@ -2,6 +2,7 @@ package app.banbanyeok.server.room
 
 import app.banbanyeok.links.NicknameRules
 import app.banbanyeok.schema.StationCode
+import app.banbanyeok.schema.StationRegion
 import app.banbanyeok.schema.TimeBand
 import java.security.SecureRandom
 import java.time.Clock
@@ -33,6 +34,14 @@ public class RoomService(
     private val draws = FavorDrawRule(drawRandom, clock)
 
     public suspend fun create(command: CreateRoomCommand): CreatedRoom = create(command, recovery = null)
+
+    public suspend fun createCandidateRoom(
+        command: CreateRoomCommand,
+        candidates: List<String>,
+    ): CreatedRoom {
+        require(command.mode == RoomMode.FAIR && command.favorTarget == null && command.others.isEmpty())
+        return create(command, recovery = null, candidateStationCodes = candidates)
+    }
 
     /**
      * 방장이 모두의 칸을 채운 사다리 방(#227, ADR-0011). [recoveryKey]는 만든 기기가 요청 전에 저장해 둔 무작위 값이다. 같은 키로 만든
@@ -101,15 +110,17 @@ public class RoomService(
         command: CreateRoomCommand,
         recovery: Recovery?,
         allowFilled: Boolean = false,
+        candidateStationCodes: List<String>? = null,
     ): CreatedRoom {
         val now = clock.instant()
         val host = validated(command.host)
         validateCreation(command, now, allowFilled)
         val others = command.others.map(::validated)
         val meeting = Meeting(command.meetingDate, command.meetingTime, command.meetingBand)
+        val region = regions.regionFor(host.originCode)
+        val candidates = candidateStationCodes?.let { validateCandidates(it, region) }
         stations.awaitSchedule(host.originCode, meeting)
         others.forEach { stations.awaitSchedule(it.originCode, meeting) }
-        val region = regions.regionFor(host.originCode)
         val roomId = ids.roomId()
         val hostParticipantId = ids.participantId()
         val (hostToken, participantToken) =
@@ -144,6 +155,7 @@ public class RoomService(
                 expiresAt = expiresAt,
                 favorDraw = if (drawn) FavorDraw.PENDING else null,
                 region = region,
+                candidateStationCodes = candidates,
             )
         origins.requireAllowed(room, host.originCode)
         others.forEach { origins.requireAllowed(room, it.originCode) }
@@ -287,6 +299,9 @@ public class RoomService(
         val now = clock.instant()
         val stored = loadActive(roomId, now)
         requireHost(stored, hostToken)
+        if (patch.favorTarget != null || (patch.mode != null && patch.mode != RoomMode.FAIR)) {
+            requireCandidateRoomAllowsModeChange(stored.room)
+        }
         val meetingDate =
             when (val requested = patch.meetingDate) {
                 Change.Unchanged -> stored.room.meetingDate
@@ -362,6 +377,7 @@ public class RoomService(
         val now = clock.instant()
         val stored = loadActive(roomId, now)
         requireHost(stored, hostToken)
+        requireCandidateRoomAllowsModeChange(stored.room)
         when (rooms.startFavorDraw(stored.room.id, seen, activityOf(stored.room, stored.room.meetingDate, now))) {
             DrawStartResult.Ready -> Unit
             DrawStartResult.Stale -> reject(RoomError.ROOM_CHANGED, "화면을 본 뒤 방이 바뀌었습니다")
@@ -491,6 +507,15 @@ public class RoomService(
             shareVersion = room.shareVersion,
             decision = decisions.visible(room.decision, stored.participants.map { it.id }),
             favorDraw = draws.view(room, stored.participants),
+            candidates =
+                room.candidateStationCodes?.map {
+                    val code = stations.canonical(it)
+                    RoomCandidate(
+                        code,
+                        room.region != null && stations.isMeetingStation(code) &&
+                            stations.meetingRegionOf(code) == room.region,
+                    )
+                },
             participants =
                 stored.participants.map {
                     ParticipantView(
@@ -505,12 +530,36 @@ public class RoomService(
         )
     }
 
-    private fun meetingStation(code: String): String {
-        val canonical = stations.canonical(code)
-        if (StationCode.parseOrNull(canonical) == null || !stations.isMeetingStation(canonical)) {
+    private fun meetingStation(code: String): String = stations.canonical(code).also(::requireMeetingStation)
+
+    private fun requireMeetingStation(code: String) {
+        if (StationCode.parseOrNull(code) == null || !stations.isMeetingStation(code)) {
             reject(RoomError.INVALID_STATION, "만날 역 후보가 아닙니다")
         }
+    }
+
+    private fun validateCandidates(
+        codes: List<String>,
+        region: StationRegion,
+    ): List<String> {
+        if (codes.size !in MIN_CANDIDATES..MAX_CANDIDATES) {
+            reject(RoomError.INVALID_CANDIDATES, "만날 역을 2~5곳 골라 주세요")
+        }
+        val canonical = codes.map(stations::canonical)
+        if (canonical.toSet().size != canonical.size) {
+            reject(RoomError.INVALID_CANDIDATES, "서로 다른 만날 역을 골라 주세요")
+        }
+        for (code in canonical) {
+            requireMeetingStation(code)
+            regions.requireMeetingMatch(region, code)
+        }
         return canonical
+    }
+
+    private fun requireCandidateRoomAllowsModeChange(room: Room) {
+        if (room.candidateStationCodes != null) {
+            reject(RoomError.NOT_AVAILABLE_FOR_CANDIDATE_ROOM, "후보 비교 방에서는 공평하게 기준으로만 비교합니다")
+        }
     }
 
     private fun favorChange(
@@ -641,6 +690,8 @@ public class RoomService(
 
     private companion object {
         const val MIN_PEOPLE = 2
+        const val MIN_CANDIDATES = 2
+        const val MAX_CANDIDATES = 5
 
         /** 복구 키로 방을 되찾을 수 있는 기간(만든 뒤). 응답을 잃은 기기가 다시 시도할 만큼만 둔다. */
         val RECOVERY_WINDOW: Duration = Duration.ofHours(24)

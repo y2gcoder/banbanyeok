@@ -9,6 +9,7 @@ import { getRoom } from "@/lib/api/rooms";
 import type { Room } from "@/lib/api/types";
 import { loadRememberedMe, saveRememberedMe } from "@/lib/form/remember";
 import { MAX_PEOPLE } from "@/lib/link/codec";
+import { roomCandidates } from "@/lib/room/candidates";
 import { type RoomDraw, roomDraw } from "@/lib/room/draw";
 import { isRoomGone, roomErrorMessage } from "@/lib/room/errors";
 import { type HostProbe, settleRoomNotFound } from "@/lib/room/gone";
@@ -29,6 +30,7 @@ import { stationByCode } from "@/lib/stations";
 import { OPEN_SCOPE } from "@/lib/stations/scope";
 import { cn } from "@/lib/utils";
 import { isMeetingDayReached, meetingWhenText, todayInSeoul } from "@/lib/when/dates";
+import { CandidateChips } from "./candidate-chips";
 import { FavorDrawCard } from "./draw/favor-draw-card";
 import { useReducedMotion } from "./draw/use-reduced-motion";
 import { HostControls } from "./host-controls";
@@ -62,6 +64,7 @@ function rememberedValue(): ParticipantFormValue {
  * 뽑기로 정하는 방은 "(뽑기)"를 붙이고, 아직 안 뽑았으면 그렇다고 적는다(#172).
  */
 function modeText(room: Room): string {
+  if (room.candidates) return `후보 ${room.candidates.length}곳 중 공평하게`;
   if (room.mode === "fair") return "공평하게";
   if (room.mode === "fast") return "빨리 만나기";
   const target = room.participants.find((p) => p.participantId === room.favorTarget);
@@ -237,6 +240,7 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
   if (!room) return <RoomLoading />;
 
   const state = joinState(room);
+  const chosen = roomCandidates(room);
   const joined = state === "joined";
   const isHost = Boolean(record?.hostToken);
   const selfIndex = people.findIndex((p) => p.isSelf);
@@ -392,7 +396,8 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
       }}
       settledDraw={playDraw ? null : draw}
       renderAfter={(view) =>
-        joined && token && meetingDay ? (
+        // 후보 비교 방에서는 '실제로 어디서 만났나'를 묻지 않는다(#286 결정 14).
+        joined && token && meetingDay && !chosen ? (
           <OutcomeCard
             roomId={roomId}
             participantToken={token}
@@ -437,6 +442,7 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
         <p className={cn("-mt-3 text-[14px] font-semibold text-ink-soft", compactDrawIntro && "hidden wide:block")}>
           {roomSummary}
         </p>
+        {chosen ? <CandidateChips candidates={chosen} /> : null}
         {/* 폰에서는 바로 아래 사다리 카드가 뽑기 상태를 보여 준다. 약속과 참여 버튼은 폭이 충분하면 같은 줄에 둔다. */}
         {compactDrawIntro && (meeting || joinJump) ? (
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 wide:hidden">
@@ -446,7 +452,7 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
         ) : null}
         {enough ? (compactDrawIntro ? null : joinJump) : share}
         {drawSection}
-        {!draw && isHost && enough && room.shareVersion !== undefined ? (
+        {!draw && !chosen && isHost && enough && room.shareVersion !== undefined ? (
           <div>
             <Button
               type="button"
@@ -480,9 +486,11 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
                 다음에도 이 사람들과 만나요?
               </h2>
               <p className="text-[14px] text-ink-soft">
-                {people.some((p) => p.enteredByHost)
-                  ? "새 방 입력을 이 방의 이름·출발역과 추천 기준으로 채워요. 약속 날짜는 새로 골라요."
-                  : "새 방 입력을 내 칸과 이 방의 추천 기준으로 채워요. 친구는 새 링크에서 각자 넣어요."}
+                {chosen
+                  ? "새 방 입력을 내 칸과 이 방의 후보로 채워요. 친구는 새 링크에서 각자 넣어요."
+                  : people.some((p) => p.enteredByHost)
+                    ? "새 방 입력을 이 방의 이름·출발역과 추천 기준으로 채워요. 약속 날짜는 새로 골라요."
+                    : "새 방 입력을 내 칸과 이 방의 추천 기준으로 채워요. 친구는 새 링크에서 각자 넣어요."}
               </p>
               <RecreateLink roomId={roomId} room={room} />
             </section>

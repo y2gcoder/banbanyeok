@@ -178,10 +178,10 @@ export const EVENT_SPECS = {
   },
   map_app_opened: {
     app: { type: "enum", required: true, values: ["kakao", "naver"] },
-    rank: { type: "integer", required: true, min: 1, max: 3 },
+    rank: { type: "integer", required: true, min: 1, max: 5 },
   },
   station_chosen: {
-    rank: { type: "integer", required: true, min: 1, max: 3 },
+    rank: { type: "integer", required: true, min: 1, max: 5 },
     meeting_station_code: { type: "string", required: true },
     mode: { type: "enum", required: true, values: ["fair", "fast", "favor"] },
     participant_count: { type: "integer", required: true, min: 2, max: 4 },

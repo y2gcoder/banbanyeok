@@ -9,6 +9,8 @@ import { minutesFromSeconds } from "./minutes";
 const LONG_TRAVEL_SECONDS = 90 * 60;
 const NEARBY_SECONDS = 5 * 60;
 const SIMILAR_WITHIN_MINUTES = 2;
+/** 비슷한 후보의 수(2~5, 후보 비교 방은 5곳까지). */
+const KOREAN_COUNTS: readonly string[] = ["", "한", "두", "세", "네", "다섯"];
 
 type NoticeKind = "NO_COMMON_CANDIDATE" | "SAME_NEIGHBORHOOD" | "LONG_TRAVEL" | "SIMILAR_CANDIDATES";
 
@@ -27,6 +29,11 @@ export type SituationInput = {
   originCodes: readonly (string | null)[];
   /** 순위순 후보. 각 후보의 사람별 초(입력 순서). */
   candidates: readonly { stationName: string; seconds: readonly number[] }[];
+  /**
+   * 후보 비교 방(#286)이면 있다. 방장이 고른 후보만 견주므로 공통 후보가 없을 때의 문구가 다르고(후보 밖에서는 모두 만날 수 있으면
+   * `outside`), 배려 기준이 없어 "○○ 쪽으로 보기" 버튼을 두지 않는다.
+   */
+  candidateRoom?: { outside: boolean };
 };
 
 function similarNotice(input: SituationInput): Notice | null {
@@ -37,7 +44,7 @@ function similarNotice(input: SituationInput): Notice | null {
   });
   const first = metric[0] ?? 0;
   if (metric.some((value) => Math.abs(value - first) > SIMILAR_WITHIN_MINUTES)) return null;
-  const count = input.candidates.length === 2 ? "두" : "세";
+  const count = KOREAN_COUNTS[input.candidates.length] ?? String(input.candidates.length);
   return { kind: "SIMILAR_CANDIDATES", text: `${count} 곳 다 비슷해요. 가고 싶은 동네로 고르세요.`, cta: null };
 }
 
@@ -45,9 +52,10 @@ function similarNotice(input: SituationInput): Notice | null {
 export function evaluateNotices(input: SituationInput): Notice[] {
   const top = input.candidates[0];
   if (!top) {
-    return [
-      { kind: "NO_COMMON_CANDIDATE", text: "모두가 갈 수 있는 역을 찾지 못했어요. 출발역을 바꿔 보세요.", cta: null },
-    ];
+    const text = input.candidateRoom?.outside
+      ? "후보 중에는 모두가 갈 수 있는 역이 없어요."
+      : "모두가 갈 수 있는 역을 찾지 못했어요. 출발역을 바꿔 보세요.";
+    return [{ kind: "NO_COMMON_CANDIDATE", text, cta: null }];
   }
   const topMax = Math.max(...top.seconds);
   const codes = input.originCodes;
@@ -67,7 +75,7 @@ export function evaluateNotices(input: SituationInput): Notice[] {
     const longest = top.seconds.indexOf(topMax);
     // 출발역을 볼 수 없는 사람(숨긴 다른 사람) 쪽 결과는 그 사람 본인만 본다(#162): 버튼을 내지 않는다.
     const cta =
-      input.mode === "favor" || codes[longest] === null
+      input.mode === "favor" || input.candidateRoom || codes[longest] === null
         ? null
         : { favorIndex: longest, label: `${input.names[longest] ?? ""} 쪽으로 보기` };
     notices.push({ kind: "LONG_TRAVEL", text, cta });

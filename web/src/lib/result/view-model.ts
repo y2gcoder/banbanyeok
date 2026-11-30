@@ -8,6 +8,13 @@ import { type DisplayAggregate, displayAggregate, minutesFromSeconds } from "@/l
 import { evaluateNotices, type Notice } from "@/lib/display/notices";
 import { kakaoPlaceUrl, kakaoTransitUrl } from "@/lib/map/kakao";
 import { stationByCode } from "@/lib/stations";
+import {
+  isCandidateResult,
+  type OutsideCandidateView,
+  type PartialCandidateView,
+  toOutsideCandidateView,
+  toPartialCandidateViews,
+} from "./candidate-room";
 import { type LastTrainView, type MeetingWhen, recalculatingLastTrainView, toLastTrainView } from "./last-train";
 import { type MapMiddleView, toMapMiddleView } from "./map-middle";
 import { type RouteView, toRouteView } from "./route";
@@ -80,6 +87,12 @@ export type ResultView = {
    * 이 값으로 만든 공유 그림은 오래 캐시하지 않는다(`/s/og`).
    */
   lastTrainPending: boolean;
+  /** 후보 비교 방(#286)이면 true. 기준은 공평하게 하나뿐이다. */
+  candidateRoom: boolean;
+  /** 후보 비교 방에서 누군가 갈 수 없는 후보(방장이 고른 순서). 그 밖의 결과는 빈 배열. */
+  partialCandidates: PartialCandidateView[];
+  /** 후보 비교 방에서 후보 밖에 훨씬 공평한 역이 있을 때만 있다. */
+  outsideCandidate: OutsideCandidateView | null;
 };
 
 function place(code: string | null, name: string | null) {
@@ -155,11 +168,16 @@ export function toResultView(result: RecommendResult, options: ResultViewOptions
     };
   });
   const first = candidates[0];
+  const candidateRoom = isCandidateResult(result);
+  const outsideCandidate = candidateRoom
+    ? toOutsideCandidateView(result, first ? first.aggregate.minutes : null, people.length)
+    : null;
   const notices = evaluateNotices({
     mode: result.mode,
     names: people.map((p) => p.name),
     originCodes: people.map((p) => p.originCode),
     candidates: candidates.map((c) => ({ stationName: c.stationName, seconds: c.people.map((p) => p.seconds) })),
+    ...(candidateRoom ? { candidateRoom: { outside: outsideCandidate !== null } } : {}),
   });
   return {
     mode: result.mode,
@@ -173,5 +191,8 @@ export function toResultView(result: RecommendResult, options: ResultViewOptions
       ? toMapMiddleView(result, { stationCode: first.stationCode, minutes: first.aggregate.minutes })
       : null,
     lastTrainPending: result.lastTrainPending === true,
+    candidateRoom,
+    partialCandidates: candidateRoom ? toPartialCandidateViews(result, people) : [],
+    outsideCandidate,
   };
 }

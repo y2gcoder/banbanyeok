@@ -21,6 +21,8 @@ export type Station = {
   aliases: string[];
   /** 서버가 출발역으로 계산할 수 있는 역(od.bin의 출발역 축). */
   supported: boolean;
+  /** 만날 역(od.bin의 후보 축). 후보 비교 방에서 방장이 고를 수 있다. */
+  meeting: boolean;
   geo: { lat: number; lng: number } | null;
   region: RegionId;
 };
@@ -56,6 +58,8 @@ export const REGIONS_ENABLED: boolean = REGIONS.length > 1;
 /** 이 웹 빌드의 역 인덱스를 만든 manifest dataVersion. */
 export const INDEX_DATA_VERSION: string = raw.dataVersion;
 
+const meetingCodes = new Set<string>((raw as { meeting?: string[] }).meeting ?? []);
+
 const regionByCode = new Map<string, RegionId>(
   rawRegions.flatMap((r) => (r.stations ?? []).map((code) => [code, parseRegion(r.id)] as const)),
 );
@@ -67,6 +71,7 @@ function toStation([code, name, lineIdx, aliases, supported, lat, lng]: RawStati
     lines: lineIdx.map((i) => lineTable[i] ?? ""),
     aliases,
     supported: supported === 1,
+    meeting: meetingCodes.has(code),
     geo: lat !== undefined && lng !== undefined ? { lat, lng } : null,
     region: regionByCode.get(code) ?? DEFAULT_REGION,
   };

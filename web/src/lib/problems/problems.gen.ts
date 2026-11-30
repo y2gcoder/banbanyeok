@@ -15,7 +15,14 @@ export const PROBLEMS = {
       status: 400,
       title: "계산할 수 없는 출발역",
       meaning:
-        "출발역 코드가 지금 데이터의 출발역에 없습니다(추천·방 생성·참여·출발역 수정). 정하려는 역이 만날 역 후보가 아닌 경우도 같습니다.",
+        "출발역 코드가 지금 데이터의 출발역에 없습니다(추천·방 생성·참여·출발역 수정). 방장이 비교할 역으로 고르거나 만날 역으로 정하려는 역이 만날 역 후보가 아닌 경우도 같습니다.",
+    },
+    {
+      code: "INVALID_CANDIDATES",
+      slug: "invalid-candidates",
+      status: 400,
+      title: "후보 역이 올바르지 않음",
+      meaning: "서로 다른 만날 역을 2~5곳 골라야 합니다. 별칭은 정식 코드로 바꾼 뒤 중복을 확인합니다.",
     },
     {
       code: "REGION_MISMATCH",
@@ -36,7 +43,7 @@ export const PROBLEMS = {
       slug: "invalid-mode",
       status: 400,
       title: "모드가 올바르지 않음",
-      meaning: "모드가 공평하게·빨리 만나기·우대 중 하나가 아닙니다.",
+      meaning: "모드가 공평하게·빨리 만나기·우대 중 하나가 아닙니다. 후보 지정 방의 결과는 공평하게 모드만 지원합니다.",
     },
     {
       code: "FAVOR_TARGET_REQUIRED",
@@ -233,6 +240,14 @@ export const PROBLEMS = {
       title: "뽑기로 만든 방이 아님",
       meaning:
         "방을 만들 때 '누구 쪽으로'를 뽑기로 정한 방만 뽑을 수 있습니다. 방장이 대상을 직접 바꾼 방도 뽑기 방이 아닙니다.",
+    },
+    {
+      code: "NOT_AVAILABLE_FOR_CANDIDATE_ROOM",
+      slug: "not-available-for-candidate-room",
+      status: 409,
+      title: "후보 비교 방에서 할 수 없는 작업",
+      meaning:
+        "후보 비교 방에서는 공평하게 기준으로만 비교합니다. 다른 기준이나 배려 대상을 정하거나 사다리를 켤 수 없습니다.",
     },
     {
       code: "NOT_ENOUGH_DRAW_CANDIDATES",

@@ -74,17 +74,13 @@ internal object MapMiddleRule {
         }
     }
 
-    /** 화면에 보이는 최장(분)끼리의 차이. 공평 기준에서는 추천 역의 최장이 모든 후보 중 가장 작으므로 음수가 되지 않는다. */
-    fun extraMinutes(
-        middleSeconds: List<Int>,
-        topMaxSeconds: Int,
-    ): Int = DisplayMinutes.fromSeconds(middleSeconds.max()) - DisplayMinutes.fromSeconds(topMaxSeconds)
-
-    /** 지도 한가운데 역의 최장이 1위 추천 역보다 [MIN_EXTRA_MINUTES]분(표시 분) 이상 긴가. */
+    /** 두 역의 각 최장 시간을 화면에 보이는 분으로 바꾼 뒤 차이를 비교한다. */
     fun isFarEnough(
-        middleSeconds: List<Int>,
-        topMaxSeconds: Int,
-    ): Boolean = extraMinutes(middleSeconds, topMaxSeconds) >= MIN_EXTRA_MINUTES
+        longerMaxSeconds: Int,
+        shorterMaxSeconds: Int,
+    ): Boolean =
+        DisplayMinutes.fromSeconds(longerMaxSeconds) - DisplayMinutes.fromSeconds(shorterMaxSeconds) >=
+            MIN_EXTRA_MINUTES
 }
 
 /** [locations]로 "지도 한가운데" 역(#68)을 고른다. */
@@ -109,7 +105,7 @@ internal class MapMiddlePicker(
         if (points.size != origins.size) return null
         val column =
             MapMiddleRule.nearest(points, candidates, locations) { c -> times.all { it[c] != null } } ?: return null
-        val farEnough = MapMiddleRule.isFarEnough(times.map { requireNotNull(it[column]) }, topMaxSeconds)
+        val farEnough = MapMiddleRule.isFarEnough(times.maxOf { requireNotNull(it[column]) }, topMaxSeconds)
         return column.takeIf { candidates[it] != topCode && farEnough }
     }
 }

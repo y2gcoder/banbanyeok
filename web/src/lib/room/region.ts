@@ -15,10 +15,11 @@ import { OPEN_SCOPE, type StationScope } from "@/lib/stations/scope";
 const originCodes = (room: Room): (string | null)[] => room.participants.map((p) => p.originCode ?? null);
 
 /**
- * 알려진 출발역이 한 권역에 속하면 그 권역이다. 모두 모르거나 섞였으면 null이다.
+ * 알려진 출발역이 한 권역에 속하면 그 권역이다. 모두 모르거나 섞였으면 null이다. 후보 비교 방은 만들 때 후보로 정한 권역이 바뀌지
+ * 않으므로(ADR-0014 C5) 후보의 권역이다. 방이 비어도 그 권역의 출발역만 고르게 한다.
  */
 export function roomRegion(room: Room): RegionId | null {
-  const regions = regionsOf(originCodes(room));
+  const regions = regionsOf(room.candidates ? room.candidates.map((c) => c.stationCode) : originCodes(room));
   return regions.length === 1 ? (regions[0] ?? null) : null;
 }
 
