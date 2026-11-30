@@ -13,6 +13,7 @@ import { track, trackResultViewed } from "@/lib/analytics";
 import type { Mode, Room } from "@/lib/api/types";
 import type { ResultView } from "@/lib/result/view-model";
 import { toResultView } from "@/lib/result/view-model";
+import { candidateCountText, roomCandidates } from "@/lib/room/candidates";
 import type { RoomDraw } from "@/lib/room/draw";
 import { isRoomGone, roomErrorMessage } from "@/lib/room/errors";
 import { roomResultQueryOptions } from "@/lib/room/queries";
@@ -90,6 +91,8 @@ export function RoomResult({
 }: Props) {
   const panelId = useId();
   const queryClient = useQueryClient();
+  // 후보 비교 방(#286)은 공평하게 하나뿐이라 기준 탭을 그리지 않는다.
+  const chosen = roomCandidates(room);
   // 배려 대상 알약은 좁은 칸이라 짧은 이름(shortLabel). 모르는 옛 서버(웹이 먼저 배포된 사이)는 label로.
   const people = room.participants.map((p, index) => ({
     index,
@@ -205,18 +208,25 @@ export function RoomResult({
       <DecisionBanner room={room} undo={undo} />
       {/* 뽑기 재생이 끝나 카드가 접히면 초점이 여기로 온다(1위 카드가 바로 아래, #172). */}
       <h2 id="result-title" tabIndex={-1} className="text-[20px] font-extrabold text-ink">
-        만날 역 후보
+        {chosen ? `${candidateCountText(chosen.length)} 비교` : "만날 역 후보"}
       </h2>
-      <ModeTabs
-        mode={mode}
-        favorIndex={favorIndex}
-        people={people}
-        onChange={change}
-        defaultFavorIndex={longest}
-        label="추천 기준"
-        panelId={panelId}
-      />
-      <div id={panelId} role="tabpanel" aria-busy={query.isFetching} className="flex flex-col gap-4">
+      {chosen ? null : (
+        <ModeTabs
+          mode={mode}
+          favorIndex={favorIndex}
+          people={people}
+          onChange={change}
+          defaultFavorIndex={longest}
+          label="추천 기준"
+          panelId={panelId}
+        />
+      )}
+      <div
+        id={panelId}
+        role={chosen ? undefined : "tabpanel"}
+        aria-busy={query.isFetching}
+        className="flex flex-col gap-4"
+      >
         {view ? (
           <>
             {notice ? (

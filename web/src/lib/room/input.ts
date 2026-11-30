@@ -3,11 +3,18 @@
  * (코드포인트 20자 이하, 짝 없는 서로게이트·제어 문자 불가), 출발역은 계산할 수 있는 역이어야 한다.
  * 표시 이름(label)은 서버가 만든다. 여기서는 만들지 않는다.
  */
-import type { Mode, OutcomeAnswer, ParticipantInput, RoomCreateRequest } from "@/lib/api/types";
+import type {
+  CandidateRoomCreateRequest,
+  Mode,
+  OutcomeAnswer,
+  ParticipantInput,
+  RoomCreateRequest,
+} from "@/lib/api/types";
 import { codePointLength, MAX_NICKNAME_CODE_POINTS, MAX_PEOPLE, MIN_PEOPLE } from "@/lib/link/codec";
 import type { Station } from "@/lib/stations";
 import { isMeetingDateInRange } from "@/lib/when/dates";
 import type { Band } from "@/lib/when/time-slot";
+import { MAX_CANDIDATES, MIN_CANDIDATES } from "./candidates";
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; message: string };
 
@@ -86,6 +93,24 @@ export function toCreateRoomRequest(form: CreateRoomForm, today: string): Checke
       ...(form.expectedCount !== null ? { expectedCount: form.expectedCount } : {}),
     },
   };
+}
+
+export type CandidateRoomForm = Omit<CreateRoomForm, "mode" | "favorTarget"> & {
+  /** 방장이 고른 순서의 후보(만날 역). */
+  candidates: readonly Station[];
+};
+
+/** 후보 비교 방 만들기 본문. 기준은 늘 공평하게라 보내지 않는다. 방장·약속·예상 인원 규칙은 `toCreateRoomRequest`와 같다. */
+export function toCandidateRoomRequest(form: CandidateRoomForm, today: string): Checked<CandidateRoomCreateRequest> {
+  const room = toCreateRoomRequest({ ...form, mode: "fair" }, today);
+  if (!room.ok) return room;
+  const codes = [...new Set(form.candidates.map((station) => station.code))];
+  if (codes.length < MIN_CANDIDATES || codes.length > MAX_CANDIDATES)
+    return { ok: false, message: `후보 역을 ${MIN_CANDIDATES}~${MAX_CANDIDATES}곳 골라 주세요.` };
+  if (form.candidates.some((station) => !station.meeting))
+    return { ok: false, message: "아직 비교할 수 없는 역이 있어요. 다른 역을 골라 주세요." };
+  const { mode: _mode, ...rest } = room.value;
+  return { ok: true, value: { ...rest, candidates: codes } };
 }
 
 export type OutcomeChoice =

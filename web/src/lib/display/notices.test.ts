@@ -65,3 +65,27 @@ describe("극단 상황 안내", () => {
     ]);
   });
 });
+
+describe("후보 비교 방의 안내(#286)", () => {
+  const room = { candidateRoom: { outside: false } };
+
+  it("비슷한 후보는 네·다섯 곳까지 센다", () => {
+    expect(evaluate([c("a", 20, 20), c("b", 21, 20), c("c", 20, 21), c("d", 22, 19)], room)[0]?.text).toBe(
+      "네 곳 다 비슷해요. 가고 싶은 동네로 고르세요.",
+    );
+    const five = ["a", "b", "c", "d", "e"].map((name) => c(name, 20, 20));
+    expect(evaluate(five, room)[0]?.text).toBe("다섯 곳 다 비슷해요. 가고 싶은 동네로 고르세요.");
+  });
+
+  it("후보 중에만 공통 역이 없으면 출발역을 바꾸라고 하지 않는다. 전체에도 없으면 지금 문구 그대로다", () => {
+    expect(evaluate([], { candidateRoom: { outside: true } })[0]?.text).toBe(
+      "후보 중에는 모두가 갈 수 있는 역이 없어요.",
+    );
+    expect(evaluate([], room)[0]?.text).toBe("모두가 갈 수 있는 역을 찾지 못했어요. 출발역을 바꿔 보세요.");
+  });
+
+  it("오래 걸려요 안내는 문장만 보이고 배려 기준 버튼은 없다", () => {
+    const [notice] = evaluate([c("a", 95, 20)], room);
+    expect(notice).toMatchObject({ kind: "LONG_TRAVEL", cta: null });
+  });
+});

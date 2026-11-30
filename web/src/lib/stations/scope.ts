@@ -21,6 +21,10 @@ export type StationScope = {
   region: RegionId | null;
   /** 이 구분에 출발할 수 없는 역은 고를 수 없다. null이면 보지 않는다. */
   slot: TimeSlot | null;
+  /** 만날 역만 고른다(후보 비교 방의 후보). 출발역의 계산 범위 대신 만날 역인지와, 그 구분에 계산할 수 있는지를 본다. */
+  meeting?: true;
+  /** 이미 고른 역(후보 목록). 다시 고를 수 없다. */
+  taken?: readonly string[];
 };
 
 export const OPEN_SCOPE: StationScope = { region: null, slot: null };
@@ -33,22 +37,48 @@ export type StationChoice = {
   tag: string | null;
 };
 
-/** 그 구분에 출발할 수 없는 이유. 요일의 모든 시간대에서 막히면 요일만("토요일"), 아니면 구분("토요일 밤")을 말한다. */
-function scheduleReason(station: Station, slot: TimeSlot): string | null {
+/**
+ * 그 구분에 이 역의 배차를 확인하지 못한 사정: 요일의 모든 시간대에서 막히면 요일만("토요일"), 아니면 구분("토요일 밤")과, 그 역의
+ * 빠진 계통(없으면 그 구분에서 빠진 계통 전부). 구분 전체를 계산하지 못하면 `wholeSlot`.
+ */
+function scheduleGap(station: Station, slot: TimeSlot): { wholeSlot: boolean; when: string; lines: string } | null {
   const gap = slotGap(station, slot);
   if (!gap) return null;
-  if (gap.wholeSlot)
-    return `${regionName(station.region)} ${slotLabel(slot)} 시간표를 아직 확인하지 못해 고를 수 없어요`;
+  if (gap.wholeSlot) return { wholeSlot: true, when: slotLabel(slot), lines: "" };
   const { day } = splitSlot(slot);
   const wholeDay = BANDS.every((band) => slotGap(station, slotOf(day, band.id)));
   const when = wholeDay ? (DAY_TYPES.find((d) => d.id === day)?.label ?? day) : slotLabel(slot);
   const own = gap.missingServices.filter((line) => station.lines.includes(line));
-  const lines = (own.length > 0 ? own : gap.missingServices).join("·");
-  return `${when} ${lines} 시간표를 아직 확인하지 못해 고를 수 없어요`;
+  return { wholeSlot: false, when, lines: (own.length > 0 ? own : gap.missingServices).join("·") };
+}
+
+/** 그 구분에 출발할 수 없는 이유. */
+function scheduleReason(station: Station, slot: TimeSlot): string | null {
+  const gap = scheduleGap(station, slot);
+  if (!gap) return null;
+  if (gap.wholeSlot) return `${regionName(station.region)} ${gap.when} 시간표를 아직 확인하지 못해 고를 수 없어요`;
+  return `${gap.when} ${gap.lines} 시간표를 아직 확인하지 못해 고를 수 없어요`;
+}
+
+/**
+ * 그 구분에 만날 역으로 계산할 수 없는 이유(후보 비교 방, #286). 출발할 수 없는 역(`regionCoverage.unsupportedOrigins`)은 그 계통의 배차를
+ * 모르므로 도착 칸도 도달 불가다(`contracts/data-format.md` §4). 같은 데이터에서 구하므로 데이터 세대가 바뀌면 저절로 따라간다.
+ */
+function meetingScheduleReason(station: Station, slot: TimeSlot): string | null {
+  const gap = scheduleGap(station, slot);
+  if (!gap) return null;
+  if (gap.wholeSlot) return `${regionName(station.region)} ${gap.when} 시간표 준비 중이라 비교할 수 없어요`;
+  return `${gap.when} ${gap.lines} 시간표 준비 중이라 비교할 수 없어요`;
 }
 
 /** 이 범위에서 고를 수 없는 이유(계산하지 않는 역, 다른 권역, 그 구분에 출발할 수 없는 역). 고를 수 있으면 null. */
 export function blockedReason(station: Station, scope: StationScope): string | null {
+  if (scope.meeting) {
+    if (!station.meeting) return "이 역은 아직 비교할 수 없어요";
+    if (scope.taken?.includes(station.code)) return "이미 고른 후보예요";
+    if (scope.region !== null && station.region !== scope.region) return `${regionName(station.region)} 역이에요`;
+    return scope.slot ? meetingScheduleReason(station, scope.slot) : null;
+  }
   const unsupported = unsupportedReason(station);
   if (unsupported) return unsupported;
   if (scope.region !== null && station.region !== scope.region) return `${regionName(station.region)} 역이에요`;
@@ -80,7 +110,9 @@ export type Elsewhere = {
  */
 export function elsewhere(query: string, scope: StationScope): Elsewhere | null {
   if (!REGIONS_ENABLED || scope.region === null) return null;
-  const others = searchStations(query, 8).filter((s) => s.region !== scope.region && s.supported);
+  const others = searchStations(query, 8).filter(
+    (s) => s.region !== scope.region && (scope.meeting ? s.meeting : s.supported),
+  );
   const here = searchStations(query, 8, scope.region);
   const hit = here.length === 0 ? others[0] : others.find((s) => isExactName(s, query));
   if (!hit) return null;

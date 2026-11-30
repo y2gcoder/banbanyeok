@@ -4,6 +4,7 @@
  */
 import { client, failure, LAST_TRAIN_KINDS, trustedServerHeaders } from "./client";
 import type {
+  CandidateRoomCreateRequest,
   DecisionRequest,
   DrawRoomCreateRequest,
   FilledRoomCreateRequest,
@@ -59,6 +60,23 @@ export async function createDrawRoom(
     params: { header: { "Idempotency-Key": idempotencyKey } },
     cache: "no-store",
     ...(signal ? { signal } : {}),
+  });
+  if (result.data !== undefined) return result.data;
+  throw failure(result.response.status, result.error);
+}
+
+/**
+ * 방장이 고른 후보 역을 비교하는 방(#286, ADR-0014). 이 경로를 모르는 옛 서버는 아무것도 저장하지 않고 404(또는 405)로 거절한다
+ * (`isCandidateRoomUnsupported`). 다른 생성 경로로 다시 시도하지 않는다(후보를 버린 보통 방이 생긴다).
+ */
+export async function createCandidateRoom(
+  body: CandidateRoomCreateRequest,
+  idempotencyKey: string,
+): Promise<RoomCreated> {
+  const result = await client().POST("/candidate-rooms", {
+    body,
+    params: { header: { "Idempotency-Key": idempotencyKey } },
+    cache: "no-store",
   });
   if (result.data !== undefined) return result.data;
   throw failure(result.response.status, result.error);

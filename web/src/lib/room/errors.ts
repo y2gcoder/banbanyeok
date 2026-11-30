@@ -29,6 +29,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
   HIDE_NOT_AVAILABLE: "출발역 숨기기는 이제 쓸 수 없어요. 숨기기를 끄고 다시 해 주세요.",
   DRAW_LIMIT_REACHED: "다시 뽑기는 한 번만 할 수 있어요.",
   SCHEDULE_UNAVAILABLE: SCHEDULE_UNAVAILABLE_MESSAGE,
+  INVALID_CANDIDATES: "후보는 서로 다른 역으로 2~5곳 골라 주세요.",
+  NOT_AVAILABLE_FOR_CANDIDATE_ROOM: "후보 비교 방은 공평하게 기준으로만 비교해요.",
 };
 
 /**
@@ -75,6 +77,10 @@ export const isTokenRejected = (error: unknown): boolean =>
 /** 다시 시도해도 같은 결과일 오류인지(4xx). 5xx·네트워크 오류만 자동 재시도한다. */
 export const isClientError = (error: unknown): boolean =>
   error instanceof ApiRequestError && error.status >= 400 && error.status < 500;
+
+/** 후보 비교 방 만들기 경로(`POST /candidate-rooms`, #286)를 모르는 옛 서버의 답. 아무것도 저장하지 않고 404나 405로 거절한다. */
+export const isCandidateRoomUnsupported = (error: unknown): boolean =>
+  error instanceof ApiRequestError && (error.status === 404 || error.status === 405);
 
 /** 채운 사다리 방 만들기 경로(`POST /draw-rooms`, #227)를 모르는 옛 서버의 답. 아무것도 저장하지 않고 404나 405로 거절한다. */
 export const isDrawRoomUnsupported = (error: unknown): boolean =>

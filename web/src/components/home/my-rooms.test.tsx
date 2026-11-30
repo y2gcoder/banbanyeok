@@ -86,6 +86,20 @@ describe("이 기기에서 만든 방", () => {
     expect(window.localStorage.getItem(roomKey(PARTICIPANT))).not.toBeNull();
   });
 
+  it("후보 비교 방(#286)은 상태 줄 앞에 '후보 N곳 비교'를 붙인다", async () => {
+    saveHost(FIRST);
+    vi.mocked(getRoom).mockResolvedValue({
+      ...room(FIRST, "2026-11-29T20:00:00Z"),
+      candidates: [
+        { stationCode: "k3a", stationName: "강남", available: true },
+        { stationCode: "ryf", stationName: "홍대입구", available: true },
+        { stationCode: "bvq", stationName: "성수", available: true },
+      ],
+    });
+    renderList();
+    expect(await screen.findByRole("link", { name: /후보 3곳 비교 · 출발역 모으는 중/ })).toBeTruthy();
+  });
+
   it("조회에 실패하면 기록을 보존하고 다시 불러올 수 있다", async () => {
     saveHost(FIRST);
     const retry = Promise.withResolvers<Room>();
