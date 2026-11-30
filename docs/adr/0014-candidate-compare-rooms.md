@@ -13,7 +13,7 @@
 | C4 불변 | 후보 목록을 수정하는 API를 두지 않는다. 후보와 권역의 불변성은 후보 방을 업데이트할 때의 별도 DB 트리거로 지키고 기존 `share_version` 트리거는 유지한다. 후보를 편집할 수 있게 되면 공유 번호에도 그 변경을 반영한다. |
 | C5 권역 | 방장 출발역과 후보를 정식 코드로 바꾼 뒤 권역의 일치를 확인하고, 공통 권역을 방에 저장한다. 참가자가 0명이 되어도 권역을 유지하며 다른 권역 출발역으로 참여하거나 출발역을 수정하면 400 `REGION_MISMATCH`다. 권역 데이터를 끄면 그 권역의 후보는 `available=false`가 되고, 결과·미리보기의 출발역 검증은 ADR-0008을 따른다. |
 | C6 응답 비용 | 공통 후보 5곳까지 막차와 경로를 붙인다. 4명 × 5곳의 경로 추출은 ADR-0002의 한 건당 0.1~1ms로 추산하면 2~20ms다. 순위는 같은 행렬과 같은 `timeBasis`에서 계산하고 막차는 순위가 정해진 뒤 붙인다. 일부만 갈 수 있는 후보와 후보 밖 비교에는 막차·경로를 싣지 않는다. |
-| C7 계약 갱신 | [OpenAPI](../../contracts/openapi.yaml), [이벤트](../../contracts/events.json), [오류 코드 표](../../contracts/problems.json), 웹 생성물을 같은 PR에서 갱신한다. 경로 계약의 `x-implementation-pending`은 I-2에서 라우트를 등록할 때 지운다. I-6 출시 때는 처리방침 6항·비교표에 후보의 코드와 이름을 쓰고 웹의 처리방침 계약 검사에도 출시된 항목으로 옮긴다. |
+| C7 계약 갱신 | [OpenAPI](../../contracts/openapi.yaml), [이벤트](../../contracts/events.json), [오류 코드 표](../../contracts/problems.json), 웹 생성물을 같은 PR에서 갱신한다. I-2에서는 I-1 계약 파일을 고정하고, 서버의 라우트 검사에서 `x-implementation-pending` 표시가 있는 생성 경로까지 실제 등록을 확인한다. I-6 출시 때는 처리방침 6항·비교표에 후보의 코드와 이름을 쓰고 웹의 처리방침 계약 검사에도 출시된 항목으로 옮긴다. |
 | C8 기존 응답 | 기존 방의 방·결과·미리보기 응답을 바이트 단위로 유지한다. `Room.candidates`, `Result.partialCandidates`, `Result.outsideCandidate`, `PreviewRoom.candidates`는 적용 대상에만 보낸다. DTO의 nullable 필드에 `@EncodeDefault(NEVER)`와 기본값 `null`을 써서 전역 `explicitNulls=true`, `encodeDefaults=true`에서도 해당 키를 생략한다. |
 
 ## API 세부 규칙

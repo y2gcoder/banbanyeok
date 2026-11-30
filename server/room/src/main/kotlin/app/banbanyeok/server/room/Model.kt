@@ -84,9 +84,11 @@ public data class Room(
     val favorDraw: FavorDraw? = null,
     /**
      * 방을 만들 때 방장 출발역의 권역으로 정한다(ADR-0008). 참여·출발역 수정·정하기는 이 권역의 역만 받는다. 아무도 남지 않은 방만
-     * 다음 참여자의 권역으로 바뀐다([OriginRule.joined]). null은 이 서버가 모르는 권역으로 저장된 방이다. 어떤 역도 받지 않는다.
+     * 다음 참여자의 권역으로 바뀐다([OriginRule.joined]). 후보 지정 방은 항상 유지한다. null은 이 서버가 모르는 권역이다.
      */
     val region: StationRegion?,
+    /** 후보 지정 방에서만 선택 순서대로 저장한 정식 코드. */
+    val candidateStationCodes: List<String>? = null,
 ) {
     val meeting: Meeting get() = Meeting(meetingDate, meetingTime, meetingBand)
 }
@@ -247,6 +249,12 @@ public data class RoomView(
     val decision: Decision? = null,
     /** 뽑기 방이 아니면 null. */
     val favorDraw: FavorDrawView? = null,
+    val candidates: List<RoomCandidate>? = null,
+)
+
+public data class RoomCandidate(
+    val stationCode: String,
+    val available: Boolean,
 )
 
 /** 화면에 보이는 뽑기 상태. 참가자 ID·입장 시각과 저장된 결과에서만 나온다(출발역과 상관없다). */

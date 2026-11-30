@@ -114,6 +114,14 @@ fun RoomView.toDto(
                 draw.excluded.map { DrawExclusionDto(it.participantId, it.reason.name.lowercase()) },
             )
         },
+    candidates =
+        candidates?.map {
+            RoomCandidateDto(
+                it.stationCode,
+                stations.stationName(it.stationCode),
+                it.available,
+            )
+        },
 )
 
 /** 출발역·정한 역의 표시 이름. 레지스트리에 없으면 null. */

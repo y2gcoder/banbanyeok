@@ -47,6 +47,7 @@ fun roomRepositoryContract(newRepositories: () -> RepositoryPair) =
         recoveringCreators(newRepositories)
         addingParticipants(newRepositories)
         storedRegions(newRepositories)
+        candidateRoomRegion(newRepositories)
         regionalParticipants(newRepositories)
         emptyRoomRegions(newRepositories)
         meetingOrigins(newRepositories)
@@ -272,6 +273,33 @@ private fun DescribeSpecRootScope.storedRegions(repos: () -> RepositoryPair) {
                     origins,
                 )
             }.error shouldBe RoomError.REGION_MISMATCH
+        }
+    }
+}
+
+private fun DescribeSpecRootScope.candidateRoomRegion(repos: () -> RepositoryPair) {
+    val busan = BUSAN_ORIGIN
+    val origins = OriginRule(regionalCatalog)
+    it("preserves a candidate room's ordered stations and Busan region after everyone leaves") {
+        val rooms = repos().rooms
+        val codes = listOf("225", "130")
+        val room = aRoom(freshId()) { it.copy(region = StationRegion.BUSAN, candidateStationCodes = codes) }
+        rooms.create(room, listOf(aParticipant("host01") { it.copy(originCode = busan) }))
+        rooms.removeParticipant(room.id, "host01", activity(1)) shouldBe true
+        shouldThrow<RoomException> {
+            rooms.addParticipant(room.id, aParticipant("pid002"), activity(2), origins)
+        }.error shouldBe RoomError.REGION_MISMATCH
+        rooms.find(room.id)!!.participants shouldBe emptyList()
+
+        val guest = aParticipant("pid003") { it.copy(originCode = busan) }
+        rooms.addParticipant(room.id, guest, activity(3), origins) shouldBe AddResult.Added
+        shouldThrow<RoomException> {
+            rooms.updateParticipant(room.id, guest.id, ParticipantChange(null, "03v", T0), activity(4), origins)
+        }.error shouldBe RoomError.REGION_MISMATCH
+        rooms.find(room.id)!!.run {
+            this.room.region shouldBe StationRegion.BUSAN
+            this.room.candidateStationCodes shouldBe codes
+            participants.map { it.originCode } shouldContainExactly listOf(busan)
         }
     }
 }

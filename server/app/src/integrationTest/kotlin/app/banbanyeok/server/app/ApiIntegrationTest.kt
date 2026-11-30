@@ -75,7 +75,7 @@ class ApiIntegrationTest :
 
         it("keeps serving the same room without restarting across the hidden column migration") {
             val url = TestDatabase.createDatabase("api_hidden_migration")
-            TestDatabase.migrate(url, TestDatabase.changesetsBefore(TestDatabase.DROP_HIDDEN_CHANGESET))
+            TestDatabase.migrateExcept(url, TestDatabase.DROP_HIDDEN_CHANGESET)
             val pool = TestDatabase.pool(url)
             integration(pool, DatabaseFactory.connect(pool)) { api, origins ->
                 val created =

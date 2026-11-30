@@ -9,6 +9,7 @@ import liquibase.resource.DirectoryResourceAccessor
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.testcontainers.containers.PostgreSQLContainer
 import java.io.File
+import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
 import liquibase.database.DatabaseFactory as LiquibaseDatabaseFactory
@@ -68,11 +69,39 @@ object TestDatabase {
     fun migrate(
         url: String,
         count: Int? = null,
+    ) = migrate(url, changelogDir(), count)
+
+    /** 다른 스키마 변경을 적용한 채 한 changeset의 적용 전후를 검증한다. */
+    fun migrateExcept(
+        url: String,
+        id: String,
+    ) {
+        val lines = File(changelogDir(), MASTER).readLines()
+        val start =
+            lines.indexOfFirst {
+                it.startsWith("--changeset ") &&
+                    it.substringAfter(':').substringBefore(' ') == id
+            }
+        check(start >= 0) { "changeset이 없습니다: $id" }
+        val next = lines.indices.firstOrNull { it > start && lines[it].startsWith("--changeset ") } ?: lines.size
+        val directory = Files.createTempDirectory("banbanyeok-changelog-").toFile()
+        try {
+            File(directory, MASTER).writeText((lines.take(start) + lines.drop(next)).joinToString("\n", postfix = "\n"))
+            migrate(url, directory, count = null)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun migrate(
+        url: String,
+        directory: File,
+        count: Int?,
     ) {
         val factory = LiquibaseDatabaseFactory.getInstance()
         connect(url).use { connection ->
             val database = factory.findCorrectDatabaseImplementation(JdbcConnection(connection))
-            Liquibase(MASTER, DirectoryResourceAccessor(changelogDir()), database).use {
+            Liquibase(MASTER, DirectoryResourceAccessor(directory), database).use {
                 if (count == null) it.update("") else it.update(count, "")
             }
         }

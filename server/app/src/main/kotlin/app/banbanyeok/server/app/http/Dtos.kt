@@ -50,6 +50,16 @@ data class RoomCreateRequestDto(
     val expectedCount: Int? = null,
 )
 
+@Serializable
+data class CandidateRoomCreateRequestDto(
+    val host: ParticipantInputDto,
+    val candidates: List<String>,
+    val meetingDate: String? = null,
+    val meetingTime: JsonElement? = null,
+    val meetingBand: JsonElement? = null,
+    val expectedCount: Int? = null,
+)
+
 /** 방장이 모두의 칸을 채운 사다리 방(#227, `POST /v1/draw-rooms`). 방은 늘 favor·draw이고 예상 인원은 없다. */
 @Serializable
 data class DrawRoomCreateRequestDto(
@@ -144,6 +154,15 @@ data class RoomDto(
     val decision: DecisionDto?,
     /** '누구 쪽으로' 뽑기 상태(#172). 뽑기로 만든 방이 아니면 null. */
     val favorDraw: FavorDrawDto?,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val candidates: List<RoomCandidateDto>? = null,
+)
+
+@Serializable
+data class RoomCandidateDto(
+    val stationCode: String,
+    val stationName: String,
+    val available: Boolean,
 )
 
 @Serializable
