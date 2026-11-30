@@ -6,7 +6,7 @@ kotlinx-serialization = "1.13.0"   # 1.13.0은 2026-11-11 게시라 제외
 kotlinx-coroutines = "1.11.0"
 # 서버는 Ktor로 확정. 실제 프레임워크 연결은 P3에서 구현한다.
 ktor = "3.6.1"                     # 2026-10-29 게시
-logback = "1.6.7"
+logback = "1.6.8"
 
 kotest = "6.2.7"
 mockk = "1.14.12"
@@ -21,7 +21,7 @@ postgres-jdbc = "42.7.14"
 exposed = "1.6.1"                  # 2026-11-04
 hikaricp = "7.1.0"                 # 2026-06-14
 liquibase = "5.0.4"               # 2026-08-20 게시. 개발·테스트·운영 동일. 경쟁 상품이 아니므로 FSL 수용(ADR-0003)
-google-cloud-storage = "2.78.0"    # 2026-10-27
+google-cloud-storage = "2.79.0"    # 2026-10-27
 openapi-request-validator = "3.0.0" # 2026-05-13. OpenAPI 3.1 지원
 
 [libraries]
