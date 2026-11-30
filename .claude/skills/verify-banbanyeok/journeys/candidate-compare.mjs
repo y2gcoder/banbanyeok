@@ -1,0 +1,244 @@
+import { gotoHydrated, pickStation, ROOM_URL, roomIdOf } from "./lib.mjs";
+
+// features/candidate-compare.md: 방장이 고른 후보 2~5곳 중 어디가 공평한지 견주는 방(#286).
+// 수도권 방은 5장 카드·후보 밖 한 줄·정하기·미리보기·내 방 목록·다시 만들기를, 부산권 토요일 방은 일부만 갈 수 있는 후보 묶음을 본다.
+const CANDIDATES = ["왕십리", "종로3가", "잠실", "합정", "신도림"];
+
+export default async ({ page, step, expect, db, newPerson, note }) => {
+  const press = async (locator) => {
+    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await locator.tap();
+    else await locator.click();
+  };
+  const compare = page.getByRole("tabpanel", { name: "후보 비교" });
+  // 자동완성 목록은 탭 패널 밖(포털)에 그려지므로 그 화면(page)에서 찾는다.
+  const addCandidate = async (target, name) => {
+    await target.getByRole("combobox", { name: /^(첫 후보|\d번째 후보)/ }).fill(name);
+    const page = target.page();
+    await page.getByRole("option").filter({ has: page.getByText(name, { exact: true }) }).first().click();
+  };
+  const join = async (person, roomId, nickname, query, option) => {
+    await person.goto(`/r/${roomId}`);
+    await person.getByRole("textbox", { name: "내 이름 (선택)" }).fill(nickname);
+    await pickStation(person, "내 출발역", query, option);
+    await person.getByRole("button", { name: "참여하기" }).click();
+  };
+  // 메타 태그의 그림 주소는 사이트 주소(설정의 origin)를 쓰므로 경로만 꺼내 이 실행의 웹에서 연다.
+  const ogImage = async (html) => {
+    const raw = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
+    if (!raw) return null;
+    const url = new URL(raw.replaceAll("&amp;", "&"));
+    return `${url.pathname}${url.search}`;
+  };
+  const ogTitle = async (html) => /property="og:title" content="([^"]+)"/.exec(html)?.[1] ?? null;
+
+  await step("home-three-tabs", async () => {
+    await gotoHydrated(page, "/");
+    const tabs = page.getByRole("tablist", { name: "방 만드는 방식" });
+    await expect(tabs.getByRole("tab")).toHaveText(["각자 입력", "방장이 입력", "후보 비교"]);
+    for (const tab of await tabs.getByRole("tab").all()) {
+      const box = await tab.boundingBox();
+      expect(box?.height ?? 0, "탭은 44px 이상").toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  await step("candidate-tab", async () => {
+    await press(page.getByRole("tab", { name: "후보 비교" }));
+    await expect(compare.getByRole("group", { name: "비교할 후보 역" })).toBeVisible();
+    await expect(compare.getByRole("group", { name: "추천 기준" })).toHaveCount(0);
+  });
+
+  await step("candidate-pick", async () => {
+    await compare.getByRole("textbox", { name: "내 이름 (선택)" }).fill("민수");
+    await pickStation(page, "내 출발역", "강남", /^강남\s?2호선/);
+    for (const name of CANDIDATES) await addCandidate(compare, name);
+    await expect(compare.getByRole("list", { name: "고른 후보" }).getByRole("listitem")).toHaveCount(5);
+    await expect(compare.getByText("후보는 5곳까지 고를 수 있어요.")).toBeVisible();
+  });
+
+  await step("host-room", async () => {
+    await press(compare.getByRole("button", { name: "방 만들기" }));
+    await expect(page).toHaveURL(ROOM_URL);
+    await expect(page.getByRole("list", { name: "비교하는 후보" })).toContainText(CANDIDATES.join(""));
+    await expect(page.getByText("후보 5곳 중 공평하게")).toBeVisible();
+  });
+  const roomId = roomIdOf(page);
+  note("room-id", roomId);
+  db("room-row", `select mode, favor_draw, region, candidate_station_codes from rooms where id = '${roomId}'`);
+
+  // 모으는 중의 링크 미리보기(결정 8): 후보 이름이 담긴 초대 문구와 그림.
+  const viewer = await newPerson();
+  const shareVersion = async () => (await (await page.request.get(`/api/v1/rooms/${roomId}`)).json()).shareVersion;
+  await step(
+    "preview-invite",
+    async () => {
+      const html = await (await viewer.request.get(`/r/${roomId}?sv=${await shareVersion()}`)).text();
+      const title = await ogTitle(html);
+      note("preview-invite-title", title ?? "");
+      expect(title).toContain("왕십리·종로3가·잠실·합정·신도림 중 어디가 공평할까요?");
+      const image = await ogImage(html);
+      expect(image, "모으는 중에도 후보 초대 그림").toContain("dv=invite");
+      await viewer.goto(image ?? "");
+    },
+    { page: viewer },
+  );
+
+  const friend = await newPerson();
+  await step(
+    "friend-join-screen",
+    async () => {
+      await friend.goto(`/r/${roomId}`);
+      await expect(friend.getByRole("list", { name: "비교하는 후보" })).toBeVisible();
+      await expect(friend.getByRole("heading", { name: "나도 출발역 넣기" })).toBeVisible();
+    },
+    { page: friend },
+  );
+  await step(
+    "friend-joined",
+    async () => {
+      await join(friend, roomId, "지영", "ㅎㄷㅇㄱ", /^홍대입구\s?2호선/);
+      await expect(friend.getByRole("heading", { name: "후보 5곳 비교" })).toBeVisible();
+    },
+    { page: friend },
+  );
+  const third = await newPerson();
+  await step(
+    "third-joined",
+    async () => {
+      await join(third, roomId, "하늘", "노원", /^노원\s?4호선/);
+      await expect(third.getByRole("article")).toBeVisible();
+    },
+    { page: third },
+  );
+
+  await step("result-five-cards", async () => {
+    await page.reload();
+    const result = page.getByRole("region", { name: "후보 5곳 비교" });
+    await expect(result.getByRole("article")).toBeVisible({ timeout: 30_000 });
+    await expect(result.getByRole("region", { name: "다른 후보" }).locator("details")).toHaveCount(4);
+    await expect(page.getByRole("tablist")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "사다리로 정하기" })).toHaveCount(0);
+  });
+  await step("outside-line", async () => {
+    const outside = page.getByRole("complementary", { name: "후보 밖 비교" });
+    await expect(outside).toContainText("후보 밖이라면");
+    await expect(outside.getByRole("button")).toHaveCount(0);
+    await outside.scrollIntoViewIfNeeded();
+    note("outside-line", (await outside.textContent()) ?? "");
+  });
+
+  await step("decided", async () => {
+    await press(page.getByRole("article").getByRole("button", { name: "이 역으로 정했어요" }));
+    await expect(page.getByRole("heading", { name: "왕십리에서 만나요" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "실제로 어디서 만났어요?" })).toHaveCount(0);
+  });
+  db("decision", `select decided_station from rooms where id = '${roomId}'`);
+
+  await step(
+    "preview-decided",
+    async () => {
+      const html = await (await viewer.request.get(`/r/${roomId}?sv=${await shareVersion()}`)).text();
+      note("preview-decided-title", (await ogTitle(html)) ?? "");
+      const image = await ogImage(html);
+      expect(image).toContain(`/r/${roomId}/og?`);
+      await viewer.goto(image ?? "");
+    },
+    { page: viewer },
+  );
+
+  // 처리방침 시행일(REVISION_DATE)부터 7일 안내. 화면 날짜는 브라우저가 정하므로 시행일 낮으로 시계를 맞춘다.
+  const notice = await newPerson();
+  await notice.clock.setFixedTime(new Date("2026-12-01T12:00:00+09:00"));
+  await step(
+    "privacy-notice-home",
+    async () => {
+      await notice.goto("/");
+      await expect(notice.getByText(/개인정보 처리방침이 .*부터 바뀌었습니다/)).toBeVisible();
+    },
+    { page: notice },
+  );
+  await step(
+    "privacy-notice-page",
+    async () => {
+      // /privacy의 안내 상자는 서버 시각으로 정한다(브라우저 시계로 앞당길 수 없다). 시행일 전에는 본문 15항의 새 이력만 본다.
+      await notice.goto("/privacy");
+      const history = notice.getByText("'후보 비교' 방을 더했습니다", { exact: false });
+      await expect(history).toBeVisible();
+      await history.scrollIntoViewIfNeeded();
+    },
+    { page: notice },
+  );
+
+  await step("my-rooms", async () => {
+    await page.getByRole("link", { name: "반반역", exact: true }).click();
+    const list = page.getByRole("region", { name: "이 기기에서 만든 방" });
+    await expect(list.getByRole("link", { name: /후보 5곳 비교 · 만날 역/ })).toBeVisible();
+    await list.scrollIntoViewIfNeeded();
+  });
+
+  const roomsBeforeRecreate = db("rooms-before-recreate", "select count(*) from rooms");
+  await step("recreate", async () => {
+    await page.goto(`/r/${roomId}`);
+    await press(page.getByRole("link", { name: "이 모임 다시 만들기" }));
+    await expect(page).toHaveURL(new RegExp(`/\\?recreate=${roomId}$`));
+    await expect(page.getByRole("tab", { name: "후보 비교" })).toHaveAttribute("aria-selected", "true");
+    const picked = compare.getByRole("list", { name: "고른 후보" }).getByRole("listitem");
+    await expect(picked).toHaveCount(5);
+    for (const [i, name] of CANDIDATES.entries()) await expect(picked.nth(i)).toContainText(`${i + 1}${name}`);
+    await expect(compare.getByRole("combobox", { name: "내 출발역" })).toHaveValue("강남");
+  });
+  expect(db("rooms-after-recreate", "select count(*) from rooms"), "다시 만들기는 방을 만들지 않는다").toEqual(
+    roomsBeforeRecreate,
+  );
+  const stored = await page.evaluate((id) => window.localStorage.getItem(`bby.recreate.${id}`), roomId);
+  note("recreate-settings", stored ?? "");
+  expect(JSON.parse(stored ?? "{}")).toMatchObject({ kind: "candidate", mode: "fair" });
+
+  // 부산권 토요일: 동해선·부산김해경전철 배차가 없어 기장·공항에는 아무도 갈 수 없다(일부만 갈 수 있는 후보 묶음).
+  const busan = await newPerson();
+  const busanCompare = busan.getByRole("tabpanel", { name: "후보 비교" });
+  await step(
+    "busan-pick",
+    async () => {
+      await gotoHydrated(busan, "/");
+      await busan.getByRole("tab", { name: "후보 비교" }).click();
+      await busanCompare.getByRole("button", { name: "부산권" }).click();
+      await busanCompare.getByRole("textbox", { name: "내 이름 (선택)" }).fill("수진");
+      await pickStation(busan, "내 출발역", "서면", /^서면/);
+      for (const name of ["부산", "해운대", "기장", "공항"]) await addCandidate(busanCompare, name);
+      await busanCompare.getByRole("radio", { name: /^이번 토요일/ }).check();
+    },
+    { page: busan },
+  );
+  await step(
+    "busan-room",
+    async () => {
+      await busanCompare.getByRole("button", { name: "방 만들기" }).click();
+      await expect(busan).toHaveURL(ROOM_URL);
+    },
+    { page: busan },
+  );
+  const busanId = roomIdOf(busan);
+  const busanFriend = await newPerson();
+  await step(
+    "busan-friend-joined",
+    async () => {
+      await join(busanFriend, busanId, "도윤", "해운대", /^해운대/);
+      await expect(busanFriend.getByRole("heading", { name: "후보 4곳 비교" })).toBeVisible();
+    },
+    { page: busanFriend },
+  );
+  await step(
+    "busan-partial-group",
+    async () => {
+      await busan.reload();
+      const partial = busan.getByRole("region", { name: "일부만 갈 수 있는 후보" });
+      await expect(partial).toBeVisible({ timeout: 30_000 });
+      await expect(partial).toContainText("기장");
+      await expect(partial).toContainText("갈 수 없어요");
+      await partial.scrollIntoViewIfNeeded();
+      note("busan-partial", (await partial.textContent()) ?? "");
+    },
+    { page: busan },
+  );
+  db("busan-room-row", `select region, candidate_station_codes from rooms where id = '${busanId}'`);
+};

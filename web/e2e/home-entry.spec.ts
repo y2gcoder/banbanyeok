@@ -3,12 +3,12 @@ import { horizontalOverflow } from "./support/layout";
 import { REGIONAL } from "./support/regions";
 import { VIEWPORTS } from "./support/viewports";
 
-test("홈 탭: 각자 입력으로 열리고 방향키로 두 탭을 오갈 수 있다", async ({ page }) => {
+test("홈 탭: 각자 입력으로 열리고 방향키로 탭을 오갈 수 있다", async ({ page }) => {
   await page.goto("/");
-  const list = page.getByRole("tablist", { name: "출발역 입력 방식" });
+  const list = page.getByRole("tablist", { name: "방 만드는 방식" });
   const all = list.getByRole("tab", { name: "방장이 입력" });
   const room = list.getByRole("tab", { name: "각자 입력" });
-  await expect(list.getByRole("tab")).toHaveText(["각자 입력", "방장이 입력"]);
+  await expect(list.getByRole("tab")).toHaveText(["각자 입력", "방장이 입력", "후보 비교"]);
   await expect(room).toHaveAttribute("aria-selected", "true");
   await expect(all).toHaveAttribute("aria-selected", "false");
   const panel = page.getByRole("tabpanel", { name: "각자 입력" });
@@ -101,10 +101,10 @@ test("홈 탭: 최대 4명과 두 폼의 서로 다른 초안이 유지된다", 
   await expect(count).toHaveAttribute("aria-pressed", "true");
 });
 
-test("기존 기기 폭에서 홈 탭은 같은 폭이고 아이콘과 이름이 한 줄에 보인다", async ({ page }) => {
+test("기존 기기 폭에서 홈 탭 셋은 같은 폭이고 이름은 한 줄, 360px부터는 아이콘과 이름도 한 줄이다", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
-  const tabs = page.getByRole("tablist", { name: "출발역 입력 방식" }).getByRole("tab");
+  const tabs = page.getByRole("tablist", { name: "방 만드는 방식" }).getByRole("tab");
   for (const { width, height } of VIEWPORTS) {
     await page.setViewportSize({ width, height });
     const positions = await tabs.evaluateAll((elements) =>
@@ -124,17 +124,22 @@ test("기존 기기 폭에서 홈 탭은 같은 폭이고 아이콘과 이름이
         };
       }),
     );
-    expect(positions).toHaveLength(2);
-    expect(positions[0]?.width).toBeCloseTo(positions[1]?.width ?? 0);
-    expect(positions[0]?.top).toBe(positions[1]?.top);
+    expect(positions).toHaveLength(3);
+    for (const position of positions.slice(1)) {
+      expect(position.width).toBeCloseTo(positions[0]?.width ?? 0, 1);
+      expect(position.top).toBe(positions[0]?.top);
+    }
     expect(
       positions.map(({ labelLines }) => labelLines),
       `${width}×${height} 탭 이름 줄 수`,
-    ).toEqual([1, 1]);
-    expect(
-      positions.every(({ inline }) => inline),
-      `${width}×${height}`,
-    ).toBe(true);
+    ).toEqual([1, 1, 1]);
+    // 320px에서는 탭 셋이 한 줄에 다 들어가지 않는 탭만 아이콘을 이름 위에 둔다(탭 안의 줄바꿈 규칙).
+    if (width >= 360) {
+      expect(
+        positions.every(({ inline }) => inline),
+        `${width}×${height}`,
+      ).toBe(true);
+    }
   }
   const selected = tabs.filter({ hasText: "각자 입력" });
   await expect(selected).toHaveAttribute("aria-selected", "true");
@@ -151,7 +156,7 @@ test("320 CSS px에서 기본 글자를 두 배로 키워도 홈 탭 이름과 �
   await expect(page.locator("html")).toHaveCSS("font-size", "32px");
   await page.evaluate(() => document.fonts.ready);
 
-  const list = page.getByRole("tablist", { name: "출발역 입력 방식" });
+  const list = page.getByRole("tablist", { name: "방 만드는 방식" });
   const all = list.getByRole("tab", { name: "방장이 입력" });
   const room = list.getByRole("tab", { name: "각자 입력" });
   const expectTabsFit = async () => {
@@ -174,9 +179,10 @@ test("320 CSS px에서 기본 글자를 두 배로 키워도 홈 탭 이름과 �
         };
       }),
     );
-    expect(positions).toHaveLength(2);
-    const [first, last] = positions;
-    expect(first?.right).toBeLessThanOrEqual(last?.left ?? 0);
+    expect(positions).toHaveLength(3);
+    for (let i = 1; i < positions.length; i += 1) {
+      expect(positions[i - 1]?.right).toBeLessThanOrEqual(positions[i]?.left ?? 0);
+    }
     for (const position of positions) {
       expect(position.width).toBeGreaterThanOrEqual(44);
       expect(position.height).toBeGreaterThanOrEqual(44);

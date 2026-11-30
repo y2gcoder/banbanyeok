@@ -105,6 +105,8 @@ function HomeEntryBody({
   );
   const [tab, setTab] = useState<EntryTab>(() => (filledApplied ? "all" : candidateApplied ? "candidate" : "room"));
   const [hasOpenedAll, setHasOpenedAll] = useState(() => filledApplied !== null);
+  // '후보 비교' 폼은 처음 열 때 그린다('방장이 입력'과 같다). 숨은 폼이 같은 문구·칸을 두 번 두지 않게 한다.
+  const [hasOpenedCandidate, setHasOpenedCandidate] = useState(() => candidateApplied !== null);
 
   useEffect(() => {
     // 정적 홈을 유지하면서 출발역이 담긴 링크와 결과의 ‘다시 입력’만 방장이 입력으로 연다.
@@ -135,6 +137,7 @@ function HomeEntryBody({
       setHasOpenedAll(true);
     } else if (candidateApplied) {
       setTab("candidate");
+      setHasOpenedCandidate(true);
     } else if (roomApplied) {
       setTab("room");
     }
@@ -152,8 +155,11 @@ function HomeEntryBody({
         if (value === "all") {
           setTab("all");
           setHasOpenedAll(true);
-        } else if (value === "room" || value === "candidate") {
-          setTab(value);
+        } else if (value === "candidate") {
+          setTab("candidate");
+          setHasOpenedCandidate(true);
+        } else if (value === "room") {
+          setTab("room");
         }
       }}
       className="min-w-0 rounded-2xl border border-rule-strong bg-surface"
@@ -252,7 +258,7 @@ function HomeEntryBody({
             <RoomPlanProvider
               value={{ applied: candidateApplied, locked, lockNoteId: locked ? statusId : undefined, markInput }}
             >
-              {candidateForm}
+              {hasOpenedCandidate ? candidateForm : null}
             </RoomPlanProvider>
           </RegionProvider>
         </div>
