@@ -32,7 +32,10 @@ export default function HomePage() {
         </section>
       </div>
       <div className="flex min-w-0 flex-col gap-5">
-        <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+        <HomeEntry
+          roomForm={<CreateRoomForm preserveInitialInputs />}
+          candidateForm={<CreateRoomForm variant="candidate" />}
+        />
         <MyRooms />
       </div>
     </main>

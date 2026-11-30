@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { searchStations } from "../stations";
-import { type CreateRoomForm, toCreateRoomRequest, toOutcomeAnswer, toParticipantInput } from "./input";
+import {
+  type CreateRoomForm,
+  toCandidateRoomRequest,
+  toCreateRoomRequest,
+  toOutcomeAnswer,
+  toParticipantInput,
+} from "./input";
 
 const station = (name: string) => {
   const found = searchStations(name).find((s) => s.name === name && s.supported);
@@ -123,5 +129,46 @@ describe("실제로 어디서 만났나", () => {
       value: { outcome: "other", stationCode: gangnam.code },
     });
     expect(toOutcomeAnswer({ kind: "other", station: null }).ok).toBe(false);
+  });
+});
+
+describe("후보 비교 방 입력(#286)", () => {
+  const meeting = (name: string) => {
+    const found = searchStations(name).find((s) => s.name === name && s.meeting);
+    if (!found) throw new Error(`만날 역이 없다: ${name}`);
+    return found;
+  };
+  const base = {
+    host: { nickname: "민수", station: gangnam },
+    meetingDate: "",
+    meetingTime: "",
+    meetingBand: null,
+    expectedCount: null,
+  };
+
+  it("고른 순서대로 후보 코드를 보내고 기준(mode)은 보내지 않는다", () => {
+    const candidates = [meeting("홍대입구"), meeting("강남"), meeting("성수")];
+    expect(toCandidateRoomRequest({ ...base, candidates }, TODAY)).toEqual({
+      ok: true,
+      value: { host: { originCode: gangnam.code, nickname: "민수" }, candidates: ["ryf", "k3a", "bvq"] },
+    });
+  });
+
+  it("후보가 2곳보다 적거나 5곳보다 많으면 거부한다(겹친 역은 한 번만 센다)", () => {
+    const hongdae = meeting("홍대입구");
+    expect(toCandidateRoomRequest({ ...base, candidates: [hongdae, hongdae] }, TODAY)).toMatchObject({ ok: false });
+    const six = ["홍대입구", "강남", "성수", "잠실", "합정", "왕십리"].map(meeting);
+    expect(toCandidateRoomRequest({ ...base, candidates: six }, TODAY)).toMatchObject({ ok: false });
+    expect(toCandidateRoomRequest({ ...base, candidates: six.slice(0, 5) }, TODAY).ok).toBe(true);
+  });
+
+  it("만날 역이 아닌 역은 거부하고, 방장 칸 규칙은 방 만들기와 같다", () => {
+    const candidates = [meeting("홍대입구"), { ...meeting("강남"), meeting: false }];
+    expect(toCandidateRoomRequest({ ...base, candidates }, TODAY)).toMatchObject({ ok: false });
+    const ok = [meeting("홍대입구"), meeting("강남")];
+    expect(toCandidateRoomRequest({ ...base, host: { nickname: "", station: null }, candidates: ok }, TODAY)).toEqual({
+      ok: false,
+      message: "출발역을 골라 주세요.",
+    });
   });
 });

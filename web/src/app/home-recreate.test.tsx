@@ -60,7 +60,10 @@ function renderHome() {
   const client = new QueryClient();
   return render(
     <QueryClientProvider client={client}>
-      <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+      <HomeEntry
+        roomForm={<CreateRoomForm preserveInitialInputs />}
+        candidateForm={<CreateRoomForm variant="candidate" />}
+      />
     </QueryClientProvider>,
   );
 }
@@ -332,7 +335,10 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
     await act(async () => {
       view.rerender(
         <QueryClientProvider client={new QueryClient()}>
-          <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+          <HomeEntry
+            roomForm={<CreateRoomForm preserveInitialInputs />}
+            candidateForm={<CreateRoomForm variant="candidate" />}
+          />
         </QueryClientProvider>,
       );
     });

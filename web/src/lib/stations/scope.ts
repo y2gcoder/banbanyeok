@@ -21,6 +21,10 @@ export type StationScope = {
   region: RegionId | null;
   /** 이 구분에 출발할 수 없는 역은 고를 수 없다. null이면 보지 않는다. */
   slot: TimeSlot | null;
+  /** 만날 역만 고른다(후보 비교 방의 후보). 출발역 규칙(계산 범위·구분) 대신 만날 역인지를 본다. */
+  meeting?: true;
+  /** 이미 고른 역(후보 목록). 다시 고를 수 없다. */
+  taken?: readonly string[];
 };
 
 export const OPEN_SCOPE: StationScope = { region: null, slot: null };
@@ -49,6 +53,11 @@ function scheduleReason(station: Station, slot: TimeSlot): string | null {
 
 /** 이 범위에서 고를 수 없는 이유(계산하지 않는 역, 다른 권역, 그 구분에 출발할 수 없는 역). 고를 수 있으면 null. */
 export function blockedReason(station: Station, scope: StationScope): string | null {
+  if (scope.meeting) {
+    if (!station.meeting) return "이 역은 아직 비교할 수 없어요";
+    if (scope.taken?.includes(station.code)) return "이미 고른 후보예요";
+    return scope.region !== null && station.region !== scope.region ? `${regionName(station.region)} 역이에요` : null;
+  }
   const unsupported = unsupportedReason(station);
   if (unsupported) return unsupported;
   if (scope.region !== null && station.region !== scope.region) return `${regionName(station.region)} 역이에요`;
@@ -80,7 +89,9 @@ export type Elsewhere = {
  */
 export function elsewhere(query: string, scope: StationScope): Elsewhere | null {
   if (!REGIONS_ENABLED || scope.region === null) return null;
-  const others = searchStations(query, 8).filter((s) => s.region !== scope.region && s.supported);
+  const others = searchStations(query, 8).filter(
+    (s) => s.region !== scope.region && (scope.meeting ? s.meeting : s.supported),
+  );
   const here = searchStations(query, 8, scope.region);
   const hit = here.length === 0 ? others[0] : others.find((s) => isExactName(s, query));
   if (!hit) return null;

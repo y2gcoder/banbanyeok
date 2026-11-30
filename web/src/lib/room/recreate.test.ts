@@ -211,3 +211,42 @@ describe("만료된 방: 이 기기에 남긴 설정만 채운다", () => {
     expect(planFromSettings({ kind: "filled", mode: "favor", band: null })).toMatchObject({ mode: "fair" });
   });
 });
+
+describe("후보 비교 방(#286)", () => {
+  const candidates: NonNullable<Room["candidates"]> = [
+    { stationCode: "ryf", stationName: "홍대입구", available: true },
+    { stationCode: "k3a", stationName: "강남", available: false },
+    { stationCode: "bvq", stationName: "성수", available: true },
+  ];
+  const friend = person("지영");
+
+  it("방 응답의 후보 중 지금 쓸 수 있는 것과 방장 칸, 시간대를 채운다. 친구 칸은 채우지 않는다", () => {
+    const plan = planFromRoom(room([host, friend], { candidates }), null, 3);
+    expect(plan).toMatchObject({
+      kind: "candidate",
+      host: { nickname: "민수", station: { code: "k3a" } },
+      band: "evening",
+      expectedCount: 3,
+    });
+    expect(plan.kind === "candidate" && plan.candidates.map((s) => s.code)).toEqual(["ryf", "bvq"]);
+  });
+
+  it("남긴 설정이 다른 입력 방식이어도 방 응답에 후보가 있으면 후보 비교로 채운다", () => {
+    const plan = planFromRoom(room([host], { candidates }), { kind: "room", mode: "fast", band: null }, null);
+    expect(plan.kind).toBe("candidate");
+  });
+
+  it("방이 없어지면 기기 설정의 후보 역 코드로 채우고 만날 역이 아닌 코드와 겹친 코드는 뺀다", () => {
+    expect(
+      planFromSettings({
+        kind: "candidate",
+        mode: "fair",
+        band: "night",
+        expectedCount: 4,
+        candidates: ["ryf", "ryf", "73b", "k3a"],
+      }),
+    ).toMatchObject({ kind: "candidate", host: null, band: "night", expectedCount: 4 });
+    const plan = planFromSettings({ kind: "candidate", mode: "fair", band: null, candidates: ["ryf", "73b", "k3a"] });
+    expect(plan.kind === "candidate" && plan.candidates.map((s) => s.code)).toEqual(["ryf", "k3a"]);
+  });
+});

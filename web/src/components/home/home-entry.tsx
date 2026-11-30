@@ -24,7 +24,14 @@ const ENTRY_OPTIONS = [
     label: "방장이 입력",
     icon: "M480-480q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM160-160v-112q0-34 17.5-62.5T224-378q62-31 126-46.5T480-440q66 0 130 15.5T736-378q29 15 46.5 43.5T800-272v112H160Z",
   },
+  {
+    value: "candidate",
+    label: "후보 비교",
+    icon: "M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 400Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Z",
+  },
 ] as const;
+
+type EntryTab = (typeof ENTRY_OPTIONS)[number]["value"];
 
 // 탭은 같은 폭을 유지하고, 한 줄에 들어가지 않을 때만 탭 안의 아이콘과 이름이 위아래로 놓인다.
 const TAB_CLASS =
@@ -60,7 +67,7 @@ function hasInputBeforeHydration(root: HTMLElement): boolean {
   );
 }
 
-export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
+export function HomeEntry({ roomForm, candidateForm }: { roomForm: ReactNode; candidateForm: ReactNode }) {
   // 같은 홈에서 다시 만들기 주소를 떠나면 복원 상태·안내·입력을 처음부터 다시 그린다.
   const [generation, setGeneration] = useState(0);
   const reset = useCallback(() => setGeneration((current) => current + 1), []);
@@ -69,15 +76,24 @@ export function HomeEntry({ roomForm }: { roomForm: ReactNode }) {
       <Suspense fallback={null}>
         <RecreateParamWatcher onChange={reset} />
       </Suspense>
-      <HomeEntryBody key={generation} roomForm={roomForm} reset={reset} />
+      <HomeEntryBody key={generation} roomForm={roomForm} candidateForm={candidateForm} reset={reset} />
     </>
   );
 }
 
-function HomeEntryBody({ roomForm, reset }: { roomForm: ReactNode; reset: () => void }) {
+function HomeEntryBody({
+  roomForm,
+  candidateForm,
+  reset,
+}: {
+  roomForm: ReactNode;
+  candidateForm: ReactNode;
+  reset: () => void;
+}) {
   const { state: recreate, markInput, applyOffered, refetch, hasInput } = useRecreatePlan();
   const roomApplied = appliedOf(recreate, "room");
   const filledApplied = appliedOf(recreate, "filled");
+  const candidateApplied = appliedOf(recreate, "candidate");
   const locked = recreate.status === "loading";
   const statusId = useId();
   // 수화 전 입력도 '입력함'이다(#268). 이름·검색어만이 아니라 추천 기준·날짜 같은 라디오 선택도 센다.
@@ -87,7 +103,7 @@ function HomeEntryBody({ roomForm, reset }: { roomForm: ReactNode; reset: () => 
     },
     [markInput],
   );
-  const [tab, setTab] = useState<"room" | "all">(() => (filledApplied ? "all" : "room"));
+  const [tab, setTab] = useState<EntryTab>(() => (filledApplied ? "all" : candidateApplied ? "candidate" : "room"));
   const [hasOpenedAll, setHasOpenedAll] = useState(() => filledApplied !== null);
 
   useEffect(() => {
@@ -117,10 +133,12 @@ function HomeEntryBody({ roomForm, reset }: { roomForm: ReactNode; reset: () => 
     if (filledApplied) {
       setTab("all");
       setHasOpenedAll(true);
+    } else if (candidateApplied) {
+      setTab("candidate");
     } else if (roomApplied) {
       setTab("room");
     }
-  }, [roomApplied, filledApplied]);
+  }, [roomApplied, filledApplied, candidateApplied]);
 
   // 응답 전에 한 칸이라도 입력하면 계획을 자동으로 적용하지 않는다. 탭 전환은 입력이 아니다.
   const onPanelClick = (event: React.MouseEvent) => {
@@ -134,13 +152,13 @@ function HomeEntryBody({ roomForm, reset }: { roomForm: ReactNode; reset: () => 
         if (value === "all") {
           setTab("all");
           setHasOpenedAll(true);
-        } else if (value === "room") {
-          setTab("room");
+        } else if (value === "room" || value === "candidate") {
+          setTab(value);
         }
       }}
       className="min-w-0 rounded-2xl border border-rule-strong bg-surface"
     >
-      <Tabs.List activateOnFocus aria-label="출발역 입력 방식" className="grid grid-cols-2 border-b border-rule">
+      <Tabs.List activateOnFocus aria-label="방 만드는 방식" className="grid grid-cols-3 border-b border-rule">
         {ENTRY_OPTIONS.map(({ value, label, icon }) => (
           <Tabs.Tab key={value} value={value} className={TAB_CLASS}>
             <svg
@@ -216,6 +234,26 @@ function HomeEntryBody({ roomForm, reset }: { roomForm: ReactNode; reset: () => 
             {hasOpenedAll ? (
               <HomeForm recreate={filledApplied} locked={locked} lockNoteId={locked ? statusId : undefined} />
             ) : null}
+          </RegionProvider>
+        </div>
+      </Tabs.Panel>
+
+      <Tabs.Panel
+        value="candidate"
+        keepMounted
+        inert={tab !== "candidate"}
+        aria-hidden={tab !== "candidate" || undefined}
+        className="rounded-b-2xl focus-visible:-outline-offset-2"
+      >
+        <div className="flex flex-col gap-3 p-4 wide:p-5" onInputCapture={markInput} onClickCapture={onPanelClick}>
+          <p className="text-sm text-ink-soft">만날 역 후보를 정해 두면 그중 어디가 공평한지 견줘요.</p>
+          <RegionProvider>
+            <SupportedLinesDisclosure />
+            <RoomPlanProvider
+              value={{ applied: candidateApplied, locked, lockNoteId: locked ? statusId : undefined, markInput }}
+            >
+              {candidateForm}
+            </RoomPlanProvider>
           </RegionProvider>
         </div>
       </Tabs.Panel>

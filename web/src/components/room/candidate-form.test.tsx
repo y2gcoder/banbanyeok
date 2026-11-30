@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiRequestError } from "@/lib/api/client";
+import { CreateRoomForm } from "./create-form";
+
+const createRoom = vi.fn();
+const createCandidateRoom = vi.fn();
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  warmUpServer: () => Promise.resolve(),
+}));
+vi.mock("@/lib/api/rooms", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/rooms")>()),
+  createRoom: (...args: unknown[]) => createRoom(...args),
+  createCandidateRoom: (...args: unknown[]) => createCandidateRoom(...args),
+}));
+
+function renderForm() {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CreateRoomForm variant="candidate" />
+    </QueryClientProvider>,
+  );
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+async function pickHost(user: User) {
+  await user.type(screen.getByRole("combobox", { name: "내 출발역" }), "강남");
+  await user.click(await screen.findByRole("option", { name: /^강남\s?2호선/ }));
+}
+
+async function addCandidate(user: User, name: string) {
+  const field = screen.getByRole("combobox", { name: /번째 후보|첫 후보/ });
+  await user.type(field, name);
+  await user.click(await screen.findByRole("option", { name: new RegExp(`^${name}\\s?\\d`) }));
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  createRoom.mockReset();
+  createCandidateRoom.mockReset();
+  push.mockReset();
+});
+
+describe("후보 비교 방 만들기(#286)", () => {
+  it("추천 기준 대신 후보를 고르고, 2곳을 고르기 전에는 만들 수 없다", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    expect(screen.queryByRole("group", { name: "추천 기준" })).toBeNull();
+    await pickHost(user);
+    await addCandidate(user, "홍대입구");
+    expect(screen.getByRole("button", { name: "방 만들기" })).toBeDisabled();
+    await addCandidate(user, "성수");
+    expect(screen.getByRole("list", { name: "고른 후보" })).toHaveTextContent(/1홍대입구.*2성수/);
+    expect(screen.getByRole("button", { name: "방 만들기" })).toBeEnabled();
+  });
+
+  it("만날 역이 아닌 역과 이미 고른 역은 고를 수 없다고 보인다", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await addCandidate(user, "홍대입구");
+    await user.type(screen.getByRole("combobox", { name: "2번째 후보" }), "홍대입구");
+    expect(await screen.findByRole("option", { name: /홍대입구.*이미 고른 후보예요/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    const field = screen.getByRole("combobox", { name: "2번째 후보" });
+    await user.clear(field);
+    await user.type(field, "신내");
+    expect(await screen.findByRole("option", { name: /신내.*아직 비교할 수 없어요/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("후보 비교 경로로 보내고, 기기 설정에 후보 역 코드를 남긴다", async () => {
+    createCandidateRoom.mockResolvedValue({
+      roomId: "qt7yvmsht3",
+      hostToken: "h",
+      participantToken: "p",
+      participantId: "x",
+      roomHash: "abc",
+    });
+    const user = userEvent.setup();
+    renderForm();
+    await pickHost(user);
+    await addCandidate(user, "홍대입구");
+    await addCandidate(user, "성수");
+    await user.click(screen.getByRole("button", { name: "홍대입구 후보 빼기" }));
+    await addCandidate(user, "잠실");
+    await addCandidate(user, "홍대입구");
+    await user.click(screen.getByRole("button", { name: "방 만들기" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/r/qt7yvmsht3"));
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(createCandidateRoom.mock.calls[0]?.[0]).toEqual({
+      host: { originCode: "k3a" },
+      candidates: ["bvq", "dxy", "ryf"],
+    });
+    expect(JSON.parse(window.localStorage.getItem("bby.recreate.qt7yvmsht3") ?? "null")).toMatchObject({
+      kind: "candidate",
+      mode: "fair",
+      candidates: ["bvq", "dxy", "ryf"],
+    });
+  });
+
+  it("이 경로를 모르는 서버(404)면 방이 없다는 말 대신 아직 쓸 수 없다고 알린다", async () => {
+    createCandidateRoom.mockRejectedValue(new ApiRequestError(404, "ROOM_NOT_FOUND", "없음"));
+    const user = userEvent.setup();
+    renderForm();
+    await pickHost(user);
+    await addCandidate(user, "홍대입구");
+    await addCandidate(user, "성수");
+    await user.click(screen.getByRole("button", { name: "방 만들기" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("후보 비교를 아직 쓸 수 없어요");
+  });
+});

@@ -5,7 +5,14 @@ import { getRoom } from "@/lib/api/rooms";
 import type { Room } from "@/lib/api/types";
 import { isClientError, isRoomGone } from "@/lib/room/errors";
 import { normalizeRoomId } from "@/lib/room/id";
-import { parseRecreate, planFromRoom, planFromSettings, type RecreatePlan, type RoomPlan } from "@/lib/room/recreate";
+import {
+  type CandidatePlan,
+  parseRecreate,
+  planFromRoom,
+  planFromSettings,
+  type RecreatePlan,
+  type RoomPlan,
+} from "@/lib/room/recreate";
 import { peekRoomSettings, takeRoomSettings } from "@/lib/room/recreate-settings";
 import { loadRoomRecord } from "@/lib/room/tokens";
 
@@ -156,7 +163,8 @@ export function appliedOf<K extends RecreatePlan["kind"]>(
 }
 
 type RoomPlanValue = {
-  applied: Applied<RoomPlan> | null;
+  /** '각자 입력' 패널은 `room` 계획, '후보 비교' 패널은 `candidate` 계획을 받는다. */
+  applied: Applied<RoomPlan> | Applied<CandidatePlan> | null;
   /** 방을 다시 조회하는 동안 방 만들기를 잠근다. */
   locked: boolean;
   /** 잠근 이유를 적은 요소의 id. 역 목록이 열려 나머지가 가려져도 입력 칸의 설명으로 읽히게 한다. */
@@ -172,7 +180,7 @@ const RoomPlanContext = createContext<RoomPlanValue>({
   markInput: () => {},
 });
 
-/** 홈이 '각자 입력' 폼(components/room)에 계획을 건넨다. 홈과 방 화면은 서로 import하지 않으므로 컨텍스트로 넘긴다. */
+/** 홈이 '각자 입력'·'후보 비교' 폼(components/room)에 계획을 건넨다. 홈과 방 화면은 서로 import하지 않으므로 컨텍스트로 넘긴다. */
 export function RoomPlanProvider({ value, children }: { value: RoomPlanValue; children: ReactNode }) {
   return <RoomPlanContext value={value}>{children}</RoomPlanContext>;
 }

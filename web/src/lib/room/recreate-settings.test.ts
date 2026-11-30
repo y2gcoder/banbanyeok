@@ -20,6 +20,24 @@ describe("방 설정의 기기 저장(처리방침 11항)", () => {
     });
   });
 
+  it("후보 비교 방은 방장이 고른 후보 역 코드를 고른 순서대로 더 둔다", () => {
+    saveRoomSettings("qt7yvmsht3", { kind: "candidate", mode: "fair", band: null, candidates: ["ryf", "k3a"] }, T0);
+    expect(JSON.parse(window.localStorage.getItem("bby.recreate.qt7yvmsht3") ?? "null")).toEqual({
+      v: 1,
+      kind: "candidate",
+      mode: "fair",
+      band: null,
+      candidates: ["ryf", "k3a"],
+      usedAt: "2026-11-30T00:00:00.000Z",
+    });
+    expect(takeRoomSettings("qt7yvmsht3", T0)).toEqual({
+      kind: "candidate",
+      mode: "fair",
+      band: null,
+      candidates: ["ryf", "k3a"],
+    });
+  });
+
   it("다시 만들기에 쓰면 쓴 날을 미루고, 있는지 볼 때는 미루지 않는다", () => {
     saveRoomSettings("qt7yvmsht3", { kind: "filled", mode: "fair", band: null }, T0);
     expect(hasRoomSettings("qt7yvmsht3", T0 + 200 * DAY)).toBe(true);

@@ -9,6 +9,7 @@
  *       만든다. 권역을 켜기 전(수도권만) 화면을 말하는 테스트가 그것을 읽어, 커밋된 색인이 권역을 켜도 그 뜻을 지킨다.
  *       pnpm gen:stations는 계약 픽스처(contracts/fixtures, 두 권역)로 regional.fixture.gen.json도 만든다. 권역 화면 테스트가 그것을 읽는다.
  * 출력: src/lib/stations/index.gen.json — 활성 역의 [코드, 이름, 노선 번호들, 별칭들, 출발 가능 여부, 위도, 경도]
+ *       `meeting`: 만날 역(od.bin 후보 축)의 코드. 후보 비교 방에서 방장이 고를 수 있는 역이다.
  *       권역 데이터면 `regions`도 쓴다: 권역 순서, 첫 권역이 아닌 역의 코드, 완전하지 않은 구분의 regionCoverage 값.
  *       권역 데이터가 없으면 `regions`를 쓰지 않아 지금 인덱스와 같다(웹은 권역이 둘 이상일 때만 권역 화면을 켠다).
  *
@@ -185,6 +186,7 @@ const body = {
   dataVersion: manifest.dataVersion,
   lines: lineTable,
   stations,
+  meeting: stations.map((s) => s[0] as string).filter((code) => candidates.has(code)),
   replaced,
   ...(input.coverage ? { regions: regions(input.coverage) } : {}),
 };
