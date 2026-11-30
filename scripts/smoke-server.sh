@@ -150,7 +150,8 @@ PY
 fi
 
 echo "4) DB 읽기: 없는 방은 404 ROOM_NOT_FOUND여야 한다(DB 연결 실패면 500)"
-code="$(http "$tmp/n" "$base/v1/rooms/abcdefghjk")"
+# 방 ID 알파벳(Crockford base32, server/room의 Tokens.kt)에 없는 i·l·o·u가 들어 있어 실제로 생길 수 없는 ID다.
+code="$(http "$tmp/n" "$base/v1/rooms/lookupfail")"
 [[ "$code" == 404 ]] || fail "없는 방 조회 상태 $code (404 기대; DB 연결 문제일 수 있음)"
 grep -q 'ROOM_NOT_FOUND' "$tmp/n" || fail "404 본문에 ROOM_NOT_FOUND 없음"
 
