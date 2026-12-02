@@ -9,6 +9,9 @@ import { CreateRoomForm } from "@/components/room/create-form";
 import { ApiRequestError } from "@/lib/api/client";
 import type { Room } from "@/lib/api/types";
 import { saveRoomSettings } from "@/lib/room/recreate-settings";
+import { type Station, stationByCode } from "@/lib/stations";
+import raw from "@/lib/stations/index.gen.json";
+import { blockedReason } from "@/lib/stations/scope";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -60,7 +63,10 @@ function renderHome() {
   const client = new QueryClient();
   return render(
     <QueryClientProvider client={client}>
-      <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+      <HomeEntry
+        roomForm={<CreateRoomForm preserveInitialInputs />}
+        candidateForm={<CreateRoomForm variant="candidate" />}
+      />
     </QueryClientProvider>,
   );
 }
@@ -124,6 +130,72 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
       expect(day).not.toBeChecked();
     expect(screen.getByRole("tab", { name: "각자 입력" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByDisplayValue("지영")).toBeNull();
+  });
+
+  it("후보 비교 방(#286)은 그 탭을 열고 내 칸·지금 쓸 수 있는 후보·시간대·예상 인원을 채운다", async () => {
+    hostRecord(3);
+    getRoom.mockResolvedValue(
+      room([host, person("지영", {})], {
+        candidates: [
+          { stationCode: "ryf", stationName: "홍대입구", available: true },
+          { stationCode: "7my", stationName: "종로3가", available: false },
+          { stationCode: "bvq", stationName: "성수", available: true },
+        ],
+      }),
+    );
+    renderHome();
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "후보 비교" })).toHaveAttribute("aria-selected", "true"),
+    );
+    const compare = panel("후보 비교");
+    expect(await within(compare).findByRole("list", { name: "고른 후보" })).toHaveTextContent(/^1홍대입구.*2성수/);
+    expect(within(compare).getByRole("list", { name: "고른 후보" })).not.toHaveTextContent("종로3가");
+    expect(within(compare).getByRole("combobox", { name: "내 출발역" })).toHaveValue("강남");
+    expect(within(compare).getByRole("radio", { name: /^저녁/ })).toBeChecked();
+    expect(within(compare).getByRole("button", { name: "3명" })).toHaveAttribute("aria-pressed", "true");
+    // 숨은 '각자 입력' 칸(문서에서 먼저)은 이 계획으로 채우지 않는다.
+    const [own] = screen.getAllByRole("combobox", { name: "내 출발역", hidden: true });
+    expect(own).toHaveValue("");
+  });
+
+  it("후보 비교 방이 사라졌으면 기기 설정의 후보 역 코드로 채운다", async () => {
+    saveRoomSettings(ROOM_ID, { kind: "candidate", mode: "fair", band: "night", candidates: ["bvq", "dxy"] });
+    getRoom.mockRejectedValue(new ApiRequestError(404, "ROOM_NOT_FOUND", "없음"));
+    renderHome();
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "후보 비교" })).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(await within(panel("후보 비교")).findByRole("list", { name: "고른 후보" })).toHaveTextContent(
+      /1성수.*2잠실/,
+    );
+  });
+
+  it("후보 비교 방을 다시 만든 뒤 토요일로 바꾸면 그 구분에 계산할 수 없는 후보를 먼저 묻는다", async () => {
+    const busan = (raw as { meeting: string[] }).meeting
+      .map((code) => stationByCode(code))
+      .filter((s): s is Station => s?.region === "busan");
+    const blocked = busan.find((s) => blockedReason(s, { region: "busan", slot: "saturday-day", meeting: true }));
+    const open = busan.filter((s) => !blockedReason(s, { region: "busan", slot: "saturday-day", meeting: true }));
+    const origin = open.find((s) => s.supported);
+    if (!blocked || !open[0] || !open[1] || !origin) return; // 지금 데이터에 토요일에 막히는 부산권 역이 없으면 볼 것이 없다.
+    hostRecord();
+    const candidates = [blocked, open[0], open[1]].map((s) => ({
+      stationCode: s.code,
+      stationName: s.name,
+      available: true,
+    }));
+    getRoom.mockResolvedValue(
+      room([{ ...host, originCode: origin.code, originName: origin.name }], { meetingBand: null, candidates }),
+    );
+    renderHome();
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "후보 비교" })).toHaveAttribute("aria-selected", "true"),
+    );
+    const compare = panel("후보 비교");
+    const picked = await within(compare).findByRole("list", { name: "고른 후보" });
+    expect(picked).toHaveTextContent(blocked.name);
+    await userEvent.setup().click(within(compare).getByRole("radio", { name: /^이번 토요일/ }));
+    expect(within(compare).getByText(/시간표 준비 중이라 후보에서 빠져요/)).toHaveTextContent(blocked.name);
   });
 
   it("다시 조회하는 동안은 방 만들기를 잠그고, 역 칸의 설명으로도 이유를 읽을 수 있다", async () => {
@@ -263,6 +335,34 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
       expect(within(own).getByRole("radio", { name: /^밤/ })).not.toBeChecked();
     });
 
+    it.each([
+      { label: "있으면 지금 요일과 계획의 시간대로", meetingBand: "evening", expectedBand: /^저녁/ },
+      { label: "없으면 지금 요일과 시간대로", meetingBand: null, expectedBand: /^낮/ },
+    ] as const)("'방장이 입력' 계획에 시간대가 $label 채운다", async ({ meetingBand, expectedBand }) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-18T03:00:00Z") }); // 서울 수요일 12:00
+      try {
+        const { user } = await typedBeforeResponse(
+          room([host, person("지영", { enteredByHost: true })], { meetingBand }),
+          async (_, user) => {
+            await user.click(screen.getByRole("tab", { name: "방장이 입력" }));
+            const all = within(panel("방장이 입력"));
+            await user.click(all.getByRole("radio", { name: "토요일" }));
+            await user.click(all.getByRole("radio", { name: /^밤/ }));
+          },
+        );
+        const all = within(panel("방장이 입력"));
+        expect(all.getByRole("radio", { name: "토요일" })).toBeChecked();
+        expect(all.getByRole("radio", { name: /^밤/ })).toBeChecked();
+
+        await user.click(screen.getByRole("button", { name: /^지난 모임 설정으로 채우기/ }));
+
+        expect(all.getByRole("radio", { name: "평일" })).toBeChecked();
+        expect(all.getByRole("radio", { name: expectedBand })).toBeChecked();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("버튼을 누르면 계획을 한 번에 전부 적용하고 그 입력 방식의 탭으로 간다", async () => {
       const { user } = await typedBeforeResponse(
         room([host, person("지영", { enteredByHost: true })], { mode: "fast" }),
@@ -304,7 +404,10 @@ describe("홈: '이 모임 다시 만들기'로 들어오면", () => {
     await act(async () => {
       view.rerender(
         <QueryClientProvider client={new QueryClient()}>
-          <HomeEntry roomForm={<CreateRoomForm preserveInitialInputs />} />
+          <HomeEntry
+            roomForm={<CreateRoomForm preserveInitialInputs />}
+            candidateForm={<CreateRoomForm variant="candidate" />}
+          />
         </QueryClientProvider>,
       );
     });

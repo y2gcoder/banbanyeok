@@ -66,6 +66,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidate-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 방장이 고른 후보 역을 비교할 방 생성
+         * @description 방장만 참여한 `fair` 방을 만든다. 후보는 만든 뒤 바꿀 수 없고 방의 권역은 방이 비어도 그대로다. `Idempotency-Key`의
+         *     재생 범위는 `/rooms`와 같고, 키는 생성 경로별로 구분한다.
+         */
+        post: operations["createCandidateRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/draw-rooms": {
         parameters: {
             query?: never;
@@ -132,7 +153,10 @@ export interface paths {
         delete: operations["deleteRoom"];
         options?: never;
         head?: never;
-        /** 모드·잠금·약속일·약속 시각 변경 (방장) */
+        /**
+         * 모드·잠금·약속일·약속 시각 변경 (방장)
+         * @description 후보 지정 방의 모드를 `fair` 밖으로 바꾸거나 `favorTarget` 값을 설정하면 409 `NOT_AVAILABLE_FOR_CANDIDATE_ROOM`이다.
+         */
         patch: operations["updateRoom"];
         trace?: never;
     };
@@ -183,6 +207,7 @@ export interface paths {
          * @description 화면이 본 공유 번호와 같으면 이 방에서 사다리를 켠다. 그 사이 방이 바뀌었으면 409 `ROOM_CHANGED`다.
          *     이미 사다리가 켜졌으면 뽑기를 초기화하거나 보관 기간을 늘리지 않고 현재 상태를 반환한다.
          *     첫 뽑기까지 공평한 결과를 보여 준다. 실제 뽑기는 `drawFavorTarget`으로 요청한다.
+         *     후보 지정 방에서는 409 `NOT_AVAILABLE_FOR_CANDIDATE_ROOM`이다.
          */
         post: operations["startFavorDraw"];
         delete?: never;
@@ -285,8 +310,9 @@ export interface paths {
         };
         /**
          * 방 추천 결과
-         * @description 후보 최대 3개 카드를 순위순으로 돌려준다. 뽑기 방(`favorDraw`)에서 아직 안 뽑았으면 `mode`를 생략한 요청은
-         *     공평하게로 계산한다(#172). 참가자 토큰은 본인 표시와 권한 확인에 쓴다.
+         * @description 후보 지정 방은 방장이 고른 역 중 모두가 갈 수 있는 후보를 순위순으로 최대 5개 돌려준다. `mode`는 `fair` 또는 생략만
+         *     허용하며 다른 값은 400 `INVALID_MODE`다. 그 밖의 방은 최대 3개를 돌려준다. 뽑기 방(`favorDraw`)에서 아직 안 뽑았으면
+         *     `mode`를 생략한 요청은 공평하게로 계산한다(#172). 참가자 토큰은 본인 표시와 권한 확인에 쓴다.
          */
         get: operations["getRoomResult"];
         put?: never;
@@ -316,6 +342,8 @@ export interface paths {
          *     결과는 방의 기본 기준(`Room.mode`·`favorTarget`)으로 계산한다. favor 방에서 우대 대상이 나갔으면 첫 참가자를 우대한다.
          *     뽑기 방(`favorDraw`)에서 아직 안 뽑았으면 공평하게로 계산한다(`basis.mode`=`fair`).
          *     방장이 대신 넣은 칸이 있으면 이름은 순번으로, 시간은 null로 내고 막차와 지도 한가운데 비교는 생략한다.
+         *     후보 지정 방은 `room.candidates`를 싣고, 결과 단계에서는 방장이 고른 후보 중 공평 1위를 보여 준다. 지도 한가운데 비교와
+         *     후보 밖 비교는 생략한다.
          *     단계(`stage`): `collecting`은 2명 미만이거나 모두 갈 수 있는 후보가 없다. `result`는 기본 기준의 1위. `decided`는 정한 역이며
          *     상위 3곳 밖이어도 그 역까지의 시간을 싣는다.
          */
@@ -425,7 +453,8 @@ export interface components {
          *     | 상태 | code | 뜻 |
          *     |---|---|---|
          *     | 400 | `INVALID_REQUEST` | 본문이 JSON이 아니거나 필드가 없거나 형식이 다르다 |
-         *     | 400 | `INVALID_STATION` | 출발역 코드가 지금 데이터의 출발역에 없다(`/recommend`, 방 생성·참여·출발역 수정), 또는 정하려는 역이 만날 역 후보가 아니다(`setDecision`) |
+         *     | 400 | `INVALID_STATION` | 출발역 코드가 지금 데이터의 출발역에 없다(`/recommend`, 방 생성·참여·출발역 수정), 또는 방장이 고른 비교 후보나 정하려는 역이 만날 역 후보가 아니다 |
+         *     | 400 | `INVALID_CANDIDATES` | 방장이 고른 후보가 2~5곳이 아니거나 정식 코드로 바꾼 뒤 겹친다 |
          *     | 400 | `REGION_MISMATCH` | 한 계산이나 방에 권역이 섞였다 |
          *     | 400 | `INVALID_PEOPLE_COUNT` | `/recommend`의 참가자가 2~4명이 아니다 |
          *     | 400 | `INVALID_MODE`, `FAVOR_TARGET_REQUIRED`, `FAVOR_TARGET_UNKNOWN` | 모드가 올바르지 않거나 우대 대상이 없다 |
@@ -442,6 +471,7 @@ export interface components {
          *     | 409 | `SCHEDULE_UNAVAILABLE` | 요청 구분 또는 출발역에 확인된 시간표가 없어 계산할 수 없다. 방 만들기·참여·출발역 수정에서는 그런 출발역을 저장하지 않는다 |
          *     | 409 | `ROOM_CHANGED` | 화면이 본 뒤 방이 바뀌어 정하기·풀기(`setDecision`)나 뽑기(`drawFavorTarget`)를 받지 않았다. 방을 다시 불러 확인한 뒤 다시 누른다 |
          *     | 409 | `DRAW_NOT_AVAILABLE`, `NOT_ENOUGH_DRAW_CANDIDATES`, `DRAW_LIMIT_REACHED` | 뽑기 방이 아니거나, 방에 있는 참가자가 2명 미만이거나, 다시 뽑기를 이미 썼다(`drawFavorTarget`) |
+         *     | 409 | `NOT_AVAILABLE_FOR_CANDIDATE_ROOM` | 후보 지정 방에서 모드·우대 대상 변경 또는 사다리 켜기를 시도했다 |
          *     | 413 | `PAYLOAD_TOO_LARGE` | 요청 본문이 16 KiB를 넘는다 |
          *     | 415 | `UNSUPPORTED_MEDIA_TYPE` | 본문이 있는 요청의 `Content-Type`이 `application/json`이 아니다(본문 문법 오류는 `INVALID_REQUEST`) |
          *     | 429 | `RATE_LIMITED` | 속도 제한. `Retry-After`(초)를 따른다 |
@@ -602,6 +632,17 @@ export interface components {
             host: components["schemas"]["ParticipantInput"];
             expectedCount?: number;
         };
+        /** @description 모드는 항상 `fair`다. 약속일·시각·시간대와 예상 인원은 `RoomCreateRequest`와 같다. */
+        CandidateRoomCreateRequest: {
+            host: components["schemas"]["ParticipantInput"];
+            /** @description 방장이 고른 만날 역 코드. 이 순서대로 저장하며 별칭은 정식 코드로 바꾼다. */
+            candidates: components["schemas"]["StationCode"][];
+            /** Format: date */
+            meetingDate?: string;
+            meetingTime?: components["schemas"]["MeetingTime"] | null;
+            meetingBand?: components["schemas"]["MeetingBand"] | null;
+            expectedCount?: number;
+        };
         /**
          * @description 방장이 모두의 칸을 채운 사다리 방 만들기(#227, ADR-0011). 한 사람이 모두의 출발역을 넣어 본 결과에서, 사다리로 배려 대상을 정하려고
          *     만든다. 방은 `mode=favor`, `favorTarget=draw`(방장이 뽑는다)이고 예상 인원은 없다. 방과 모든 칸을 같은 트랜잭션에 저장해 일부 칸만
@@ -700,6 +741,13 @@ export interface components {
             /** @description 방이 기록한 manifest dataVersion */
             dataVersion: string;
             participants: components["schemas"]["Participant"][];
+            /** @description 후보 지정 방에만 있다. 방장이 고른 순서이며 지금 계산할 수 없는 후보도 남긴다. */
+            candidates?: {
+                stationCode: components["schemas"]["StationCode"];
+                stationName: string;
+                /** @description 지금 데이터에서 방 권역의 만날 역으로 쓸 수 있다 */
+                available: boolean;
+            }[];
             roomHash?: components["schemas"]["RoomHash"];
             /**
              * Format: date-time
@@ -903,10 +951,17 @@ export interface components {
             /** @description 참가자 순서는 응답의 `participants`와 같다. 모두가 갈 수 있는 역이라 빈 칸이 없다. */
             times: components["schemas"]["PersonalTime"][];
         };
+        /** @description 지금 데이터의 만날 역이지만 참가자 중 한 명 이상이 갈 수 없어 순위에 들지 않은 후보. */
+        PartialCandidate: {
+            stationCode: components["schemas"]["StationCode"];
+            stationName: string;
+            /** @description 참가자 순서는 응답의 `participants`와 같다. 갈 수 없는 참가자의 칸은 null이다. 모두 갈 수 없으면 모든 칸이 null이다. */
+            times: (components["schemas"]["PersonalTime"] | null)[];
+        };
         Result: {
             /**
-             * @description `no_common_candidate`는 모든 참가자가 도달할 수 있는 후보역이 없다는 뜻이다(출발역에서 갈 수 없는 후보가 있는 경우를
-             *     포함). 오류가 아니라 정상 응답이고 `candidates`는 비어 있다.
+             * @description `no_common_candidate`는 모든 참가자가 도달할 수 있는 후보역이 없다는 뜻이다. 후보 지정 방에서는 방장이 고른 후보 안에서
+             *     판단한다. 정상 응답이며 `candidates`는 비어 있다.
              * @enum {string}
              */
             status: "ok" | "no_common_candidate";
@@ -915,11 +970,19 @@ export interface components {
             dataVersion: string;
             participants: components["schemas"]["Participant"][];
             timeBasis: components["schemas"]["TimeBasis"];
-            /** @description 엄밀한 공평 1위. favor 상한의 기준 */
+            /** @description 엄밀한 공평 1위. favor 상한의 기준이다. 후보 지정 방에서는 방장이 고른 후보 중 공평 1위이며, 없으면 null이다. */
             baselineStationCode?: components["schemas"]["StationCode"] | null;
             /** @description 요청 구분에서 배차가 확인되지 않아 계산에서 제외한 같은 권역의 계통 표시 이름. 해당 계통이 있을 때만 싣는다. */
             missingServices?: string[];
+            /** @description 순위순으로 돌려준다. 후보 지정 방은 모두 갈 수 있는 후보 전부(최대 5개), 그 밖의 결과는 최대 3개다. */
             candidates: components["schemas"]["Candidate"][];
+            /** @description 후보 지정 방에만 있다. 모두가 갈 수 없는 후보를 방장이 고른 순서로 싣는다. 해당 후보가 없으면 빈 배열이다. */
+            partialCandidates?: components["schemas"]["PartialCandidate"][];
+            /**
+             * @description 후보 지정 방에서 전체 공평 1위가 방장이 고른 후보 밖에 있고, 가장 오래 걸리는 사람의 시간이 후보 중 1위보다 화면에 보이는
+             *     분 기준으로 5분 이상 짧을 때만 싣는다. 후보 중 1위가 없으면 분 차이 조건을 적용하지 않는다. 시간은 같은 계산에서 나온다.
+             */
+            outsideCandidate?: components["schemas"]["MapMiddle"];
             /** @description 귀갓길 막차의 기준(#62). 있을 때만 `candidates[].lastTrains`가 있다 */
             lastTrainBasis?: components["schemas"]["LastTrainBasis"];
             /**
@@ -1071,6 +1134,11 @@ export interface components {
             meetingBand: components["schemas"]["MeetingBand"] | null;
             /** @description 약속 날짜·시각에서 정한 계산 기준과 문구(`Room.timeBasis`와 같다) */
             timeBasis: components["schemas"]["TimeBasis"];
+            /** @description 후보 지정 방의 모든 미리보기 단계에만 있다. 방장이 고른 순서의 역 코드와 이름을 싣는다. */
+            candidates?: {
+                stationCode: components["schemas"]["StationCode"];
+                stationName: string;
+            }[];
             /**
              * @description 방장이 대신 넣은 칸(`Participant.enteredByHost`)이 하나라도 있는 방(#227)일 때만 `true`다. 아니면 키가 없다. 이 방의 미리보기는
              *     이름과 사람별 소요시간을 싣지 않는다: `station.times[].label`·`basis.favorLabel`·`decidedBy`가 모두 순번("참가자 N")이고
@@ -1223,6 +1291,54 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            /** @description 고른 약속 구분에 방장 출발역의 배차 지원이 없다(`SCHEDULE_UNAVAILABLE`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["Error"];
+        };
+    };
+    createCandidateRoom: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateRoomCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 생성됨. 토큰은 이 응답에서만 받는다. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomCreated"];
+                };
+            };
+            /**
+             * @description 후보가 2~5곳이 아니거나 정식 코드로 바꾼 뒤 겹친다(`INVALID_CANDIDATES`), 지금 데이터의 만날 역이 아니다(`INVALID_STATION`),
+             *     또는 후보와 방장 출발역의 권역이 서로 다르다(`REGION_MISMATCH`). `/rooms`와 같은 방장·약속·예상 인원 입력 규칙도 적용한다.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description 고른 약속 구분에 방장 출발역의 배차 지원이 없다(`SCHEDULE_UNAVAILABLE`) */
             409: {
                 headers: {
@@ -1388,6 +1504,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
     };

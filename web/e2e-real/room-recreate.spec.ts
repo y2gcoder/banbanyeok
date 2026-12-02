@@ -16,12 +16,13 @@ async function pick(page: Page, field: string, query: string, option: RegExp) {
 
 /**
  * 다시 만들기의 방 조회만 붙잡는다. 홈의 '이 기기에서 만든 방' 목록(#274)도 같은 방을 토큰 없이 조회하므로, 방 토큰을 실은 요청만
- * [handler]로 넘기고 나머지는 그대로 보낸다.
+ * [handler]로 넘기고 나머지는 그대로 보낸다. 돌려주는 함수는 여기서 등록한 핸들러만 지운다.
  */
 async function routeRecreateFetch(page: Page, roomId: string, handler: (route: Route) => Promise<unknown> | unknown) {
-  await page.route(`**/api/v1/rooms/${roomId}`, (route) =>
-    route.request().headers().authorization ? handler(route) : route.fallback(),
-  );
+  const url = `**/api/v1/rooms/${roomId}`;
+  const recreateOnly = (route: Route) => (route.request().headers().authorization ? handler(route) : route.fallback());
+  await page.route(url, recreateOnly);
+  return () => page.unroute(url, recreateOnly);
 }
 
 /** 다시 만들기 주소에는 방 ID만 있다. 역 코드·이름이 실리면 호스팅 요청 기록에 남는다. */
@@ -136,7 +137,7 @@ test("수화 전에 입력했으면 방 조회가 늦어도 검색어를 지우�
     await route.continue();
   };
   await host.route("**/_next/static/**/*.js", holdChunk);
-  await routeRecreateFetch(host, roomId, holdRoom);
+  const unrouteRoom = await routeRecreateFetch(host, roomId, holdRoom);
   try {
     await host.goto(`/?recreate=${roomId}`, { waitUntil: "commit" });
     // 수화 전에는 탭 패널의 이름이 아직 없다. 방 만들기 폼만 그려져 있으므로 화면 전체에서 찾는다.
@@ -158,7 +159,7 @@ test("수화 전에 입력했으면 방 조회가 늦어도 검색어를 지우�
     releaseChunks.resolve();
     releaseRoom.resolve();
     await host.unroute("**/_next/static/**/*.js", holdChunk);
-    await host.unroute(`**/api/v1/rooms/${roomId}`, holdRoom);
+    await unrouteRoom();
   }
   await expect(host.getByText(/먼저 입력하신 내용을 지키려고/)).toBeVisible();
   await expect(station).toHaveValue("홍대입구");

@@ -43,7 +43,9 @@ export function RoomShareSection({ roomId, room }: { roomId: string; room: Room 
   const path = roomShareLink(roomId, preview?.room.shareVersion);
   const alone = room.participants.length < 2;
   const hint = alone
-    ? "친구가 링크로 들어와 자기 출발역을 넣으면 여기에 나타나요. 두 명 이상 모이면 결과를 볼 수 있어요."
+    ? room.candidates
+      ? "친구가 링크로 들어와 자기 출발역을 넣으면 여기에 나타나요. 카톡 미리보기에는 고른 후보 역 이름이 보여요."
+      : "친구가 링크로 들어와 자기 출발역을 넣으면 여기에 나타나요. 두 명 이상 모이면 결과를 볼 수 있어요."
     : preview?.room.enteredByHost === true && copy.stage !== "collecting"
       ? ENTERED_BY_HOST_HINTS[copy.stage]
       : copy.card?.teaser

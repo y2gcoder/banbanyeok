@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { banbanLine } from "@/lib/result/banban-index";
 import type { ResultView } from "@/lib/result/view-model";
 import { OtherCandidateRow, TopCandidateCard } from "./candidate-card";
+import { OutsideCandidateLine, PartialCandidates } from "./candidate-room";
 import type { ChoiceContext } from "./directions";
 
 // 결과 화면과 방 화면이 같이 쓰는 조각: 후보 목록·로딩 카드·두 칸 배치 클래스.
@@ -48,11 +49,22 @@ export function Candidates({
   choice: ChoiceContext;
 }) {
   const [top, ...rest] = view.candidates;
-  if (!top) return null;
+  // 후보 비교 방(#286): 후보 밖 한 줄은 1위 카드 아래(1위가 없으면 맨 위), 일부만 갈 수 있는 후보는 맨 아래다.
+  const outside = view.outsideCandidate ? <OutsideCandidateLine view={view.outsideCandidate} /> : null;
+  const partial = <PartialCandidates items={view.partialCandidates} />;
+  if (!top) {
+    return (
+      <>
+        {outside}
+        {partial}
+      </>
+    );
+  }
   const banban = banbanLine({ mode: view.mode, minutes: top.aggregate.minutes });
   return (
     <>
       <TopCandidateCard candidate={top} choice={choice} meIndex={meIndex} mapMiddle={view.mapMiddle} banban={banban} />
+      {outside}
       {rest.length > 0 ? (
         <section aria-label="다른 후보" className="overflow-hidden rounded-2xl border border-rule bg-surface">
           {rest.map((candidate) => (
@@ -60,6 +72,7 @@ export function Candidates({
           ))}
         </section>
       ) : null}
+      {partial}
     </>
   );
 }

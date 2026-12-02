@@ -161,7 +161,7 @@ class MapMiddleTest :
                 rule.getValue("vectors").jsonArray.map { it.jsonObject }.forEach { vector ->
                     fun seconds(key: String) = vector.getValue(key).jsonArray.map { it.jsonPrimitive.int }
                     withClue(vector.getValue("id").jsonPrimitive.content) {
-                        MapMiddleRule.isFarEnough(seconds("middleSeconds"), seconds("topSeconds").max()) shouldBe
+                        MapMiddleRule.isFarEnough(seconds("middleSeconds").max(), seconds("topSeconds").max()) shouldBe
                             vector.getValue("shown").jsonPrimitive.boolean
                     }
                 }

@@ -39,5 +39,16 @@
       {"id": "longest_person_may_differ", "middleSeconds": [300, 900], "topSeconds": [600, 600], "shown": true, "note": "각 역의 최장끼리 비교한다: 15분 - 10분"},
       {"id": "no_extra_is_hidden", "middleSeconds": [600, 600], "topSeconds": [600, 300], "shown": false}
     ]
+  },
+  "outsideCandidate": {
+    "minExtraMinutes": 5,
+    "rule": "전체 공평 1위가 선택 후보 밖에 있고, 최장 표시 분이 후보 1위보다 minExtraMinutes 이상 짧으면 보인다. 후보 1위가 없으면 분 차이를 보지 않는다.",
+    "vectors": [
+      {"id": "exactly_five", "selectedSeconds": [870, 600], "outsideSeconds": [600, 300], "shown": true},
+      {"id": "below_five", "selectedSeconds": [869, 600], "outsideSeconds": [600, 300], "shown": false},
+      {"id": "round_each_longest_first", "selectedSeconds": [300, 899], "outsideSeconds": [629, 500], "shown": true},
+      {"id": "no_common_selection", "selectedSeconds": null, "outsideSeconds": [600, 300], "shown": true},
+      {"id": "no_common_station", "selectedSeconds": null, "outsideSeconds": null, "shown": false}
+    ]
   }
 }

@@ -17,6 +17,7 @@ import type { KakaoFeedMessage } from "@/lib/share/kakao";
 import type { SharedCardData } from "@/lib/share-card/shared-preview";
 import { meetingWhenText } from "@/lib/when/dates";
 import { DEFAULT_SLOT } from "@/lib/when/time-slot";
+import { candidateCountText, candidateNames, previewCandidates } from "./candidates";
 import { roomImagePath, roomShareLink } from "./share-link";
 
 export type ShareStage = RoomPreview["stage"];
@@ -29,9 +30,43 @@ export type RoomShareCopy = {
   message: { title: string; text: string; button: string };
   /** 미리보기 그림 값. null이면 사이트 기본 그림(모으는 중). */
   card: SharedCardData | null;
+  /** 후보 비교 방이 모으는 중일 때의 초대 그림(후보 이름). 그 밖에는 없다. */
+  invite?: { names: string[] };
 };
 
+/**
+ * 후보 비교 방이 모으는 중일 때 그림 주소의 `dv`. 이 단계의 미리보기 응답에는 데이터 버전이 없고, 그림은 만든 뒤 바뀌지 않는 후보 이름만
+ * 그린다. 그림 경로는 이 값일 때만 모으는 중의 그림을 그린다.
+ */
+export const INVITE_IMAGE_DATA_VERSION = "invite";
+
 type Computed = Exclude<RoomPreview, { stage: "collecting" }>;
+
+/** 후보 비교 방의 기준 줄 앞머리 "후보 3곳 중 ". 후보 비교 방이 아니면 빈 글. */
+function pickedPrefix(preview: RoomPreview): string {
+  const picked = previewCandidates(preview);
+  return picked ? `${OG_TEXT.pickedLead}${picked.length}${OG_TEXT.pickedOf}` : "";
+}
+
+/** 후보 비교 방의 모으는 중(#286 결정 8): 방장이 고른 후보 이름을 초대 문구와 그림에 싣는다. */
+function candidateInviteCopy(picked: readonly { stationName: string }[]): RoomShareCopy {
+  const title = `${candidateNames(picked)} ${OG_TEXT.inviteQuestion}`;
+  const count = candidateCountText(picked.length);
+  return {
+    stage: "collecting",
+    preview: {
+      title,
+      description: `각자 출발역을 넣으면 ${count} 중 모두에게 공평한 역을 지하철 시간으로 찾아요.`,
+    },
+    message: {
+      title,
+      text: `각자 출발역을 넣으면 ${count} 중 모두에게 공평한 역을 찾아 줘요.`,
+      button: "카톡으로 보내기",
+    },
+    card: null,
+    invite: { names: picked.map((c) => c.stationName) },
+  };
+}
 
 /**
  * 방 미리보기 그림에 귀갓길 막차 줄(#62)을 그릴지. 처리방침 6항에 해당 항목을 적은 판(#84)부터 적용한다.
@@ -71,10 +106,10 @@ function basisSuffix(basis: TimeBasis): string {
   return basis.timeSlot === DEFAULT_SLOT ? "" : `${SEP}${basis.label}${OG_TEXT.basisSuffix}`;
 }
 
-/** 아직 들어올 수 있는 방의 제목: 지금 1위가 왜 1위인지 방의 기본 기준으로 말한다. */
-function leadingTitle(station: string, mode: Mode, favorLabel: string | null): string {
+/** 아직 들어올 수 있는 방의 제목: 지금 1위가 왜 1위인지 방의 기본 기준으로 말한다. `prefix`는 후보 비교 방의 "후보 3곳 중 ". */
+function leadingTitle(station: string, mode: Mode, favorLabel: string | null, prefix = ""): string {
   const subject = withJosa(station, "이/가");
-  if (mode === "fair") return `지금은 ${subject} 제일 공평해요`;
+  if (mode === "fair") return `지금은 ${prefix}${subject} 제일 공평해요`;
   if (mode === "fast") return `지금은 ${subject} 제일 빨라요`;
   return favorLabel ? `지금은 ${favorLabel} 쪽으로 ${subject} 좋아요` : `지금은 ${subject} 제일 나아요`;
 }
@@ -232,16 +267,18 @@ function resultCopy(preview: Extract<RoomPreview, { stage: "result" }>, showLast
   if (preview.basis.mode === "favor" && preview.basis.drawRound !== undefined) return drawTeaserCopy(preview);
   const { stationName } = preview.station;
   const times = timesText(preview);
-  const basisLine = modeSentence(preview.basis.mode, preview.basis.favorLabel) + basisSuffix(preview.room.timeBasis);
+  const prefix = pickedPrefix(preview);
+  const basisLine =
+    prefix + modeSentence(preview.basis.mode, preview.basis.favorLabel) + basisSuffix(preview.room.timeBasis);
   // 지도 한가운데 비교는 무상태 링크(`sharedPreview`)처럼 설명 끝에 붙인다(잘려도 앞의 시간은 남는다).
   const middle = middleLine(preview, (index) => preview.station.times[index]?.label ?? "");
   const tail = middle ? `${SEP}${middle}` : "";
   const [title, description] = preview.room.canJoin
     ? [
-        leadingTitle(stationName, preview.basis.mode, preview.basis.favorLabel),
+        leadingTitle(stationName, preview.basis.mode, preview.basis.favorLabel, prefix),
         `아직이면 출발역 넣어 주세요${SEP}${times}${tail}`,
       ]
-    : [`${stationName}${OG_TEXT.sharedSuffix}`, `${times}${SEP}${basisLine}${tail}`];
+    : [`${prefix}${stationName}${OG_TEXT.sharedSuffix}`, `${times}${SEP}${basisLine}${tail}`];
   const favorName = preview.basis.favorLabel === null ? null : cardName(preview, preview.basis.favorLabel);
   return {
     stage: "result",
@@ -250,7 +287,7 @@ function resultCopy(preview: Extract<RoomPreview, { stage: "result" }>, showLast
     card: card(
       preview,
       OG_TEXT.sharedSuffix,
-      modeSentence(preview.basis.mode, favorName) + basisSuffix(preview.room.timeBasis),
+      prefix + modeSentence(preview.basis.mode, favorName) + basisSuffix(preview.room.timeBasis),
       showLastTrain,
     ),
   };
@@ -277,8 +314,10 @@ export function roomShareCopy(preview: RoomPreview, options: ShareCopyOptions = 
   const showLastTrain = options.lastTrain ?? ROOM_PREVIEW_LAST_TRAIN;
   if (preview.stage !== "collecting" && preview.room.enteredByHost === true) return enteredByHostCopy(preview);
   switch (preview.stage) {
-    case "collecting":
-      return INVITE_COPY;
+    case "collecting": {
+      const picked = previewCandidates(preview);
+      return picked ? candidateInviteCopy(picked) : INVITE_COPY;
+    }
     case "result":
       return resultCopy(preview, showLastTrain);
     case "decided":
@@ -300,10 +339,7 @@ function kakaoButton(preview: RoomPreview | undefined): string {
 export function roomKakaoMessage(roomId: string, preview: RoomPreview | undefined): KakaoFeedMessage {
   const copy = preview ? roomShareCopy(preview) : INVITE_COPY;
   const path = roomShareLink(roomId, preview?.room.shareVersion);
-  const imagePath =
-    preview && preview.stage !== "collecting"
-      ? roomImagePath(roomId, preview.room.shareVersion, preview.dataVersion)
-      : SITE_OG_IMAGE_PATH;
+  const imagePath = (preview && roomPreviewImagePath(roomId, preview)) ?? SITE_OG_IMAGE_PATH;
   return {
     title: copy.message.title,
     description: copy.message.text,
@@ -311,4 +347,15 @@ export function roomKakaoMessage(roomId: string, preview: RoomPreview | undefine
     path,
     buttons: [{ title: kakaoButton(preview), path }],
   };
+}
+
+/**
+ * 방 미리보기의 그림 주소. 결과·정한 역 단계는 그 방 카드, 후보 비교 방의 모으는 중은 후보 초대 그림이다. 그 밖의 모으는 중은 null(사이트
+ * 기본 그림). 메타데이터와 카카오톡 메시지가 같이 쓴다.
+ */
+export function roomPreviewImagePath(roomId: string, preview: RoomPreview): string | null {
+  if (preview.stage !== "collecting") return roomImagePath(roomId, preview.room.shareVersion, preview.dataVersion);
+  return previewCandidates(preview)
+    ? roomImagePath(roomId, preview.room.shareVersion, INVITE_IMAGE_DATA_VERSION)
+    : null;
 }

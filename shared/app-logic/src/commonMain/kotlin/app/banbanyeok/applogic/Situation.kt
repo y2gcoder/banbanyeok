@@ -41,7 +41,7 @@ public data class CandidateTimes(
     val timesSeconds: List<Int>,
 )
 
-/** 극단 상황 판단 입력. 후보가 비어 있으면 "공통 후보 없음"이다. 후보는 최대 [ReasonInput.MAX_RANK]개. */
+/** 극단 상황 판단 입력. 후보가 비어 있으면 "공통 후보 없음"이다. 기존 추천의 후보를 최대 3개 받는다. */
 public data class SituationInput(
     val mode: ReasonMode,
     val people: List<PersonRef>,
@@ -50,6 +50,8 @@ public data class SituationInput(
 
 /** 극단 상황 판단과 문구. */
 public object SituationAdvisor {
+    private const val MAX_CANDIDATES = 3
+
     /** 최장 시간이 이 값(초)을 넘으면 [NoticeKind.LONG_TRAVEL]. 정확히 90분은 해당하지 않는다. */
     public const val LONG_TRAVEL_SECONDS: Int = 90 * 60
 
@@ -68,7 +70,7 @@ public object SituationAdvisor {
      */
     public fun evaluate(input: SituationInput): List<Notice> {
         ReasonInputValidator.validatePeople(input.people)?.let { failInput(it) }
-        if (input.candidates.size > ReasonInput.MAX_RANK) failInput(InputErrorCode.RANK_OUT_OF_RANGE)
+        if (input.candidates.size > MAX_CANDIDATES) failInput(InputErrorCode.RANK_OUT_OF_RANGE)
         for (candidate in input.candidates) {
             if (candidate.stationName.isBlank()) failInput(InputErrorCode.EMPTY_STATION_NAME)
             if (candidate.timesSeconds.size !=

@@ -13,6 +13,7 @@ internal object ProblemTypes {
         mapOf(
             "INVALID_REQUEST" to "요청 형식이 올바르지 않음",
             "INVALID_STATION" to "계산할 수 없는 출발역",
+            "INVALID_CANDIDATES" to "후보 역이 올바르지 않음",
             "REGION_MISMATCH" to "권역이 서로 다름",
             "INVALID_PEOPLE_COUNT" to "참가자 수가 올바르지 않음",
             "INVALID_MODE" to "모드가 올바르지 않음",
@@ -43,6 +44,7 @@ internal object ProblemTypes {
             "SCHEDULE_UNAVAILABLE" to "시간표 미확인",
             "ROOM_CHANGED" to "그사이 방이 바뀜",
             "DRAW_NOT_AVAILABLE" to "뽑기로 만든 방이 아님",
+            "NOT_AVAILABLE_FOR_CANDIDATE_ROOM" to "후보 비교 방에서 할 수 없는 작업",
             "NOT_ENOUGH_DRAW_CANDIDATES" to "뽑을 사람이 부족함",
             "DRAW_LIMIT_REACHED" to "다시 뽑기를 이미 씀",
             "PAYLOAD_TOO_LARGE" to "요청이 너무 큼",

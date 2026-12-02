@@ -5,7 +5,14 @@ import { getRoom } from "@/lib/api/rooms";
 import type { Room } from "@/lib/api/types";
 import { isClientError, isRoomGone } from "@/lib/room/errors";
 import { normalizeRoomId } from "@/lib/room/id";
-import { parseRecreate, planFromRoom, planFromSettings, type RecreatePlan, type RoomPlan } from "@/lib/room/recreate";
+import {
+  type CandidatePlan,
+  parseRecreate,
+  planFromRoom,
+  planFromSettings,
+  type RecreatePlan,
+  type RoomPlan,
+} from "@/lib/room/recreate";
 import { peekRoomSettings, takeRoomSettings } from "@/lib/room/recreate-settings";
 import { loadRoomRecord } from "@/lib/room/tokens";
 
@@ -52,10 +59,6 @@ function initialState(): RecreateState {
   return plan ? { status: "applied", applied: { plan } } : { status: "none" };
 }
 
-/**
- * 홈 주소가 `/?recreate=<방 ID>`면 지난 방으로 입력을 채운다. 같은 탭에서 넘겨받은 응답이 없으면 방 ID로 다시 조회하고, 404면 기기
- * 설정으로 채운다. 응답 전에 사용자가 한 칸이라도 입력했으면(`markInput`) 자동으로 적용하지 않고 `offered`로 둔다.
- */
 /** 다시 조회의 전체 대기 한도. 넘거나 연결이 끊기면 실패로 알리고 방 만들기 잠금을 푼다. */
 const RECREATE_FETCH_LIMIT_MS = 10_000;
 
@@ -83,6 +86,10 @@ async function fetchRoomWithin(
   }
 }
 
+/**
+ * 홈 주소가 `/?recreate=<방 ID>`면 지난 방으로 입력을 채운다. 같은 탭에서 넘겨받은 응답이 없으면 방 ID로 다시 조회하고, 404면 기기
+ * 설정으로 채운다. 응답 전에 사용자가 한 칸이라도 입력했으면(`markInput`) 자동으로 적용하지 않고 `offered`로 둔다.
+ */
 export function useRecreatePlan() {
   const [state, setState] = useState<RecreateState>(initialState);
   const typed = useRef(false);
@@ -156,7 +163,8 @@ export function appliedOf<K extends RecreatePlan["kind"]>(
 }
 
 type RoomPlanValue = {
-  applied: Applied<RoomPlan> | null;
+  /** '각자 입력' 패널은 `room` 계획, '후보 비교' 패널은 `candidate` 계획을 받는다. */
+  applied: Applied<RoomPlan> | Applied<CandidatePlan> | null;
   /** 방을 다시 조회하는 동안 방 만들기를 잠근다. */
   locked: boolean;
   /** 잠근 이유를 적은 요소의 id. 역 목록이 열려 나머지가 가려져도 입력 칸의 설명으로 읽히게 한다. */
@@ -172,7 +180,7 @@ const RoomPlanContext = createContext<RoomPlanValue>({
   markInput: () => {},
 });
 
-/** 홈이 '각자 입력' 폼(components/room)에 계획을 건넨다. 홈과 방 화면은 서로 import하지 않으므로 컨텍스트로 넘긴다. */
+/** 홈이 '각자 입력'·'후보 비교' 폼(components/room)에 계획을 건넨다. 홈과 방 화면은 서로 import하지 않으므로 컨텍스트로 넘긴다. */
 export function RoomPlanProvider({ value, children }: { value: RoomPlanValue; children: ReactNode }) {
   return <RoomPlanContext value={value}>{children}</RoomPlanContext>;
 }

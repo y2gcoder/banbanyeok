@@ -12,10 +12,10 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     await pickStation(page, "내 출발역", "강남", /^강남\s?2호선/);
   });
   // 공유 번호는 방 미리보기 응답으로 온다. 응답을 붙잡아 두면 응답 전 복사(기본 링크)와 응답 뒤 복사(버전 링크)를 차례로 본다.
-  const previewRequested = Promise.withResolvers();
+  let previewRequested = false;
   const releasePreview = Promise.withResolvers();
   const holdPreview = async (route) => {
-    previewRequested.resolve();
+    previewRequested = true;
     await releasePreview.promise;
     await route.continue();
   };
@@ -37,7 +37,7 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   };
 
   await step("host-copies-invite-link", async () => {
-    await previewRequested.promise;
+    await expect.poll(() => previewRequested, { message: "방 화면이 미리보기를 요청한다", timeout: 10_000 }).toBe(true);
     await page.getByRole("button", { name: "링크 복사" }).click();
     await expect(page.getByRole("button", { name: "링크 복사됨" })).toBeVisible();
     await expect.poll(clipboard, { message: "미리보기 응답 전에는 기본 초대 링크" }).toBe(page.url());
