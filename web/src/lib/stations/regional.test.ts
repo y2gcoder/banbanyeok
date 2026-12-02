@@ -80,3 +80,20 @@ describe("권역이 둘인 인덱스", () => {
     expect(compareDataVersions("20261126.1", "20261126.1")).toBe(0);
   });
 });
+
+describe("후보 비교 방의 후보 고르기(#286)", () => {
+  const meetingScope = (region: "capital" | "busan", taken: string[] = []) =>
+    ({ region, slot: "saturday-day", meeting: true, taken }) as const;
+
+  it("만날 역만 고를 수 있고, 출발역의 구분 규칙 대신 권역과 이미 고른 후보를 본다", () => {
+    const station = stationByCode("002");
+    const notMeeting = stationByCode("001");
+    if (!station || !notMeeting) throw new Error("픽스처 역 없음");
+    expect(station.meeting).toBe(true);
+    expect(notMeeting.meeting).toBe(false);
+    expect(blockedReason(station, meetingScope("capital"))).toBeNull();
+    expect(blockedReason(notMeeting, meetingScope("capital"))).toBe("이 역은 아직 비교할 수 없어요");
+    expect(blockedReason(station, meetingScope("capital", ["002"]))).toBe("이미 고른 후보예요");
+    expect(blockedReason(station, meetingScope("busan"))).toBe("수도권 역이에요");
+  });
+});

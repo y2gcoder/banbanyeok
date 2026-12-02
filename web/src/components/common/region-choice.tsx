@@ -73,7 +73,16 @@ export function useRegionChoice({ picked, clear }: { picked: boolean; clear: () 
  * "어디서 만나요? 수도권 | 부산권"(#180). 권역이 하나뿐인 데이터에서는 그리지 않는다. 고른 출발역이 있는데 바꾸려 하면 그 자리에서
  * 지워도 되는지 묻는다(역 칸의 "부산권으로 바꾸기"도 같은 질문으로 온다).
  */
-export function RegionPicker({ id, choice }: { id: string; choice: RegionChoice }) {
+/** `picked`는 권역을 바꾸면 지워지는 것(목적격 조사까지): "출발역을", 후보 비교 폼은 "출발역과 후보를"·"후보를". */
+export function RegionPicker({
+  id,
+  choice,
+  picked = "출발역을",
+}: {
+  id: string;
+  choice: RegionChoice;
+  picked?: string;
+}) {
   const questionRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (choice.asking === null) return;
@@ -107,7 +116,7 @@ export function RegionPicker({ id, choice }: { id: string; choice: RegionChoice 
       {choice.asking !== null ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rule-strong bg-surface p-3">
           <p ref={questionRef} tabIndex={-1} className="text-[14px] text-ink">
-            고른 출발역을 지우고 {regionName(choice.asking)}으로 바꿀까요?
+            {`고른 ${picked} 지우고 ${regionName(choice.asking)}으로 바꿀까요?`}
           </p>
           <Button type="button" onClick={choice.confirm} className="h-11 px-3 text-[14px] font-bold">
             바꾸기

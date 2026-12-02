@@ -29,6 +29,8 @@ public class RecommendRequest(
     public val time: TimeBasis = TimeBasis.of(TimeSlot.DEFAULT),
     /** [time]의 요일 종류를 믿을 수 있는가. 막차 시각은 [DayCertainty.KNOWN]일 때만 낸다. */
     public val dayCertainty: DayCertainty = DayCertainty.KNOWN,
+    /** 후보 비교에 사용할 역들. 모두 사용할 수 없으면 빈 목록, 일반 추천이면 null. */
+    public val candidateCodes: List<String>? = null,
 )
 
 /** 한 사람이 후보 역까지 가는 시간과 환승 횟수. */
@@ -86,6 +88,20 @@ public data class Recommendation(
  * [times]는 요청 참가자 순서이고 [Recommendation]의 후보 시간과 같은 행렬(같은 데이터 버전·같은 구분의 od)에서 꺼낸 값이다.
  */
 public data class MapMiddle(
+    public val stationCode: String,
+    public val stationName: String,
+    public val times: List<ParticipantTime>,
+)
+
+/** 참가자 중 자리에 갈 수 없는 사람이 있는 선택 후보. 시간의 null 칸은 도달 불가다. */
+public data class PartialCandidate(
+    public val stationCode: String,
+    public val stationName: String,
+    public val times: List<ParticipantTime?>,
+)
+
+/** 방장이 고른 후보 밖의 전체 공평 1위. */
+public data class OutsideCandidate(
     public val stationCode: String,
     public val stationName: String,
     public val times: List<ParticipantTime>,

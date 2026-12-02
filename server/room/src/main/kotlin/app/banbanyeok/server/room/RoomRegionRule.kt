@@ -16,5 +16,12 @@ public class RoomRegionRule(
         if (regionFor(code) != room.region) mismatch()
     }
 
+    internal fun requireMeetingMatch(
+        region: StationRegion,
+        code: String,
+    ) {
+        if (stations.meetingRegionOf(code) != region) mismatch()
+    }
+
     private fun mismatch(): Nothing = throw RoomException(RoomError.REGION_MISMATCH, "방과 추천은 한 권역 안에서 계산합니다")
 }

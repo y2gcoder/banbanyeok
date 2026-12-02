@@ -7,6 +7,7 @@ public enum class RoomError(
     public val kind: ErrorKind,
 ) {
     INVALID_STATION(ErrorKind.INVALID),
+    INVALID_CANDIDATES(ErrorKind.INVALID),
     REGION_MISMATCH(ErrorKind.INVALID),
     INVALID_NICKNAME(ErrorKind.INVALID),
     INVALID_MEETING_DATE(ErrorKind.INVALID),
@@ -36,6 +37,7 @@ public enum class RoomError(
 
     /** 방을 만들 때 대상을 뽑기로 정한 방이 아니다. */
     DRAW_NOT_AVAILABLE(ErrorKind.CONFLICT),
+    NOT_AVAILABLE_FOR_CANDIDATE_ROOM(ErrorKind.CONFLICT),
 
     /** 뽑기 대상(방에 있는 참가자)이 2명 미만이다. */
     NOT_ENOUGH_DRAW_CANDIDATES(ErrorKind.CONFLICT),

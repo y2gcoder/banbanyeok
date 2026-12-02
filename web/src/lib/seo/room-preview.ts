@@ -6,8 +6,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { getRoomPreview } from "@/lib/api/rooms";
 import type { RoomPreview } from "@/lib/api/types";
-import { roomShareCopy } from "@/lib/room/share-copy";
-import { roomImagePath } from "@/lib/room/share-link";
+import { roomPreviewImagePath, roomShareCopy } from "@/lib/room/share-copy";
 import { roomLinkMetadata, roomPreviewMetadata } from "./metadata";
 
 const PREVIEW_TIMEOUT_MS = 3000;
@@ -31,10 +30,5 @@ export const loadRoomPreview = cache(fetchPreview);
 export async function roomShareMetadata(roomId: string, sv: number): Promise<Metadata> {
   const preview = await loadRoomPreview(roomId, undefined);
   if (!preview || sv > preview.room.shareVersion) return roomLinkMetadata();
-  const copy = roomShareCopy(preview);
-  const image =
-    copy.card && preview.stage !== "collecting"
-      ? roomImagePath(roomId, preview.room.shareVersion, preview.dataVersion)
-      : null;
-  return roomPreviewMetadata(copy, image);
+  return roomPreviewMetadata(roomShareCopy(preview), roomPreviewImagePath(roomId, preview));
 }

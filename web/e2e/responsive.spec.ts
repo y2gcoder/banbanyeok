@@ -225,7 +225,7 @@ test.describe("접힘 ↔ 펼침 전환: 실행 중에 화면 크기가 바뀌�
       await expect(page.getByRole("textbox", { name: "3번째 사람 이름(선택)" })).toHaveValue("지연");
       expect(await horizontalOverflow(page)).toEqual([]);
       const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-      const tabs = await page.getByRole("tablist", { name: "출발역 입력 방식" }).boundingBox();
+      const tabs = await page.getByRole("tablist", { name: "방 만드는 방식" }).boundingBox();
       expect(tabs?.y).toBeGreaterThanOrEqual((heading?.y ?? 0) + (heading?.height ?? 0));
     }
     expect(await isWide(page)).toBe(true);

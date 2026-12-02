@@ -16,6 +16,8 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withTimeout
@@ -27,6 +29,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Clock
 import java.time.Duration
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 private const val ROOMS = "/v1/rooms"
 private const val DRAW_ROOMS = "/v1/draw-rooms"
@@ -35,29 +39,75 @@ private const val RECOVERY_KEY = "recovery-key-of-the-creating-browser-0001"
 private const val HOST_INPUT = """{"mode":"fair","host":{"originCode":"03v"}}"""
 private const val GUEST_INPUT = """{"originCode":"130"}"""
 
+/**
+ * [during] 안에서 띄운 코루틴은 [release] 전까지 시작하지 않고 쥐고 있는 디스패처. 서버 시작처럼 그 밖에서 오는 일은
+ * [next]로 바로 넘긴다.
+ */
+private class HeldLaunches(
+    private val next: CoroutineDispatcher = Dispatchers.Default,
+) : CoroutineDispatcher() {
+    private val holding = ThreadLocal.withInitial { false }
+    private val held = mutableListOf<Runnable>()
+
+    val count: Int
+        @Synchronized get() = held.size
+
+    fun during(block: () -> Unit) {
+        holding.set(true)
+        try {
+            block()
+        } finally {
+            holding.set(false)
+        }
+    }
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        if (!hold(block)) next.dispatch(context, block)
+    }
+
+    @Synchronized
+    private fun hold(block: Runnable): Boolean = holding.get() && held.add(block)
+
+    fun release() {
+        val pending = synchronized(this) { held.toList().also { held.clear() } }
+        pending.forEach { next.dispatch(EmptyCoroutineContext, it) }
+    }
+}
+
 private fun withRoomApi(
     counter: DailyCounter = DailyCounter {},
     room: RouteRoom = RouteRoom("130"),
     idempotency: IdempotencyCache = IdempotencyCache(),
+    moduleLaunches: HeldLaunches? = null,
     block: suspend HttpClient.() -> Unit,
 ) {
     testApplication {
+        if (moduleLaunches != null) serverConfig { parentCoroutineContext += moduleLaunches }
         application {
-            apiModule(
-                testConfig(mapOf("RATE_LIMIT_ENABLED" to "false")),
-                apiServices(
-                    room.fixture.anonService,
-                    room.fixture.service,
-                    room.results,
-                    room.recommendation,
-                    DevArtifacts.directory,
-                    counter = counter,
-                ),
-                room.fixture.clock,
-                idempotency,
-            )
+            fun install() =
+                apiModule(
+                    testConfig(mapOf("RATE_LIMIT_ENABLED" to "false")),
+                    apiServices(
+                        room.fixture.anonService,
+                        room.fixture.service,
+                        room.results,
+                        room.recommendation,
+                        DevArtifacts.directory,
+                        counter = counter,
+                    ),
+                    room.fixture.clock,
+                    idempotency,
+                )
+            moduleLaunches?.during(::install) ?: install()
         }
-        client.block()
+        try {
+            client.block()
+        } finally {
+            moduleLaunches?.release()
+        }
     }
 }
 
@@ -114,8 +164,11 @@ class RoomIdempotencyHttpTest :
             it("drops expired responses before handling any request, including a health check") {
                 val time = ManualNanoTime()
                 val cache = IdempotencyCache(time)
-                withRoomApi(idempotency = cache) {
+                // apiModule이 띄우는 정리 루프를 시작하지 못하게 쥐고 있어야, 지워지는 것이 요청 처리 전의 정리 덕분임이 드러난다.
+                val loop = HeldLaunches()
+                withRoomApi(idempotency = cache, moduleLaunches = loop) {
                     createRoom().status shouldBe HttpStatusCode.Created
+                    loop.count shouldBe 1
                     time.advance(Duration.ofMinutes(10).minusNanos(1))
                     get("/healthz").status shouldBe HttpStatusCode.OK
                     cache.size shouldBe 1
@@ -123,6 +176,7 @@ class RoomIdempotencyHttpTest :
                     time.advance(Duration.ofNanos(1))
                     get("/healthz").status shouldBe HttpStatusCode.OK
                     cache.size shouldBe 0
+                    loop.count shouldBe 1
                 }
             }
 

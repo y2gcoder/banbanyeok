@@ -204,6 +204,9 @@ public interface StationCatalog {
 
     /** 만날 역(od 후보 축)으로 쓸 수 있는 코드. 출발역 축과 다르다. [canonical]을 거친 코드로 묻는다. */
     public fun isMeetingStation(code: String): Boolean
+
+    /** 만날 역의 권역. 출발역 축과 다른 만날 역도 조회할 수 있다. */
+    public fun meetingRegionOf(code: String): StationRegion? = regionOf(code)
 }
 
 /** ID와 토큰 생성. 테스트는 결정적인 구현을 쓴다. */
