@@ -166,6 +166,31 @@ describe("후보 비교: 방의 구분에 계산할 수 없는 역(시간표 준
     await user.click(screen.getByRole("button", { name: "부산권" }));
   }
 
+  async function prepareTimeRemoval(blockedStation: Station, ...openStations: Station[]) {
+    createCandidateRoom.mockResolvedValue({
+      roomId: "qt7yvmsht3",
+      hostToken: "h",
+      participantToken: "p",
+      participantId: "x",
+      roomHash: "abc",
+    });
+    const user = userEvent.setup();
+    renderForm();
+    await inBusan(user);
+    const origin = open.find((s) => s.supported);
+    if (!origin) throw new Error("토요일에 고를 수 있는 부산권 출발역이 없다");
+    await user.type(screen.getByRole("combobox", { name: "내 출발역" }), origin.name);
+    const hostOption = screen.getAllByRole("option").find((o) => within(o).queryByText(origin.name, { exact: true }));
+    if (!hostOption) throw new Error("출발역 항목 없음");
+    await user.click(hostOption);
+    // 토요일 01:00은 금요일 운행일의 밤이라 토요일에 계산되지 않는 역도 고를 수 있다.
+    await user.click(screen.getByRole("button", { name: "+ 정확한 시각 넣기" }));
+    fireEvent.change(screen.getByLabelText("시각"), { target: { value: "01:00" } });
+    await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
+    for (const station of [blockedStation, ...openStations]) await addCandidate(user, station.name);
+    return user;
+  }
+
   it.runIf(blocked && open.length >= 2)("토요일이면 그 역은 흐리게 보이고 이유가 읽히며 고를 수 없다", async () => {
     if (!blocked) return;
     const user = userEvent.setup();
@@ -256,28 +281,7 @@ describe("후보 비교: 방의 구분에 계산할 수 없는 역(시간표 준
     "정확한 시각 빼기를 묻고 취소하면 시각 칸과 값이 그대로이고 그 시각으로 보낸다(Codex 리뷰 2)",
     async () => {
       if (!blocked || !open[0]) return;
-      createCandidateRoom.mockResolvedValue({
-        roomId: "qt7yvmsht3",
-        hostToken: "h",
-        participantToken: "p",
-        participantId: "x",
-        roomHash: "abc",
-      });
-      const user = userEvent.setup();
-      renderForm();
-      await inBusan(user);
-      const origin = busanMeeting.find((s) => s.supported && saturday(s) === null);
-      if (!origin) return;
-      await user.type(screen.getByRole("combobox", { name: "내 출발역" }), origin.name);
-      const hostOption = screen.getAllByRole("option").find((o) => within(o).queryByText(origin.name, { exact: true }));
-      if (!hostOption) throw new Error("출발역 항목 없음");
-      await user.click(hostOption);
-      // 토요일 01:00은 금요일 운행일의 밤이라 토요일에 계산되지 않는 역도 고를 수 있다.
-      await user.click(screen.getByRole("button", { name: "+ 정확한 시각 넣기" }));
-      fireEvent.change(screen.getByLabelText("시각"), { target: { value: "01:00" } });
-      await user.click(screen.getByRole("radio", { name: /^이번 토요일/ }));
-      await addCandidate(user, blocked.name);
-      await addCandidate(user, open[0].name);
+      const user = await prepareTimeRemoval(blocked, open[0]);
       await user.click(screen.getByRole("button", { name: "정확한 시각 빼기" }));
       expect(screen.getByText(/후보에서 빠져요/)).toHaveTextContent(blocked.name);
       await user.click(screen.getByRole("button", { name: "취소" }));
@@ -289,6 +293,34 @@ describe("후보 비교: 방의 구분에 계산할 수 없는 역(시간표 준
       await waitFor(() => expect(createCandidateRoom).toHaveBeenCalledTimes(1));
       expect(createCandidateRoom.mock.calls[0]?.[0]).toMatchObject({ meetingTime: "01:00" });
       expect(createCandidateRoom.mock.calls[0]?.[0].candidates).toContain(blocked.code);
+    },
+  );
+
+  it.runIf(blocked && open.length >= 2)(
+    "정확한 시각 빼기를 승인하면 시각 칸이 닫히고 초점이 토글로 돌아오며 시각 없이 남은 후보로 방을 만든다",
+    async () => {
+      const [first, second] = open;
+      if (!blocked || !first || !second) return;
+      const user = await prepareTimeRemoval(blocked, first, second);
+      await user.click(screen.getByRole("button", { name: "정확한 시각 빼기" }));
+      const question = screen.getByText(/후보에서 빠져요/);
+      expect(question).toHaveTextContent(blocked.name);
+      await user.click(screen.getByRole("button", { name: "바꾸기" }));
+
+      expect(question).not.toBeInTheDocument();
+      const toggle = screen.getByRole("button", { name: "+ 정확한 시각 넣기" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(toggle).toHaveFocus();
+      const time = screen.getByLabelText("시각");
+      expect(time).not.toBeVisible();
+      expect(time).toHaveValue("");
+      expect(screen.getByRole("list", { name: "고른 후보" })).not.toHaveTextContent(blocked.name);
+
+      await user.click(screen.getByRole("button", { name: "방 만들기" }));
+      await waitFor(() => expect(createCandidateRoom).toHaveBeenCalledTimes(1));
+      const request = createCandidateRoom.mock.calls[0]?.[0];
+      expect(request).toMatchObject({ candidates: [first.code, second.code] });
+      expect(request.meetingTime ?? "").toBe("");
     },
   );
 
