@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { LOCAL_ORIGIN, PRODUCTION_ORIGIN } from "./e2e-analytics/analytics-fixture";
 
 /**
  * 통계를 **켠** 빌드의 e2e: 동의(옵트인)·거부·철회·DNT/GPC와 실제 전송 내용. 카카오톡 공유 API도 켠다(kakao-share.spec.ts). 가짜 키·EU 호스트로 빌드하고, PostHog로 가는 요청은
@@ -16,9 +17,15 @@ export default defineConfig({
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: "playwright-report-analytics" }]]
     : "list",
-  use: { baseURL: `http://127.0.0.1:${webPort}`, locale: "ko-KR", trace: "retain-on-failure" },
+  use: { baseURL: PRODUCTION_ORIGIN, locale: "ko-KR", trace: "retain-on-failure" },
   projects: [
     { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
+    {
+      name: "desktop-chrome",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /enabled\.spec\.ts$/,
+      grep: /@traffic-exclusion/,
+    },
     // E2E_WEBKIT=1일 때만: 줄바꿈 spec 하나를 WebKit(Playwright 내장)에서도 돌린다. CI는 chromium만 내려받으므로 기본은 끈다.
     ...(process.env.E2E_WEBKIT
       ? [{ name: "mobile-safari", testMatch: /open-paren\.spec\.ts/, use: { ...devices["iPhone 15"] } }]
@@ -35,14 +42,14 @@ export default defineConfig({
       command: `pnpm build && pnpm start --hostname 127.0.0.1 --port ${webPort}`,
       env: {
         API_ORIGIN: apiOrigin,
-        SITE_URL: `http://127.0.0.1:${webPort}`,
+        SITE_URL: PRODUCTION_ORIGIN,
         // 가짜 프로젝트 토큰(형식만 맞음). 요청은 아래 spec이 가로채므로 실제 PostHog에는 닿지 않는다.
         NEXT_PUBLIC_POSTHOG_KEY: "phc_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
         NEXT_PUBLIC_POSTHOG_HOST: "https://eu.i.posthog.com",
         // 가짜 카카오 JavaScript 키(형식만 맞음). 카카오로 가는 공유 요청은 e2e-analytics/kakao-share.spec.ts가 가로챈다.
         NEXT_PUBLIC_KAKAO_JS_KEY: "a".repeat(32),
       },
-      url: `http://127.0.0.1:${webPort}/`,
+      url: `${LOCAL_ORIGIN}/`,
       timeout: 240_000,
       reuseExistingServer: false,
     },

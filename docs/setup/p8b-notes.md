@@ -124,7 +124,9 @@ P5 대비(11,107 / 2,374 KiB) +166 KiB(gzip)는 프록시 진입점·보안 헤�
 
 ## 6. 통계(PostHog) 실제 배포 확인
 
-`LIVE_POSTHOG=1 REAL_WEB_URL=https://banbanyeok.app pnpm exec playwright test --config playwright.real.config.ts live-analytics`(`web/e2e-real/live-analytics.spec.ts`, 환경 변수가 없으면 건너뜀):
+`DEPLOYED_ANALYTICS_SMOKE=1 REAL_WEB_URL=https://banbanyeok.app pnpm --filter web e2e:real live-analytics`(`web/e2e-real/live-analytics.spec.ts`, 환경 변수가 없으면 건너뜀). #294부터 PostHog 요청은 Playwright가 가로채 로컬 응답을 주고 이벤트 이름만 확인한다.
+
+P8b 당시 실제 수집까지 확인한 결과는 다음과 같다.
 
 - 동의 전(배너만 보이고 5초 대기): PostHog로 가는 요청 **0건**, `ph_*`·`bby.analytics.seen` 저장 없음.
 - 두 항목 동의 뒤: 요청은 `POST https://us.i.posthog.com/e/` 하나, 응답 200, 이벤트 이름 `analytics_consent_changed`.

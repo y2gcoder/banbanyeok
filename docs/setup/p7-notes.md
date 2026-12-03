@@ -20,9 +20,24 @@
 | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com`(US) 또는 `https://eu.i.posthog.com`(EU)만 허용. 키만 있고 호스트가 없거나 다르면 **꺼 둔다**(리전을 추측하지 않는다) |
 | `NEXT_PUBLIC_APP_VERSION` | 선택. 공통 속성 `app_version`(예: 커밋 해시). 없으면 `dev` |
 
-- 로컬: `web/.env.local`에 둔다(gitignore). 키가 없으면 꺼진 상태로 개발한다.
+- 브라우저의 출처가 `https://banbanyeok.app`인 운영 빌드에서만 수집한다(#294). 개발·로컬·미리보기에서는 키와 기존 동의가 있어도 SDK를 불러오지 않는다.
 - 배포(Cloudflare): 빌드 환경 변수에 위 값을 넣는다. 토큰은 비밀이 아니므로 1Password·Secret Manager가 필요 없다(`.env.tpl`의 규칙과 같다).
 - 리전(US/EU)은 사용자 결정이다(accounts.md "S0에서 결정"). 국외 이전 고지는 L1 개인정보처리방침과 함께 확인해야 한다.
+
+### 운영자 브라우저 제외 (#294)
+
+1. 배포 후 사용하는 브라우저 프로필마다 [제외 주소](https://banbanyeok.app/#internal-analytics=off)를 한 번 연다. 배포 전부터 열어 둔 탭은 새로고침하거나 닫는다.
+2. 저장 후 주소에서 `#internal-analytics=off`가 사라진다. 개발자 도구의 로컬 저장소에서 `bby.analytics.internal-off` 값이 `1`인지 보고, 통계가 발생하는 기능을 써도 Network에 PostHog 요청이 없는지 확인한다.
+3. [복원 주소](https://banbanyeok.app/#internal-analytics=on)를 열면 표시가 지워진다. 기존 동의 두 항목이 유효하고 DNT·GPC가 꺼져 있을 때부터 다시 수집한다. 새 프로필·인앱 브라우저·시크릿 창을 쓰거나 사이트 데이터를 지웠다면 제외를 다시 설정한다.
+
+제외 기능은 브라우저에 식별자 없는 중지 표시 하나를 둔다. 제외를 켤 때 기존 통계 식별자가 기기에서 지워지므로, 과거 이벤트를 필터링하려면 먼저 `/privacy`의 ‘통계 설정’에서 자신의 식별자를 확인한다. 제외 전에 수집됐거나 SDK 전송 대기열에 들어간 이벤트는 아래 조회 필터로 다룬다. #221의 자체 합계는 기존 서버 요청에서 날짜·기능별 건수만 센다. 운영자 요청도 포함하며, 브라우저의 제외 상태는 서버에 보내지 않는다.
+
+### PostHog 기본 필터 제안 (#294)
+
+- 운영 프로젝트의 **Filter out internal and test users** 규칙에는 이벤트 속성 **Host**(`$host`)가 정확히 `banbanyeok.app`인 이벤트만 포함한다. `www`, 로컬·미리보기 호스트와 호스트 값이 없는 이벤트는 운영 웹 지표에서 제외한다. [PostHog 기본 이벤트 속성](https://posthog.com/docs/data/events#default-properties)
+- 기존 이벤트는 운영자나 테스터 본인이 `/privacy`에서 확인한 **Distinct ID**만 정확히 일치할 때 제외한다. 앱은 이메일이나 사람 프로필을 수집하지 않는다. ID 목록은 운영 설정에서 관리하고 저장소·공개 이슈에 올리지 않는다. 확인되지 않은 ID는 그대로 집계한다.
+- 프로젝트 설정에서 새 인사이트에 내부·테스트 제외가 기본 적용되도록 설정한다. 기존 인사이트와 대시보드 타일은 해당 필터가 켜져 있는지 확인한다. [PostHog 테스트 사용자 필터](https://posthog.com/tutorials/multiple-environments#filtering-internal-and-test-users)
+- 주간 리포트의 raw HogQL에는 프로젝트 토글이 자동으로 들어간다고 가정하지 말고 각 이벤트 조회에 같은 조건을 명시한다. 예를 들어 `WHERE properties.$host = 'banbanyeok.app' AND distinct_id NOT IN ('<확인한 ID>')`를 적용한다. 확인된 ID가 없으면 ID 조건은 생략한다. 저장된 차트와 주간 SQL에서 같은 기간을 놓고 필터 전후를 비교해, 확인된 ID와 비운영 호스트만 빠졌는지 확인한다. [PostHog SQL 필터](https://posthog.com/docs/sql#sql-insights)
 
 ## 개인정보 최소화 (적용한 설정)
 

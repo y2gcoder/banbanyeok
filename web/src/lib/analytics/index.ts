@@ -13,10 +13,11 @@ import {
   consentState,
   readChoice,
   readScopes,
-  subscribeConsent,
+  subscribeConsent as subscribeStoredConsent,
   writeChoice,
 } from "./consent";
 import type { EventProperties } from "./events.gen";
+import { applyInternalAnalyticsCommand, INTERNAL_ANALYTICS_KEY, isInternalAnalyticsExcluded } from "./internal";
 import { type RoomRef, roomHashProperty } from "./room";
 import { createTracker, type PostHogClient } from "./tracker";
 import {
@@ -29,13 +30,19 @@ import {
 } from "./visit";
 
 const READY = "bby:analytics-ready";
+const INTERNAL_CHANGED = "bby:analytics-internal";
 
-const config = publicAnalyticsConfig();
+const config =
+  process.env.NODE_ENV === "production" &&
+  typeof window !== "undefined" &&
+  window.location.origin === "https://banbanyeok.app"
+    ? publicAnalyticsConfig()
+    : null;
 
 const tracker = createTracker({
   config,
   appVersion: appVersion(),
-  declined: trackingDeclined,
+  declined: () => trackingDeclined() || isInternalAnalyticsExcluded(),
   consented: () => readChoice() === "granted",
   clearStorage: clearAnalyticsStorage,
   onReady: () => window.dispatchEvent(new Event(READY)),
@@ -52,31 +59,48 @@ const tracker = createTracker({
   },
 });
 
-// 동의 상태가 바뀌면(이 탭의 버튼·다른 탭) 철회를 즉시 반영한다. 동의로 바뀌면 그때 시작한다(동의 이벤트도 곧 나간다).
-if (typeof window !== "undefined") {
+function applyInternalCommand() {
+  if (applyInternalAnalyticsCommand()) window.dispatchEvent(new Event(INTERNAL_CHANGED));
+}
+
+if (config) {
   subscribeConsent(() => {
-    if (readChoice() !== "granted") tracker.revoke();
+    if (isInternalAnalyticsExcluded() || readChoice() !== "granted") tracker.revoke();
     else tracker.start();
   });
+  window.addEventListener("hashchange", applyInternalCommand);
 }
 
 /**
  * 페이지를 열 때(Providers) 부른다. 이미 동의한 기기면 PostHog를 불러와 오류 추적·웹 바이탈을 시작하고, 아니면 아무것도 하지 않는다.
  */
 export function startAnalytics(): void {
+  if (config) applyInternalCommand();
   tracker.start();
 }
 
-/** 이 빌드가 통계를 모으는 설정인지(키·호스트가 있음). 아니면 동의를 묻지 않는다. */
-const analyticsAvailable = config !== null;
-
 /** 화면용 동의 상태. 브라우저에서만 의미가 있다(서버 렌더링에서는 부르지 않는다). */
 export function currentConsentState(): ConsentState {
-  return consentState(analyticsAvailable, trackingDeclined());
+  const declined = trackingDeclined();
+  if (config && !declined && isInternalAnalyticsExcluded()) return "internal-excluded";
+  return consentState(config !== null, declined);
 }
 
 export { type RoomRef, roomHashProperty, secondsSinceRoomCreated } from "./room";
-export { subscribeConsent };
+
+export function subscribeConsent(onChange: () => void): () => void {
+  const off = subscribeStoredConsent(onChange);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === INTERNAL_ANALYTICS_KEY) onChange();
+  };
+  window.addEventListener(INTERNAL_CHANGED, onChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    off();
+    window.removeEventListener(INTERNAL_CHANGED, onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
 /** 이 브라우저의 통계 식별자(화면 표시 전용, 어디에도 보내지 않는다). 없으면 null. */
 export const currentAnalyticsId = readAnalyticsId;

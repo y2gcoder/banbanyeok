@@ -95,7 +95,7 @@ export function posthogOptions(
     respect_dnt: true,
     // SDK가 자동으로 붙이는 속성 중 가장 식별력이 큰 원문 사용자 에이전트는 보내지 않는다($browser·$os 같은 분류는 남는다).
     property_denylist: ["$raw_user_agent"],
-    before_send: (result) => redactCapture(result, context),
+    before_send: (result) => (webVitals || result?.event !== "$web_vitals" ? redactCapture(result, context) : null),
   };
 }
 
@@ -193,6 +193,8 @@ export function createTracker(deps: TrackerDeps): Tracker {
     revoke() {
       generation += 1;
       queue.length = 0;
+      // 이 페이지에서 다시 켜도 중지 중에 찍힌 웹 바이탈은 보내지 않는다.
+      consentedAtOpen = false;
       if (client) {
         // 오류 처리기를 떼고 웹 바이탈을 끄고 저장을 멈춘 뒤 옵트아웃한다. 웹 바이탈 관찰자는 SDK가 떼지 못하므로, 이후 페이지를 떠날 때
         // 남은 수치를 비우더라도 저장소에 식별자를 다시 쓰거나 보내지 않게 한다(before_send도 막는다).

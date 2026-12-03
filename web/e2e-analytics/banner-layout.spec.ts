@@ -1,8 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { horizontalOverflow, smallInputFonts, smallTouchTargets } from "../e2e/support/layout";
 import { VIEWPORTS } from "../e2e/support/viewports";
+import { test } from "./analytics-fixture";
 
 /**
  * 통계 동의 배너의 반응형 배치(U1). 배너는 통계 키가 있는 빌드에서만 뜨므로 이 설정(playwright.analytics.config.ts)에서 본다.

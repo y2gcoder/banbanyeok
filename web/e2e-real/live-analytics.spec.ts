@@ -1,12 +1,11 @@
 import { gunzipSync } from "node:zlib";
 import { expect, type Request, test } from "@playwright/test";
 
-// 실제 배포 주소에서의 통계 확인(REAL_WEB_URL + LIVE_POSTHOG=1일 때만 돈다. 로컬·CI의 e2e:real에서는 건너뛴다).
-// 동의 전에는 PostHog로 가는 요청이 0건이고, 동의 뒤에는 수집 주소로 이벤트가 나가 200을 받는지 본다. 이벤트 이름만 확인하고
-// 속성은 읽거나 출력하지 않는다. PostHog는 자동화 브라우저를 봇으로 보고 이벤트를 버리므로 봇 신호만 이 테스트 안에서 끈다.
-test.skip(!process.env.LIVE_POSTHOG, "LIVE_POSTHOG=1 일 때만 실제 PostHog로 한 건을 보낸다");
+// 배포된 앱의 동의 전후 요청을 본다. 수집 서버 요청은 브라우저에서 모두 가로챈다.
+test.skip(process.env.DEPLOYED_ANALYTICS_SMOKE !== "1", "정식 웹 주소에서 배포된 통계를 확인할 때만 실행한다");
 
-const POSTHOG = /^https:\/\/[a-z]+\.i\.posthog\.com\//;
+const COLLECT = "https://us.i.posthog.com/e/";
+const isPosthog = (url: URL) => url.hostname.endsWith(".posthog.com");
 
 function eventNames(request: Request): string[] {
   const body = request.postDataBuffer();
@@ -26,18 +25,15 @@ function eventNames(request: Request): string[] {
   return list.map((item) => item.event ?? "?");
 }
 
-test("동의 전 PostHog 요청 0건, 동의 뒤 이벤트가 PostHog US로 나간다", async ({ page, context }) => {
+test("배포된 앱에서 동의 뒤에만 PostHog 수집 요청을 만든다", async ({ page, context }) => {
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "webdriver", { get: () => false });
     Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
   });
+  await context.route(isPosthog, (route) => route.fulfill({ status: 200, json: {} }));
   const toPostHog: Request[] = [];
   page.on("request", (request) => {
-    if (POSTHOG.test(request.url())) toPostHog.push(request);
-  });
-  const responses: number[] = [];
-  page.on("response", (response) => {
-    if (POSTHOG.test(response.url())) responses.push(response.status());
+    if (isPosthog(new URL(request.url()))) toPostHog.push(request);
   });
 
   await page.goto("/");
@@ -55,12 +51,10 @@ test("동의 전 PostHog 요청 0건, 동의 뒤 이벤트가 PostHog US로 나�
   await banner.getByRole("button", { name: "동의하고 닫기" }).click();
 
   await expect.poll(() => toPostHog.length, { timeout: 20_000 }).toBeGreaterThan(0);
-  await expect.poll(() => responses.length, { timeout: 20_000 }).toBeGreaterThan(0);
   const urls = [...new Set(toPostHog.map((request) => `${request.method()} ${request.url().split("?")[0]}`))];
   const names = toPostHog.flatMap(eventNames);
   test.info().annotations.push({ type: "posthog-requests", description: urls.join(", ") });
   test.info().annotations.push({ type: "posthog-events", description: names.join(", ") });
-  expect(urls).toEqual(["POST https://us.i.posthog.com/e/"]);
+  expect(urls).toEqual([`POST ${COLLECT}`]);
   expect(names).toContain("analytics_consent_changed");
-  expect(responses.every((status) => status === 200)).toBe(true);
 });
