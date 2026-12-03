@@ -16,7 +16,7 @@
 | 교통 권역 | 전국 산출물 한 벌에 M1 역 권역을 기록하고, 한 방·한 추천은 같은 권역으로 제한한다 | [ADR-0008](adr/0008-region-model.md) |
 | 공유 코어 | KMP `shared/{core,schema,links,api-client,app-logic,analytics}` | C3, 사용자 |
 | 서버 | Ktor + Cloud Run(서울, min 0) + Postgres | C3 |
-| 웹 | Next.js(App Router) on **Cloudflare Workers + OpenNext** (수익화 계획이 있어 Vercel Hobby의 비상업 제한을 피함). 인기 역 조합 SEO 페이지 + 링크별 동적 OG | C3, 사용자 |
+| 웹 | Next.js(App Router) on **Cloudflare Workers** (수익화 계획이 있어 Vercel Hobby의 비상업 제한을 피함). 운영 빌드는 OpenNext에서 vinext로 바꿨다([ADR-0015](adr/0015-vinext-worker-rollout.md)). 인기 역 조합 SEO 페이지 + 링크별 동적 OG | C3, 사용자 |
 | 출발역 숨기기 | **제공하지 않음**([ADR-0007](adr/0007-stop-new-hidden-origins.md), [ADR-0012](adr/0012-retire-hidden-origins-in-steps.md), #182). DB 열과 추천·웹의 옛 분기를 제거했다. HTTP에서 옛 클라이언트의 `hidden: false`와 생략을 받고, `hidden: true`는 `HIDE_NOT_AVAILABLE`로 거절하며, 응답의 `hidden`은 항상 false다. 방장이 대신 입력한 방의 공개 미리보기 가림은 [ADR-0011](adr/0011-host-entered-draw-room.md)을 따른다 | 사용자 |
 | 앱 | Android Compose → iOS SwiftUI. RN/Expo/Compose Multiplatform 아님 | 사용자 |
 | 홈·공유 방식 | 홈의 각자 입력과 방장이 입력은 방 ID로 합류한다. 기존 무상태 추천·공유 링크는 URL 상태(3자 base32 역 코드)로 동작한다 | [ADR-0013](adr/0013-home-room-flow.md), C3 |
