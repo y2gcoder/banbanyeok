@@ -1,5 +1,6 @@
 // The server can paint result controls before the router installs React's
 // event listeners. Keep the latest early intent for reversible result actions.
+// Each key must be unique on the page. An ambiguous key replays nothing rather than the wrong card.
 const captureEarlyResultClick = `(() => {
   const initialUrl = location.href;
   let pending;
@@ -19,8 +20,8 @@ const captureEarlyResultClick = `(() => {
     window.removeEventListener('click', capture, true);
     delete window.bbyFinishResultHydration;
     if (!pending || location.href !== initialUrl) return;
-    const button = main.querySelector('button[data-early-result-click="' + CSS.escape(pending) + '"]');
-    button?.click();
+    const buttons = main.querySelectorAll('button[data-early-result-click="' + CSS.escape(pending) + '"]');
+    if (buttons.length === 1) buttons[0].click();
   };
 })();`;
 
