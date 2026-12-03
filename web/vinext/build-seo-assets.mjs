@@ -46,7 +46,6 @@ try {
       await pairImage(request, { params: Promise.resolve(params) }),
     );
   }
-  await writeFile(join(output, "_headers"), "/_next/static/*\n  Cache-Control: public, max-age=31536000, immutable\n");
   process.stdout.write(`사이트맵과 정적 OG ${pairs.length + 1}장 생성\n`);
 } finally {
   await server.close();

@@ -27,11 +27,25 @@ function stamp(response: Response, version: string | undefined, asset: boolean):
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+const IMMUTABLE = "public, max-age=31536000, immutable";
+
+// 해시가 든 프레임워크 파일은 있으면 1년 캐시하고, 없으면(전환·롤백 사이의 옛 탭) 브라우저가 404를 기억하지 않게 한다.
+// 정적 자산 `_headers`는 상태를 가리지 않고 404에도 붙으므로 Worker가 응답 상태를 보고 정한다.
+async function frameworkAsset(request: Request, env: Cloudflare.Env): Promise<Response> {
+  const response = await env.ASSETS.fetch(request);
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", response.ok || response.status === 304 ? IMMUTABLE : "no-store");
+  const version = env.CF_VERSION_METADATA?.id;
+  if (version) headers.set("X-Banbanyeok-Worker-Version", version);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 export default {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext): Promise<Response> {
+    const asset = new URL(request.url);
+    if (/^\/(?:[^/]+\/)?_next\/static\//.test(asset.pathname)) return frameworkAsset(request, env);
     const redirect = canonicalRedirect(request, env.CANONICAL_HOST);
     if (redirect) return redirect;
-    const asset = new URL(request.url);
     if (
       asset.pathname === "/sitemap.xml" ||
       asset.pathname === "/opengraph-image" ||
@@ -50,6 +64,8 @@ export default {
     const response = await handler.fetch(request, env, ctx);
     const version = env.CF_VERSION_METADATA?.id;
     const contentType = response.headers.get("Content-Type")?.split(";", 1)[0]?.trim().toLowerCase();
-    return version && contentType === "text/html" ? stamp(response, version, false) : response;
+    return version && (contentType === "text/html" || contentType === "image/png")
+      ? stamp(response, version, false)
+      : response;
   },
 };
