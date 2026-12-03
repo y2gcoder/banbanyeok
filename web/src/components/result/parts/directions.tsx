@@ -166,7 +166,7 @@ export function Directions({
             if (next) choose();
           }}
         >
-          <PopoverTrigger className={chooseButton}>
+          <PopoverTrigger data-early-result-click="decide" className={chooseButton}>
             <CheckIcon aria-hidden="true" />이 역으로 정했어요
           </PopoverTrigger>
           <PopoverContent align="center" className="w-72 p-1.5">

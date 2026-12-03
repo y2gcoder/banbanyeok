@@ -21,5 +21,7 @@ export default defineConfig({
       testMatch: ["**/room-explicit-submit.spec.ts", "**/initial-room-input.spec.ts"],
       use: { ...devices["Desktop Safari"] },
     },
+    // 앱 스크립트를 모두 보류하면 WebKit은 스트리밍된 결과를 그리지 않아 결과 화면의 수화 전 탭은 데스크톱 Chromium에서 본다.
+    { name: "desktop-chrome", testMatch: ["**/result-decide.spec.ts"], use: { ...devices["Desktop Chrome"] } },
   ],
 });
