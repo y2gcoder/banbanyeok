@@ -2,8 +2,9 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2024"],
-    "types": ["node", "../.cloudflare/types/index.d.ts"]
+    "types": ["node"]
   },
+  "files": ["../.cloudflare/types/index.d.ts"],
   "include": ["../worker.ts", "./worker-assets.ts"],
   "exclude": []
 }
