@@ -133,6 +133,8 @@ class CandidateCheck(unittest.TestCase):
                 if ((self.path == PAIR and scenario == "html-empty")
                         or (self.path == "/" and scenario == "html-home-empty")):
                     content = "<main>Unexpected page</main>"
+                if self.path == PAIR and scenario == "html-unparseable-link":
+                    content += '<a href="https://[">외부</a>'
                 if self.path == PAIR and scenario == "html-title":
                     title_tag = "<title>Unexpected page</title>"
                 version = OLD if self.path == PAIR and (
@@ -248,6 +250,9 @@ class CandidateCheck(unittest.TestCase):
 
     def test_healthy_indexable_html_promotes(self):
         self.rollout("normal", True)
+
+    def test_unparseable_link_does_not_block_html_check(self):
+        self.rollout("html-unparseable-link", True)
 
     def test_noindex_without_site_url_or_api_still_promotes(self):
         self.rollout("no-api", True)
