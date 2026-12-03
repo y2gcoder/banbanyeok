@@ -177,12 +177,15 @@ fi
 fetch "$BASE_URL/favicon.ico"
 if [ "$status" = "200" ] && grep -qiE "content-type: image/(x-icon|vnd.microsoft.icon)" <<<"$headers"; then pass "/favicon.ico"; else bad "/favicon.ico status=$status"; fi
 fetch "$BASE_URL/manifest.webmanifest"
-if [ "$status" = "200" ] && grep -q '"display":"standalone"' <<<"$body" && grep -q '"start_url":"/"' <<<"$body"; then
+if [ "$status" = "200" ] && jq -e \
+  '.display == "standalone" and .start_url == "/" and
+   (.icons | type == "array" and length > 0) and
+   all(.icons[]; .src | type == "string" and startswith("/"))' <<<"$body" >/dev/null 2>&1; then
   pass "/manifest.webmanifest"
-  for icon in $(grep -oE '"src":"[^"]+"' <<<"$body" | sed -E 's/"src":"([^"]+)"/\1/'); do
+  while IFS= read -r icon; do
     fetch "$BASE_URL$icon"
     if [ "$status" = "200" ] && grep -qi "content-type: image/png" <<<"$headers"; then pass "매니페스트 아이콘 $icon"; else bad "매니페스트 아이콘 $icon status=$status"; fi
-  done
+  done < <(jq -r '.icons[].src' <<<"$body")
 else
   bad "/manifest.webmanifest status=$status"
 fi
@@ -256,6 +259,22 @@ if [ "${SERVER_CONNECTED:-0}" = "1" ] && [ -n "${pair_path:-}" ]; then
     if [ "$status" = "201" ] || [ "$status" = "200" ]; then pass "POST /rooms/{id}/participants(Origin 포함) → 참여"; else bad "참여 status=$status code=$(err_code)"; fi
     api GET "/api/v1/rooms/$room_id/result"
     if [ "$status" = "200" ] && grep -q '"candidates"' "$api_body"; then pass "GET /rooms/{id}/result → 후보 응답"; else bad "방 결과 status=$status code=$(err_code)"; fi
+    # 공유 링크(/r/<id>?sv=)의 og:image가 이 방의 그림 경로이고, 그 주소가 기본 그림(짧은 캐시)이 아닌 방 카드(하루 캐시)인지 본다.
+    api GET "/api/v1/rooms/$room_id/preview"
+    share_version="$(jq -r '.room.shareVersion // empty' "$api_body" 2>/dev/null)"
+    fetch "$BASE_URL/r/$room_id?sv=$share_version"
+    room_og="$(grep -oE '<meta property="og:image" content="[^"]*"' <<<"$body" | first | sed -E 's#.*content="##; s#"$##; s#&amp;#\&#g')"
+    room_og_path="/${room_og#*://*/}"
+    if [ "$status" = "200" ] && [[ "$share_version" =~ ^[0-9]+$ && "$room_og_path" == "/r/$room_id/og?"* ]]; then
+      fetch "$BASE_URL$room_og_path"
+      if [ "$status" = "200" ] && grep -qi "content-type: image/png" <<<"$headers" && grep -qi "cache-control: public, max-age=86400" <<<"$headers"; then
+        pass "방 미리보기 /r/{id}/og → 방 카드 image/png"
+      else
+        bad "방 미리보기 /r/{id}/og status=$status (방 카드가 아님)"
+      fi
+    else
+      bad "방 공유 링크 og:image가 방 그림이 아님 status=$status sv=${share_version:-없음}"
+    fi
     use_host_token=1 api DELETE "/api/v1/rooms/$room_id"
     if [ "$status" = "204" ]; then
       pass "DELETE /rooms/{id}(방장 토큰, Origin 포함) → 방 정리"

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { holdAppScripts } from "./hold-app-scripts";
 
 /**
  * B1: 결과 화면에서 모드 탭(공평하게 / 빨리 만나기 / 누구 쪽으로)을 바꾸면 결과가 나와야 한다. 실제 서버·산출물에 붙어
@@ -109,4 +110,25 @@ test("링크가 처음부터 빨리 만나기·누구 쪽으로여도 열린다"
   await expect(page.getByRole("article").first().getByText("1위")).toBeVisible();
   await page.goto("/result?v=1&o=k3a.ryf&m=p1");
   await expect(page.getByRole("article").first().getByText("1위")).toBeVisible();
+});
+
+test("모바일에서 결과가 보인 직후 처음 탭하면 수화 뒤 추천 요청을 보낸다", async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
+  const scripts = await holdAppScripts(page, baseURL);
+  try {
+    await page.goto("/result?v=1&o=k3a.ryf&m=f", { waitUntil: "commit" });
+    const tab = page.getByRole("tab", { name: "빨리 만나기" });
+    await scripts.held;
+    await expect(tab).toBeVisible();
+    const result = page.waitForResponse(
+      (response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/v1/recommend",
+    );
+    await tab.tap();
+    scripts.release();
+    expect((await result).status()).toBe(200);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/m=q$/);
+  } finally {
+    scripts.release();
+  }
 });

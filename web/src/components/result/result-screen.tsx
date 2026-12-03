@@ -28,6 +28,12 @@ import { DrawRoomDialog } from "./parts/draw-room-dialog";
 import { ModeTabs } from "./parts/mode-tabs";
 import { Notices } from "./parts/notices";
 
+declare global {
+  interface Window {
+    bbyFinishResultHydration?: (main: HTMLElement) => void;
+  }
+}
+
 export type ResultVariant = "creator" | "received";
 
 const searchParsers = { m: parseAsString, me: parseAsInteger };
@@ -78,6 +84,10 @@ export function ResultScreen({
   initialResponseMs?: number | undefined;
 }) {
   const panelId = useId();
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (main.current) window.bbyFinishResultHydration?.(main.current);
+  }, []);
   const [drawOpen, setDrawOpen] = useState(false);
   const [search, setSearch] = useQueryStates(searchParsers, { history: "replace", shallow: true, scroll: false });
   const count = initial.origins.length;
@@ -144,7 +154,7 @@ export function ResultScreen({
   const sender = first?.labelKind === "name" ? first.name : null;
 
   return (
-    <main className={RESULT_GRID}>
+    <main ref={main} className={RESULT_GRID}>
       {variant === "creator" ? (
         <nav className={SIDE}>
           <Link
@@ -223,6 +233,7 @@ export function ResultScreen({
           {canDraw ? (
             <button
               type="button"
+              data-early-result-click="draw"
               onClick={() => setDrawOpen(true)}
               className="mb-3 flex w-full flex-col gap-0.5 rounded-xl border border-rule-strong bg-surface px-4 py-3.5 text-left hover:border-ink"
             >

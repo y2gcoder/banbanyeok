@@ -166,7 +166,11 @@ export function Directions({
             if (next) choose();
           }}
         >
-          <PopoverTrigger className={chooseButton}>
+          <PopoverTrigger
+            // 후보마다 버튼이 있으므로 역 코드로 구분해야 수화 뒤 누른 카드의 버튼에 재생된다.
+            data-early-result-click={`decide-${candidate.stationCode}`}
+            className={chooseButton}
+          >
             <CheckIcon aria-hidden="true" />이 역으로 정했어요
           </PopoverTrigger>
           <PopoverContent align="center" className="w-72 p-1.5">

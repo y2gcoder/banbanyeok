@@ -193,6 +193,7 @@ export function TopCandidateCard({ candidate, choice, meIndex = null, mapMiddle 
       <Directions candidate={candidate} choice={choice} meIndex={meIndex} />
       <button
         type="button"
+        data-early-result-click="details"
         aria-expanded={open}
         aria-controls={detailId}
         onClick={() => setOpen((v) => !v)}

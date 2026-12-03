@@ -1,7 +1,7 @@
 /**
  * OG 이미지용 글꼴 바이트. 환경마다 읽는 곳이 다르다.
  *
- * - Cloudflare Workers(OpenNext): 글꼴은 Workers Static Assets(`public/fonts`)에 있고 `ASSETS` 바인딩으로 읽는다
+ * - Cloudflare Workers: 글꼴은 Workers Static Assets(`public/fonts`)에 있고 `ASSETS` 바인딩으로 읽는다
  *   (같은 Worker 안의 호출이라 외부 요청이 아니다).
  * - Node(빌드 때 정적 생성, `next dev`/`next start`): `public/fonts`를 파일로 읽는다.
  *
@@ -9,23 +9,15 @@
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { OG_FONT_FAMILY, OG_FONT_FILE } from "@/lib/copy/og-text";
 
-type AssetsBinding = { fetch(request: Request): Promise<Response> };
+import { fetchWorkerAsset } from "@/lib/seo/worker-assets";
 
 let cached: Promise<ArrayBuffer> | null = null;
 
 async function fromWorkerAssets(): Promise<ArrayBuffer | null> {
-  let assets: AssetsBinding | undefined;
-  try {
-    assets = (getCloudflareContext().env as { ASSETS?: AssetsBinding }).ASSETS;
-  } catch {
-    return null; // Workers 밖(Node)이다.
-  }
-  if (!assets) return null;
-  const response = await assets.fetch(new Request(`https://assets.invalid/fonts/${OG_FONT_FILE}`));
-  return response.ok ? response.arrayBuffer() : null;
+  const response = await fetchWorkerAsset("/fonts/" + OG_FONT_FILE);
+  return response?.ok ? response.arrayBuffer() : null;
 }
 
 async function fromFile(): Promise<ArrayBuffer> {

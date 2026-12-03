@@ -51,29 +51,25 @@ push(main) ─▶ plan ─┬─ 기본(서버 먼저):  deploy-server ─▶ de
 ## 2. 웹 자동 되돌리기
 
 ```
-deploy 잡:   빌드 → populateCache → [현재 Worker 버전 기록] → (배포 시작 표시) → wrangler deploy → (서버 데이터 대기) → 스모크 → (확인 완료 표시)
+deploy 잡:   빌드 → [직전 단독 100% 기록] → (배포 시작 표시) → 후보 업로드 → 0% 확인 → 100% 승격 → (서버 데이터 대기) → 스모크 → (확인 완료 표시)
 rollback 잡: deploy 잡이 끝난 뒤 always(). "배포 시작"은 있는데 "확인 완료"가 없으면 → 기록한 버전을 100%로 → 단독 100%인지 재확인
 ```
 
-- **복구 목표는 "직전 버전 100%"**다. 배포 직전에 트래픽을 받던 버전을 기록하고(나뉘어 있으면 경고하고 가장 큰 쪽), 되돌릴 때 그 버전 하나가 100%가 되게 한다(`wrangler rollback <id>`는 항상 100% 배포를 만든다). "이미 되돌려져 있음"으로 생략하는 것도, 되돌린 뒤 성공으로 보는 것도 **그 버전 단독 100%일 때만**이다. 60/40 같은 분할이 남아 있으면 실패다.
-- 기록 단계(`worker-version.sh current`)는 **배포 기록이 확실히 없을 때만** 빈 값으로 통과한다: 배포 목록이 비었거나(`has no deployments`) Worker가 아직 없음(API 404, `code: 10007`). 인증·권한(10000 등)·네트워크·JSON 형식 오류는 3회 재시도 뒤 **배포 전에** 멈춘다(아직 아무것도 바뀌지 않음). 형식은 versions가 비어 있지 않은 배열, 모든 id가 UUID, 비중 합이 100이어야 한다.
+- **복구 목표는 "직전 버전 100%"**다. 배포 직전에 트래픽을 단독으로 받던 버전을 기록하고, 되돌릴 때 그 버전 하나가 100%가 되게 한다(`wrangler rollback <id>`는 항상 100% 배포를 만든다). "이미 되돌려져 있음"으로 생략하는 것도, 되돌린 뒤 성공으로 보는 것도 **그 버전 단독 100%일 때만**이다. 60/40 같은 분할이 남아 있으면 실패다.
+- 기록 단계(`worker-version.sh current-single`)는 기존 Worker의 단독 100% 버전이 있을 때만 통과한다. 첫 배포, 분할 상태, 상태 조회·형식 오류는 배포 시작 전에 중단한다. 새 환경의 최초 연결은 별도의 운영 절차에서 준비한다.
 - 되돌리기(`worker-version.sh rollback <id>`): 상태 조회·`wrangler rollback`·사후 확인 모두 3회까지 재시도한다. **상태 조회가 끝내 실패해도 기록한 대상이 있으면 되돌리기를 시도**한다. 사후 확인을 못 읽거나 단독 100%가 아니면 실패로 남기고 직접 확인할 명령을 출력한다.
 - 되돌리는 경우: "배포 시작 표시" 뒤에 실패·**단계 시간 초과**·실행 취소로 끝나 "확인 완료"까지 못 간 모든 경우. 배포 단계에서 새 버전이 안 나갔으면 "이미 직전 버전 100%"를 보고 아무것도 하지 않는다. 사람이 실행을 취소해도 배포를 시작한 뒤라면 되돌린다(확인 안 된 버전을 남기지 않는다).
-- 되돌리지 않는 경우: ① 배포 시작 전의 실패·취소 ② 첫 배포(직전 버전 없음) ③ 스모크 뒤의 선택 단계(`measure`)가 실패했을 때.
-- **시간 예산**: rollback은 **별도 잡**(20분)이라 deploy 잡이 어떻게 끝나든 자기 시간 안에서 돈다. deploy 잡은 단계마다 timeout(설치 10·빌드 15·캐시 5·기록 3·배포 10·서버 데이터 대기 27·스모크 10분 등)을 두고 잡 제한(100분)을 그 합보다 크게 둬서, 시간 초과가 늘 "단계 실패"로 끝나고 잡 출력(직전 버전 id 등)이 rollback 잡에 넘어가게 했다. 서버 데이터 대기(`wait-data-version.sh`)는 요청 시간까지 포함한 **경과 시간**으로 25분 마감을 계산한다(마지막 요청까지 25분 20초 안).
+- 되돌리지 않는 경우: ① 배포 시작 전의 실패·취소 ② 스모크 뒤의 선택 단계(`measure`)가 실패했을 때.
+- **시간 예산**: rollback은 **별도 잡**(20분)이라 deploy 잡이 어떻게 끝나든 자기 시간 안에서 돈다. deploy 잡은 단계마다 timeout(설치 10·빌드 15·기록 3·배포 10·서버 데이터 대기 27·스모크 10분 등)을 두고 잡 제한(100분)을 그 합보다 크게 둬서, 시간 초과가 늘 "단계 실패"로 끝나고 잡 출력(직전 버전 id 등)이 rollback 잡에 넘어가게 했다. 서버 데이터 대기(`wait-data-version.sh`)는 요청 시간까지 포함한 **경과 시간**으로 25분 마감을 계산한다(마지막 요청까지 25분 20초 안).
 - 되돌려도 **서버 쪽은 그대로**다(서버는 자기 워크플로가 되돌린다). 서버 먼저 순서에서 웹이 실패하면 서버는 새 상태·웹은 옛 상태로 남고, 서버가 추가 위주라 옛 웹과 호환되는 것이 전제다(p8a-notes의 changeset 규칙). 웹 먼저 순서에서 웹이 실패하면 서버는 돌지 않는다. 어느 쪽이든 다음 push(또는 `targets=auto` 수동 실행)의 `plan`이 운영 커밋 기준으로 다시 배포한다.
 - Worker 버전은 코드·정적 자산·변수(`API_ORIGIN`·`CANONICAL_HOST`)·시크릿 스냅샷을 담는다. 되돌리면 그 버전의 값으로 돌아간다. 그 사이 `PROXY_SHARED_SECRET`이 바뀌었다면 wrangler가 확인을 요구한다(CI에서는 기본값으로 진행). 비밀을 바꾼 직후의 배포 실패는 사람이 확인한다.
-- 캐시: `web/open-next.config.ts`는 읽기 전용 Static Assets 증분 캐시를 쓰고 `web/wrangler.jsonc`의 바인딩은 ASSETS뿐이다. `populateCache`는 빌드 캐시를 배포할 assets 디렉터리로 복사하므로 버전마다 자기 자산에 들어 있고, 되돌릴 때 어긋날 공유 R2/KV 데이터가 없다.
+- 정적 자산과 사전 렌더링 응답은 vinext 빌드에 포함되며 Worker 버전마다 ASSETS로 읽는다. 공유 R2/KV 상태를 갱신하지 않는다.
 
-### 왜 `versions upload` → 미리보기 URL 스모크 → `versions deploy`가 아닌가
+### 0% 후보 확인
 
-이슈가 먼저 권한 방식은 이 Worker에 맞지 않아 **차선책(기록 → deploy → 스모크 → rollback)**을 골랐다.
+현재 100% 버전과 후보 0%를 함께 등록하고, 기존 정식 주소에 Cloudflare 버전 지정 헤더로 GET한다. 응답의 후보 버전 ID와 같은 빌드의 사이트맵·PNG 해시, API health, 홈과 대표 조합 HTML의 제목·본문·정식 canonical·색인 설정을 확인한다. 리디렉트는 따르지 않는다. 전파 지연이나 일시 404는 최대 18초까지 재검사한다. 승격 뒤의 기존 스모크와 별도 롤백은 계속 실행한다.
 
-- 미리보기 URL(`*.workers.dev`)로 오는 요청은 `CANONICAL_HOST`가 있으면 `worker.ts`의 `canonicalRedirect`가 정식 도메인으로 301 이동시킨다. 미리보기에서 스모크하려면 그 버전만 `CANONICAL_HOST`를 비우거나 Worker 코드에 우회 경로를 열어야 하고, 그러면 **스모크가 실제로 나갈 설정과 다른 것을 검사**하게 된다.
-- `wrangler versions upload`에는 `--domain`(정식·www 도메인 연결)이 없다. 도메인 연결은 `wrangler deploy`가 한다.
-- 스모크가 정식 주소의 og:image·리디렉트·HSTS를 확인하므로 정식 도메인에서 도는 것이 맞다.
-
-즉 전환 직후 몇 분은 새 버전이 100% 트래픽을 받는 것(지금과 같음)이고, 달라진 것은 실패 시 자동으로 내려오는 점이다. 나중에 미리보기용 도메인 예외를 정하면 `versions upload`로 바꿀 수 있다.
+apex/www·workers.dev는 기존 트리거를 사용한다. Preview URL 설정과 Worker 최초 연결은 별도로 확인한다. 구현 근거와 첫 전환의 확인 사항은 [ADR-0015](../adr/0015-vinext-worker-rollout.md)에 있다.
 
 ## 3. 테스트 방법
 
@@ -81,7 +77,8 @@ rollback 잡: deploy 잡이 끝난 뒤 always(). "배포 시작"은 있는데 "�
 
 ```sh
 bash scripts/test-deploy-plan.sh          # 경로 목록 = main, 운영 커밋 → HEAD 비교(임시 git 저장소), 라벨 범위, 수동 실행, 가짜 gcloud
-(cd web && pnpm install) && bash web/scripts/test-worker-version.sh   # 가짜 wrangler + 실제 wrangler 4.158.0을 루프백 가짜 API에
+(cd web && pnpm install) && bash web/scripts/test-worker-version.sh   # 가짜 wrangler + 고정 Wrangler를 루프백 API에
+python3 -B web/scripts/test-worker-candidate.py  # 0% 확인 및 승격·롤백 모의
 ```
 
 - `test-deploy-plan.sh`: 임시 저장소에 커밋을 쌓고 가짜 `gh`로 PR 라벨을 준다. 이름 바뀜(`server/a → docs/a`), 한글·탭 파일명, 중간 push 취소(서버 변경 B 뒤 문서 C만 돌아도 서버 배포), 운영 커밋 모름·형식 오류·없는 커밋·다른 브랜치, 가장 오래된 커밋에만 라벨, 쉼표 든 한 이름·비슷한 이름·병합 안 된 PR, before가 0일 때 HEAD 조회, 조회 실패·한도 초과, main이 아닌 ref의 서버 포함 수동 실행 거부. 운영 커밋을 하나라도 모르면 순서 결정 실패(종료 6), 여러 페이지 응답과 `--paginate`, 기준 커밋의 트리 객체를 치워 `git diff`를 실패시킨 회귀(변경 없음이 아니라 배포). 가짜 `gcloud`로 100% 리비전·후보 태그·분할·SHA 아닌 태그·조회 실패.
@@ -94,7 +91,7 @@ bash scripts/test-deploy-plan.sh          # 경로 목록 = main, 운영 커밋 
 - 운영 커밋 조회에는 plan 잡의 GCP 인증(`id-token: write`, main 한정)과 `CLOUDFLARE_API_TOKEN`이 필요하다. 서버 쪽은 배포 서비스 계정의 `roles/run.developer`(서비스 단위)로 `run services describe`·`run revisions describe`를 한다. 권한이 모자라면 매번 "모름 → 서버 배포"가 되므로 첫 실행 요약에서 운영 커밋이 읽혔는지 본다.
 - 운영 커밋 기준이라, 운영에 나간 뒤 그 버전 위에 `wrangler secret put` 등으로 tag 없는 버전이 생기면 다음 push에서 웹을 한 번 더 배포한다(안전한 쪽).
 - `deploy-server`·`deploy-web`을 직접 수동 실행하는 것은 `deploy-pipeline` 잠금을 잡지 않는다. 호출되는 워크플로의 최상위 `concurrency`가 호출 때도 적용되는지는 GitHub 문서에 명시가 없다. 오케스트레이터끼리는 `deploy-pipeline`으로 직렬이다.
-- Worker 롤백은 바인딩·Durable Object 클래스 변경이 있었던 버전 사이에서는 막힐 수 있다(공식 문서). 지금 Worker는 KV/R2/DO 바인딩을 wrangler.jsonc에 두지 않는다.
+- Worker 롤백은 바인딩·Durable Object 클래스 변경이 있었던 버전 사이에서는 막힐 수 있다(공식 문서). 지금 Worker는 KV/R2/DO 바인딩을 wrangler.json에 두지 않는다.
 - 롤백 대상은 최근 100개 버전 안이어야 한다(바로 직전 버전이므로 항상 해당).
 - 운영 서버 커밋은 리비전 라벨 `commit-sha`(deploy-server.yml이 `--update-labels`로 단다)에서 읽는다. Cloud Run은 리비전에 이미지 인덱스가 아니라 그 안의 플랫폼 매니페스트 다이제스트(태그 없음)를 저장하므로 레지스트리에서 다이제스트→태그로 거꾸로 찾을 수 없다. 그래서 라벨이 없는 기존 운영 리비전은 "알 수 없음"이 정상이고(서버·웹이 둘 다 대상이면 plan이 종료 6으로 멈춘다), 이 변경을 병합한 뒤 서버를 한 번 배포(수동 `deploy.yml` 등)하면 라벨이 생겨 이후 자동 판단이 된다.
 

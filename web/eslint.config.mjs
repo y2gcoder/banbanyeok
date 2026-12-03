@@ -5,6 +5,9 @@ export default tseslint.config(
   {
     ignores: [
       ".next/**",
+      ".cloudflare/**",
+      ".vinext/**",
+      "dist/**",
       ".open-next/**",
       ".wrangler/**",
       "node_modules/**",
@@ -26,6 +29,12 @@ export default tseslint.config(
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-misused-promises": "error",
       "@typescript-eslint/switch-exhaustiveness-check": ["error", { considerDefaultExhaustiveForUnions: false }],
+    },
+  },
+  {
+    files: ["worker.ts", "vinext/worker-assets.ts"],
+    languageOptions: {
+      parserOptions: { projectService: false, project: "./vinext/tsconfig.worker.json" },
     },
   },
   {

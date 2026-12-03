@@ -2,7 +2,6 @@
 """Check sitemap crawl rules and sample indexable responses without following redirects."""
 
 import argparse
-from html.parser import HTMLParser
 from pathlib import Path
 import re
 import subprocess
@@ -10,25 +9,12 @@ import tempfile
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
+from seo_html import SeoTags
+
 
 SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 PAIR = re.compile(r"/meet/[0-9a-z]{3}-[0-9a-z]{3}")
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
-
-
-class SeoTags(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.canonicals = []
-        self.noindex = False
-
-    def handle_starttag(self, tag, attrs):
-        attrs = {name: value or "" for name, value in attrs}
-        if tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
-            self.canonicals.append(attrs.get("href", ""))
-        if tag == "meta" and attrs.get("name", "").lower() in ("robots", "googlebot"):
-            directives = re.split(r"[,\s]+", attrs.get("content", "").lower())
-            self.noindex |= "noindex" in directives or "none" in directives
 
 
 def get(base, path, body_file):
