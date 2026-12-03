@@ -1,4 +1,3 @@
-import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
 import { analyticsConfig } from "./src/lib/analytics/config";
 import { apiOrigin } from "./src/lib/api/config";
@@ -22,6 +21,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // 같은 출처 rewrite: 브라우저는 /api/* 로 부르고 서버(Ktor 또는 mock)로 넘긴다(contracts/openapi.yaml servers).
   async rewrites() {
+    if (process.env.VINEXT === "1") return [];
     return [
       // Cloud Run 앞단이 루트 `/healthz`를 예약해 앱에 닿기 전에 404를 주므로 `/v1/healthz`를 쓴다(계약상 같은 응답).
       { source: "/api/healthz", destination: `${origin}/v1/healthz` },
@@ -44,6 +44,3 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
-
-// `next dev`에서 Cloudflare 바인딩을 흉내 낸다(OpenNext 권장 설정). 배포는 하지 않는다.
-void initOpenNextCloudflareForDev();

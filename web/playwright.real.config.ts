@@ -18,7 +18,7 @@ export default defineConfig({
     { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
     {
       name: "desktop-webkit",
-      testMatch: "**/room-explicit-submit.spec.ts",
+      testMatch: ["**/room-explicit-submit.spec.ts", "**/initial-room-input.spec.ts"],
       use: { ...devices["Desktop Safari"] },
     },
   ],

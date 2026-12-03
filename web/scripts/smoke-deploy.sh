@@ -177,12 +177,15 @@ fi
 fetch "$BASE_URL/favicon.ico"
 if [ "$status" = "200" ] && grep -qiE "content-type: image/(x-icon|vnd.microsoft.icon)" <<<"$headers"; then pass "/favicon.ico"; else bad "/favicon.ico status=$status"; fi
 fetch "$BASE_URL/manifest.webmanifest"
-if [ "$status" = "200" ] && grep -q '"display":"standalone"' <<<"$body" && grep -q '"start_url":"/"' <<<"$body"; then
+if [ "$status" = "200" ] && jq -e \
+  '.display == "standalone" and .start_url == "/" and
+   (.icons | type == "array" and length > 0) and
+   all(.icons[]; .src | type == "string" and startswith("/"))' <<<"$body" >/dev/null 2>&1; then
   pass "/manifest.webmanifest"
-  for icon in $(grep -oE '"src":"[^"]+"' <<<"$body" | sed -E 's/"src":"([^"]+)"/\1/'); do
+  while IFS= read -r icon; do
     fetch "$BASE_URL$icon"
     if [ "$status" = "200" ] && grep -qi "content-type: image/png" <<<"$headers"; then pass "매니페스트 아이콘 $icon"; else bad "매니페스트 아이콘 $icon status=$status"; fi
-  done
+  done < <(jq -r '.icons[].src' <<<"$body")
 else
   bad "/manifest.webmanifest status=$status"
 fi

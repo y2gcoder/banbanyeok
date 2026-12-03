@@ -89,6 +89,14 @@ run "current: 일시 오류 2번 뒤 성공" 0 "$OLD" "다시 시도" -- current
 reset "$OLD"; printf '%s:60\n%s:40\n' "$OLD" "$NEW" > "$tmp/state/split"
 run "current: 분할(60/40)이면 큰 쪽 + 경고" 0 "$OLD" "::warning::" -- current
 
+# current-single (0% 후보의 롤백 기준)
+reset "$OLD"
+run "current-single: 단독 100% 버전 id" 0 "$OLD" "" -- current-single
+reset "$OLD"; printf '%s:100\n%s:0\n' "$OLD" "$NEW" > "$tmp/state/split"
+run "current-single: 기존 후보가 0%이면 중단" 1 "" "단독 100%" -- current-single
+reset "$OLD"; touch "$tmp/state/NODEPLOY"
+run "current-single: 첫 배포는 중단" 1 "" "단독 100%" -- current-single
+
 # deployed-tag (plan이 운영 웹 커밋을 읽는다)
 reset "$OLD"; echo "a2f2249" > "$tmp/state/tag"
 run "deployed-tag: 단독 100% 버전의 tag" 0 "a2f2249" "" -- deployed-tag

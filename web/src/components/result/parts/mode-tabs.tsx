@@ -46,6 +46,7 @@ export function ModeTabs({ mode, favorIndex, people, onChange, defaultFavorIndex
             <TabsTrigger
               key={value}
               value={value}
+              data-early-result-click={`mode-${value}`}
               aria-controls={panelId}
               className="h-full truncate rounded-lg text-[15px] font-bold text-ink-soft data-active:bg-surface data-active:text-ink data-active:shadow-sm"
             >

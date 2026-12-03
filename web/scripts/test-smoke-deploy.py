@@ -64,7 +64,11 @@ def fake_command():
     elif path == "/favicon.ico":
         content_type = "image/x-icon"
     elif path == "/manifest.webmanifest":
-        body = '{"display":"standalone","start_url":"/","icons":[{"src":"/apple.png"}]}'
+        content_type = "application/manifest+json"
+        manifest = {"display": "standalone", "start_url": "/", "icons": [{"src": "/apple.png"}]}
+        if mutation == "manifest-start-url":
+            manifest["start_url"] = "/meet"
+        body = json.dumps(manifest, indent=None if mutation == "manifest-compact" else 2)
     elif path == "/robots.txt":
         body = "User-agent: *\nDisallow: /\n"
         if indexable:
@@ -174,6 +178,14 @@ class SmokeDeployTest(unittest.TestCase):
                 result, _ = self.run_smoke(mutation=mutation)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f"FAIL {message}", result.stdout)
+
+    def test_manifest_is_checked_as_json(self):
+        result, _ = self.run_smoke(mutation="manifest-compact")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ok   매니페스트 아이콘 /apple.png", result.stdout)
+        result, _ = self.run_smoke(mutation="manifest-start-url")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("FAIL /manifest.webmanifest", result.stdout)
 
     def test_success_without_retry(self):
         self.check_retry([("200", 0, 0)], 0, [], "카카오가 이 앱 키")

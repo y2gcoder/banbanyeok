@@ -85,6 +85,14 @@ case "$cmd" in
     top_version
     exit 0
     ;;
+  current-single)
+    read_status
+    [ "$STATUS_KIND" = ok ] && version="$(sole_version)" && [ -n "$version" ] || {
+      echo "FAIL 준비 확인 전에 현재 Worker 단독 100% 버전이 필요합니다." >&2
+      exit 1
+    }
+    echo "$version"
+    ;;
   deployed-tag)
     read_status
     [ "$STATUS_KIND" = ok ] || exit 1
@@ -135,7 +143,7 @@ case "$cmd" in
     exit 1
     ;;
   *)
-    echo "사용법: worker-version.sh current | deployed-tag | rollback <version-id>" >&2
+    echo "사용법: worker-version.sh current | current-single | deployed-tag | rollback <version-id>" >&2
     exit 2
     ;;
 esac

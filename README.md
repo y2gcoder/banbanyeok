@@ -108,9 +108,9 @@ Postgres 기본값은 17 메이저의 고정 안정판 17.6이며 `POSTGRES_VERS
 
 ## 배포
 
-### 웹 (Cloudflare Workers + OpenNext)
+### 웹 (Cloudflare Workers + vinext)
 
-`.github/workflows/deploy-web.yml`이 배포합니다: 빌드(`pnpm cf:build`) → 정적 캐시 채우기(`populateCache`) → `wrangler deploy` → 배포 주소 스모크 테스트.
+`.github/workflows/deploy-web.yml`은 한 번 빌드한 Worker와 Static Assets를 업로드합니다. 기존 버전이 100%인 상태에서 후보를 0%로 등록한 뒤 홈·대표 조합 HTML, 사이트맵·OG, API를 확인합니다. 확인에 성공하면 후보를 100%로 올리고 스모크를 확인합니다. 실패하면 직전 버전을 100%로 복원합니다.
 main에서 `web/`·`contracts/`·`data/artifacts/`가 바뀌면 자동으로, 그 밖에는 Actions 탭의 **Run workflow**(수동)로 돕니다. 동시 배포는 막습니다(`concurrency`).
 공개 주소는 https://banbanyeok.app 입니다(`www`와 `*.workers.dev`는 이 주소로 301 이동).
 
@@ -118,25 +118,25 @@ main에서 `web/`·`contracts/`·`data/artifacts/`가 바뀌면 자동으로, �
 
 | 종류 | 이름 | 용도 |
 |---|---|---|
-| secret | `CLOUDFLARE_API_TOKEN` | Workers 배포(Edit Cloudflare Workers 템플릿, 도메인 연결을 위해 All zones) |
+| secret | `CLOUDFLARE_API_TOKEN` | Workers 버전 업로드·전환과 계정 workers.dev 이름 조회 |
 | secret | `PROXY_SHARED_SECRET` | 서버와 같은 값. Worker secret으로 주입돼 `/api/*` 프록시가 서버에 `X-Banbanyeok-Proxy-Secret`로 보냄 |
 | variable | `CLOUDFLARE_ACCOUNT_ID` | 배포 계정 |
 | variable | `POSTHOG_PROJECT_KEY`, `POSTHOG_HOST` | 빌드 때 번들에 박히는 공개 통계 키·수집 호스트(동의 전에는 로드하지 않음) |
 | variable | `KAKAO_JS_KEY` | 빌드 때 번들에 박히는 카카오 JavaScript 키(공개 값). 있으면 "카톡으로 보내기"가 카카오톡 공유 API로 보내고(SDK는 공유 칸이 화면에 보일 때 받고 내용 없는 확인을 받아 둠, 메시지 내용은 누를 때만 감), 없으면 시스템 공유 시트. 배포 스모크가 카카오가 이 키와 배포 도메인을 받는지 확인한다 |
 | variable | `SERVER_ORIGIN` | 서버(Cloud Run) 출처. 비어 있으면 API 없이 배포하고 사이트 전체를 noindex로 둠 |
-| variable | `SITE_DOMAIN` | 정식 도메인(호스트만). 있으면 Workers Custom Domain(apex + www)으로 붙고 `SITE_URL`(OG·sitemap·canonical)이 여기서 나옴 |
+| variable | `SITE_DOMAIN` | 정식 도메인(호스트만). Workers Custom Domain(apex + www)은 미리 연결해 두고, `SITE_URL`(OG·sitemap·canonical)은 이 값에서 나옴 |
+| variable | `SITE_INDEX` | 정식 도메인과 서버가 설정된 상태에서 `true`일 때 색인 허용 |
 
 로컬에서 배포 빌드를 확인하려면(배포는 하지 않음):
 
 ```sh
 cd web
 SITE_URL=https://example.com pnpm cf:build
-pnpm exec opennextjs-cloudflare populateCache local
 printf 'API_ORIGIN=http://127.0.0.1:8080\nPROXY_SHARED_SECRET=local\n' > .dev.vars   # gitignore됨
-pnpm exec wrangler dev
+pnpm cf:preview
 ```
 
-세부(프록시 규칙, 보안 헤더, 크기·CPU 실측, 결정 필요)는 [docs/setup/p8b-notes.md](docs/setup/p8b-notes.md).
+기존 Worker의 단일 100% 버전과 도메인 연결이 필요합니다. 첫 배포 또는 분할 배포 중에는 이 워크플로가 전환을 시작하지 않습니다. 승격 확인과 복구 절차는 [ADR-0015](docs/adr/0015-vinext-worker-rollout.md)를 참고하세요.
 
 ### 서버·DB (Cloud Run + Supabase)
 

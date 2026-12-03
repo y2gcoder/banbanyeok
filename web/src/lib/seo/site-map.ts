@@ -2,9 +2,10 @@
  * sitemap.xml에 넣을 주소와 robots.txt 규칙.
  * `lastModified`는 데이터 버전의 날짜다(페이지 내용은 데이터가 바뀔 때만 바뀐다).
  */
-import type { SeoSite } from "./load";
+
 import { HUB_PATH } from "./metadata";
 import { dataVersionDate } from "./pairs";
+import type { SeoSite } from "./parse-site";
 import { absoluteUrl, siteEnv } from "./site";
 
 type Env = Record<string, string | undefined>;
