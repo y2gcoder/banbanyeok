@@ -92,6 +92,7 @@ jobs:
               - 'web/scripts/test-worker-version.sh'
               - 'web/scripts/test-worker-version-api.py'
               - 'web/scripts/*worker-candidate*'
+              - 'web/scripts/*worker-preview-urls*'
               - 'web/package.json'
               - 'pnpm-lock.yaml'
               - '.github/workflows/deploy*.yml'
@@ -256,6 +257,15 @@ jobs:
             sleep 2
           done
           tail -50 server.log web.log; exit 1
+      # 배포의 0% 확인과 같은 검사기를 실제 Ktor에 붙은 vinext 미리보기에 돌린다(요청 시 렌더링되는 결과 화면·공유 OG 포함).
+      - name: 실서버 연결 후보 검사
+        working-directory: web
+        run: |
+          base_url=http://127.0.0.1:3000
+          version="$(curl -q --noproxy '*' -sS --max-time 4 -D - -o /dev/null "$base_url/api/healthz" |
+            awk 'tolower($1) == "x-banbanyeok-worker-version:" { sub(/\r$/, "", $2); print $2 }')"
+          python3 -B scripts/check-worker-candidate.py "$base_url" "$(jq -er .name wrangler.json)" "$version" \
+            "$(jq -er .assets.directory wrangler.json)" --site-url "$base_url" --api-connected --noindex
       - run: pnpm e2e:real
         working-directory: web
         env:
@@ -287,6 +297,7 @@ jobs:
       - run: shellcheck -S warning web/scripts/smoke-deploy.sh
       - run: python3 -B web/scripts/test-smoke-deploy.py
       - run: python3 -B web/scripts/test-worker-candidate.py
+      - run: python3 -B web/scripts/test-worker-preview-urls.py
       - run: shellcheck -S warning web/scripts/wait-data-version.sh web/scripts/regional-precheck.sh web/scripts/test-regional-precheck.sh
       - run: bash web/scripts/test-regional-precheck.sh
       - run: |

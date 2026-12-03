@@ -51,6 +51,11 @@ class PageTags(SeoTags):
             self.title_parts = None
 
 
+IMMUTABLE = "public, max-age=31536000, immutable"
+LINK_CARD_CACHE = "public, max-age=86400, s-maxage=86400"
+RESULT_RENDERED = b'data-early-result-click="details"'
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -109,6 +114,13 @@ def validate(args):
         (f"{pair.path}/opengraph-image", args.assets / f"{pair.path.lstrip('/')}/opengraph-image.png", "image/png"),
     )
     expected = [(path, file.read_bytes(), mime) for path, file, mime in assets]
+    chunk = next(iter(sorted((args.assets / "_next" / "static").rglob("*.js"))), None)
+    if chunk is None:
+        raise Invalid("빌드에 /_next/static 청크가 없습니다")
+    chunk_path = "/" + chunk.relative_to(args.assets).as_posix()
+    missing_chunk = f"/_next/static/banbanyeok-candidate-missing-{args.version}.js"
+    first, second = pair.path.removeprefix("/meet/").split("-")
+    link = f"?v=1&o={first}.{second}&m=f"
     headers = {
         "User-Agent": "banbanyeok-worker-candidate/1",
         "Cloudflare-Workers-Version-Overrides": f'{args.worker}="{args.version}"',
@@ -117,7 +129,7 @@ def validate(args):
     }
     deadline = time.monotonic() + args.max_wait
 
-    def check(path, content=None, mime=None):
+    def check(path, content=None, mime=None, kind=None):
         left = deadline - time.monotonic()
         if left <= 0:
             raise Invalid("후보 확인 시간 초과")
@@ -129,13 +141,38 @@ def validate(args):
             raise Pending(f"{path}: 연결 대기") from error
         with response:
             status = response.code
+            version = response.headers.get("X-Banbanyeok-Worker-Version")
+            cache = response.headers.get("Cache-Control", "")
+            if kind == "missing":
+                if status != 404 or version != args.version:
+                    raise Pending(f"{path}: 후보의 404 아직 확인되지 않음 (HTTP {status})")
+                if "no-store" not in cache or "immutable" in cache:
+                    raise Invalid(f"{path}: 없는 청크의 404가 캐시됩니다 ({cache})")
+                return
             if status in (404, 502, 504):
                 raise Pending(f"{path}: HTTP {status}")
             if status not in (200, 503):
                 raise Invalid(f"{path}: 예상하지 못한 HTTP {status}")
-            if response.headers.get("X-Banbanyeok-Worker-Version") != args.version:
+            if version != args.version:
                 raise Pending(f"{path}: 후보 버전 아직 확인되지 않음")
-            if content is not None:
+            if kind == "chunk":
+                if status != 200 or response.headers.get_content_type() != mime or cache != IMMUTABLE:
+                    raise Invalid(f"{path}: 청크가 1년 캐시 JS로 나오지 않습니다 (HTTP {status}, {cache})")
+                if hashlib.sha256(response.read(len(content) + 1)).digest() != hashlib.sha256(content).digest():
+                    raise Invalid(f"{path}: 빌드 파일과 SHA-256 불일치")
+            elif kind == "result":
+                if status != 200 or response.headers.get_content_type() != "text/html":
+                    raise Pending(f"{path}: 결과 화면 대기 (HTTP {status})")
+                if RESULT_RENDERED not in response.read():
+                    raise Pending(f"{path}: 서버가 그린 추천 결과가 아직 없습니다")
+            elif kind == "link-card":
+                if status != 200 or response.headers.get_content_type() != "image/png":
+                    raise Invalid(f"{path}: 동적 OG가 PNG가 아닙니다 (HTTP {status})")
+                if response.read(8) != b"\x89PNG\r\n\x1a\n":
+                    raise Invalid(f"{path}: 동적 OG 본문이 PNG가 아닙니다")
+                if cache != LINK_CARD_CACHE:
+                    raise Pending(f"{path}: 링크 그림 대신 기본 그림 ({cache})")
+            elif content is not None:
                 if status != 200 or response.headers.get_content_type() != mime:
                     raise Invalid(f"{path}: 상태 또는 콘텐츠 형식 불일치 (HTTP {status})")
                 if hashlib.sha256(response.read(len(content) + 1)).digest() != hashlib.sha256(content).digest():
@@ -159,9 +196,15 @@ def validate(args):
             for path, content, mime in expected:
                 check(path, content, mime)
             check("/api/healthz")
+            check(chunk_path, chunk.read_bytes(), "text/javascript", kind="chunk")
+            check(missing_chunk, kind="missing")
             check("/")
             check(pair.path)
-            print(f"ok 후보 {args.version}: 사이트맵·기본/조합 OG·API·홈/조합 HTML 확인")
+            if args.api_connected:
+                check(f"/result{link}", kind="result")
+                check(f"/s/og{link}", kind="link-card")
+            rendered = "·결과 화면·공유 OG" if args.api_connected else ""
+            print(f"ok 후보 {args.version}: 사이트맵·기본/조합 OG·청크 캐시·API·홈/조합 HTML{rendered} 확인")
             return
         except Pending as error:
             if time.monotonic() + args.interval >= deadline:

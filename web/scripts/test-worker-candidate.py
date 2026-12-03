@@ -16,12 +16,18 @@ USER_AGENT = "banbanyeok-worker-candidate/1"
 SLUG = "k3a-ryf"
 SITE = "https://example.invalid"
 PAIR = f"/meet/{SLUG}"
-ASSETS_AND_API = ("/sitemap.xml", "/opengraph-image", f"{PAIR}/opengraph-image", "/api/healthz")
+CHUNK = "/_next/static/chunks/app.js"
+LINK = "?v=1&o=k3a.ryf&m=f"
+IMMUTABLE = "public, max-age=31536000, immutable"
+ASSETS_AND_API = ("/sitemap.xml", "/opengraph-image", f"{PAIR}/opengraph-image", CHUNK, "/api/healthz")
+RENDERED = (f"/result{LINK}", f"/s/og{LINK}")
 SITEMAP = (
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
     f"<url><loc>{SITE}/</loc></url><url><loc>{SITE}{PAIR}</loc></url></urlset>"
 ).encode()
 IMAGE = b"fake static asset fixture"
+SCRIPT = b"console.log('chunk')"
+PNG = b"\x89PNG\r\n\x1a\nfake dynamic card"
 FAKE_WRANGLER = r'''#!/usr/bin/env bash
 set -euo pipefail
 case "$1 $2" in
@@ -86,6 +92,18 @@ class CandidateCheck(unittest.TestCase):
                     return self.finish_probe(200, body, "application/xml", noindex_header=noindex)
                 if self.path in ("/opengraph-image", f"{PAIR}/opengraph-image"):
                     return self.finish_probe(200, IMAGE, "image/png", noindex_header=noindex)
+                if self.path == CHUNK:
+                    cache = "public, max-age=0, must-revalidate" if scenario == "chunk-revalidate" else IMMUTABLE
+                    return self.finish_probe(200, SCRIPT, "text/javascript", cache=cache)
+                if self.path.startswith("/_next/static/banbanyeok-candidate-missing-"):
+                    return self.finish_probe(404, cache=IMMUTABLE if scenario == "cached-404" else "no-store")
+                if self.path == f"/result{LINK}":
+                    marker = "" if scenario == "bad-recommend" else '<button data-early-result-click="details">'
+                    body = f'<html lang="ko"><head><title>반반역</title></head><body><main>{marker}</main></body></html>'
+                    return self.finish_probe(200, body.encode(), "text/html; charset=utf-8")
+                if self.path == f"/s/og{LINK}":
+                    cache = "public, max-age=60" if scenario == "og-fallback" else "public, max-age=86400, s-maxage=86400"
+                    return self.finish_probe(200, PNG, "image/png", cache=cache)
                 if self.path == "/api/healthz":
                     if not api_connected:
                         return self.finish_probe(503, b'{"code":"UPSTREAM_NOT_CONFIGURED"}', "application/problem+json")
@@ -125,10 +143,13 @@ class CandidateCheck(unittest.TestCase):
                 return self.finish_probe(200, body.encode(), mime, version=version,
                                          noindex_header=self.path == PAIR and scenario == "html-header-noindex")
 
-            def finish_probe(self, status, body=b"", mime="text/plain", version=NEW, location=None, noindex_header=False):
+            def finish_probe(self, status, body=b"", mime="text/plain", version=NEW, location=None, noindex_header=False,
+                             cache=None):
                 statuses.setdefault(self.path, []).append(status)
                 self.send_response(status)
                 self.send_header("Content-Type", mime)
+                if cache is not None:
+                    self.send_header("Cache-Control", cache)
                 self.send_header("X-Banbanyeok-Worker-Version", version)
                 if noindex_header:
                     self.send_header("X-Robots-Tag", "noindex")
@@ -148,6 +169,8 @@ class CandidateCheck(unittest.TestCase):
             (root / assets / "meet" / SLUG).mkdir(parents=True)
             (root / assets / "sitemap.xml").write_bytes(sitemap)
             (root / assets / "opengraph-image.png").write_bytes(IMAGE)
+            (root / assets / "_next" / "static" / "chunks").mkdir(parents=True)
+            (root / assets / CHUNK.lstrip("/")).write_bytes(SCRIPT)
             (root / assets / "meet" / SLUG / "opengraph-image.png").write_bytes(IMAGE)
             (root / assets / "_headers").write_text("/hello\n  Cache-Control: no-cache\n")
             (root / "wrangler.json").write_text(json.dumps({
@@ -199,12 +222,17 @@ class CandidateCheck(unittest.TestCase):
                 if promoted:
                     self.assertEqual(stages[1].split()[0], f"{NEW}@100")
                     self.assertTrue(set((*ASSETS_AND_API, "/", PAIR)).issubset(calls))
+                    self.assertEqual(set(RENDERED).issubset(calls), api_connected)
                     if scenario == "recovers":
                         self.assertGreaterEqual(calls.count("/sitemap.xml"), 5)
                         self.assertGreaterEqual(calls.count(PAIR), 2)
                 else:
                     self.assertEqual(len(stages), 1)
                     self.assertNotIn("/should-never-follow", calls)
+                    culprit = {"bad-recommend": RENDERED[0], "og-fallback": RENDERED[1], "chunk-revalidate": CHUNK}
+                    if scenario in culprit:
+                        self.assertIn(culprit[scenario], calls)
+                        self.assertTrue(all(200 in statuses.get(path, []) for path in ASSETS_AND_API if path != CHUNK))
                     if scenario.startswith("html-"):
                         self.assertTrue(all(200 in statuses.get(path, []) for path in ASSETS_AND_API))
                         self.assertIn("/" if scenario == "html-home-empty" else PAIR, calls)
@@ -232,6 +260,11 @@ class CandidateCheck(unittest.TestCase):
 
     def test_transient_404_and_ignored_override_recover(self):
         self.rollout("recovers", True)
+
+    def test_broken_rendering_or_chunk_cache_does_not_promote(self):
+        for scenario in ("bad-recommend", "og-fallback", "cached-404", "chunk-revalidate"):
+            with self.subTest(scenario=scenario):
+                self.rollout(scenario, False)
 
     def test_persistent_404_wrong_version_redirect_hash_and_api_do_not_promote(self):
         for scenario in ("persistent", "wrong-version", "redirect", "wrong-hash", "bad-api"):
