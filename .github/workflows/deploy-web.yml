@@ -107,7 +107,7 @@ jobs:
           export NEXT_PUBLIC_APP_VERSION="${GITHUB_SHA::7}"
           pnpm cf:build
 
-      # 첫 배포나 이미 분할 중인 Worker는 자동 0% 검증을 시작하지 않는다.
+      # 첫 배포나 이미 분할 중인 Worker, Version URL이 켜졌거나 확인할 수 없는 Worker는 자동 0% 검증을 시작하지 않는다.
       - name: 현재 Worker 버전 및 출처 기록
         id: prev
         timeout-minutes: 3
@@ -118,6 +118,8 @@ jobs:
           version="$(bash scripts/worker-version.sh current-single)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           worker="$(jq -er .name wrangler.json)"
+          # Version URL이 켜져 있으면 0% 후보가 운영 바인딩으로 공개 주소에 열린다(ADR-0015). 끄기 전에는 업로드하지 않는다.
+          python3 -B scripts/check-worker-preview-urls.py "$worker"
           subdomain="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" |
             curl -q -fsS --max-time 10 --header @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" |
             jq -er '.result.subdomain | select(test("^[a-z0-9-]+$"))')"
