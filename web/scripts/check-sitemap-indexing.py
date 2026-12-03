@@ -81,7 +81,7 @@ def sitemap_paths(xml, site):
 
 def check_page(base, site, path, body_file):
     headers, body = get(base, path, body_file)
-    tags = SeoTags()
+    tags = SeoTags(site.geturl())
     tags.feed(body.decode("utf-8"))
     expected = site.geturl() + path
     valid_canonicals = {expected}
@@ -93,6 +93,7 @@ def check_page(base, site, path, body_file):
         raise ValueError(f"{path} meta robots에 noindex 또는 none이 있습니다")
     if re.search(r"^x-robots-tag:", headers, re.I | re.M):
         raise ValueError(f"{path} X-Robots-Tag가 있습니다")
+    return tags.links
 
 
 def check(base, site, all_pages, body_file):
@@ -111,9 +112,16 @@ def check(base, site, all_pages, body_file):
         if not crawlable(path, googlebot):
             raise ValueError(f"{path} robots.txt 차단 (Googlebot)")
     checked = paths if all_pages else ["/", "/meet", pair]
-    for path in checked:
-        check_page(base, site, path, body_file)
-    print(f"ok   sitemap 색인 검사: URL 응답 {len(checked)}/{len(paths)}, robots 허용 {len(paths)}/{len(paths)}")
+    links = {path: check_page(base, site, path, body_file) for path in checked}
+    # Sitemap-only URLs on a new site wait in "Discovered"; each one must be reachable home -> hub -> pair.
+    if "/meet" not in links["/"]:
+        raise ValueError("/ 에 /meet 링크가 없습니다 (조합 페이지의 내부 발견 경로)")
+    pairs = [path for path in paths if PAIR.fullmatch(path)]
+    unlinked = [path for path in pairs if path not in links["/meet"]]
+    if unlinked:
+        raise ValueError(f"/meet에 사이트맵 조합 링크가 없습니다 {len(unlinked)}/{len(pairs)} (예: {unlinked[0]})")
+    print(f"ok   sitemap 색인 검사: URL 응답 {len(checked)}/{len(paths)}, robots 허용 {len(paths)}/{len(paths)}, "
+          f"내부 링크 / → /meet → 조합 {len(pairs)}/{len(pairs)}")
 
 
 def main():

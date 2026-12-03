@@ -156,3 +156,11 @@ test("첫 화면 head에 네이버 소유 확인 메타가 한 번 있다(색인
   await expect(tags).toHaveCount(1);
   await expect(tags).toHaveAttribute("content", "5225d18c291ecbe66eda9ebb67f07145141f5625");
 });
+
+test("첫 화면 하단 링크로 허브에 가고, 허브에서 조합 페이지로 간다(사이트맵 밖의 발견 경로)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "사이트 정보" }).getByRole("link", { name: "인기 역 조합" }).click();
+  await expect(page).toHaveURL(/\/meet$/);
+  await expect(page.getByRole("heading", { level: 1, name: "인기 역 조합별 만날 곳" })).toBeVisible();
+  await expect(page.locator('a[href^="/meet/"]').first()).toBeVisible();
+});

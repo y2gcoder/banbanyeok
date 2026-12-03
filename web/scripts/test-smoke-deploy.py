@@ -97,6 +97,12 @@ def fake_command():
             body += "<meta content='follow, NOINDEX' name='Googlebot'>"
         if path == "/meet" and mutation == "none":
             body += '<meta name="robots" content="none">'
+        links = {"/": ["/meet"], "/meet": [PAIR, BASE + SECOND_PAIR + "?from=hub"]}.get(path, [])
+        if mutation == "home-hub-link":
+            links = [link for link in links if link != "/meet"]
+        if mutation == "hub-pair-link":
+            links = links[:1]
+        body += "".join(f'<a href="{link}">' for link in links)
         if path == PAIR and mutation == "redirect":
             status = "301"
             print(f"location: {BASE}/meet\r")
@@ -149,7 +155,7 @@ class SmokeDeployTest(unittest.TestCase):
             with self.subTest(mutation=mutation):
                 result, _ = self.run_smoke(indexable=True, mutation=mutation)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("sitemap 색인 검사: URL 응답 3/4, robots 허용 4/4", result.stdout)
+                self.assertIn("sitemap 색인 검사: URL 응답 3/4, robots 허용 4/4, 내부 링크 / → /meet → 조합 2/2", result.stdout)
 
     def test_indexable_rejects_sitemap_regressions(self):
         for mutation, message in (
@@ -162,6 +168,8 @@ class SmokeDeployTest(unittest.TestCase):
             ("noindex", f"{PAIR} meta robots"),
             ("none", "/meet meta robots"),
             ("x-robots-tag", f"{PAIR} X-Robots-Tag"),
+            ("home-hub-link", "/ 에 /meet 링크가 없습니다"),
+            ("hub-pair-link", f"/meet에 사이트맵 조합 링크가 없습니다 1/2 (예: {SECOND_PAIR})"),
         ):
             with self.subTest(mutation=mutation):
                 result, _ = self.run_smoke(indexable=True, mutation=mutation)
