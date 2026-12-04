@@ -186,8 +186,9 @@ jobs:
       - run: pnpm test
       - run: pnpm check:contracts
       # webkit은 #177 iOS 터치 e2e(playwright.config.ts의 iphone-webkit)용. webkit 시스템 의존성(apt 약 150MB)은 Azure 미러가
-      # 느린 구간(수십~백여 KB/s)에 잡 시간 제한을 넘기므로(#303) 받은 .deb를 캐시한다. apt가 서명된 색인의 해시로 검증하고
-      # 바뀐 패키지만 미러에서 받는다. 브라우저는 캐시하지 않는다(내려받기 10초 안팎, Playwright 문서도 권하지 않음).
+      # 느린 구간(수십~백여 KB/s)에 잡 시간 제한을 넘기므로(#303) 받은 .deb를 캐시하고 바뀐 패키지만 미러에서 받는다.
+      # apt는 캐시에 있는 .deb를 크기만 보고 쓴다. 깨진 캐시로 설치가 실패하면 그 키를 `gh cache delete`로 지운다.
+      # 브라우저는 캐시하지 않는다(내려받기 10초 안팎, Playwright 문서도 권하지 않음).
       - &playwright-apt-prepare
         id: playwright-apt
         run: |
