@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomCreateRequest } from "@/lib/api/types";
@@ -53,7 +53,7 @@ describe("방 만들기: 화면을 연 채로 자정을 넘기면(가짜 시계)
     // 누르는 순간 날짜 줄도 새로 그린다.
     expect(screen.getByRole("radio", { name: /^오늘\s*11월 17일 \(화\)/ })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "방 만들기" }));
-    expect(createRoom).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(createRoom).toHaveBeenCalledTimes(1));
     const body = createRoom.mock.calls[0]?.[0] as RoomCreateRequest | undefined;
     expect(body?.meetingDate).toBe("2026-11-17");
   });

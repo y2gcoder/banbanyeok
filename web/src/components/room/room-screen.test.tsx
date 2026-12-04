@@ -656,8 +656,8 @@ describe("방 화면", () => {
       const user = userEvent.setup();
       renderScreen();
       await user.click((await screen.findAllByRole("button", { name: "이 역으로 정했어요" }))[0] as HTMLElement);
-      expect(api.setDecision).toHaveBeenCalledWith(ROOM, "tok-1", { stationCode: "s1q", seenVersion: 3 });
       expect(await screen.findByRole("heading", { name: "동대문역사문화공원에서 만나요" })).toBeInTheDocument();
+      expect(api.setDecision).toHaveBeenCalledWith(ROOM, "tok-1", { stationCode: "s1q", seenVersion: 3 });
       expect(screen.getByText("내가 정했어요")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "정한 역" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "이 역으로 바꾸기" })).toBeEnabled();
@@ -670,8 +670,8 @@ describe("방 화면", () => {
       });
 
       await user.click(screen.getByRole("button", { name: "정한 역 풀기" }));
-      expect(api.setDecision).toHaveBeenLastCalledWith(ROOM, "tok-1", { stationCode: null, seenVersion: 4 });
       await waitFor(() => expect(screen.queryByRole("heading", { name: /에서 만나요$/ })).toBeNull());
+      expect(api.setDecision).toHaveBeenLastCalledWith(ROOM, "tok-1", { stationCode: null, seenVersion: 4 });
     });
 
     it("정한 직후 결과가 아직 옛 번호면 바꾸기를 막고 불러오는 중이라고 알린 뒤, 새 결과가 오면 그 번호로 보낸다", async () => {
@@ -691,7 +691,9 @@ describe("방 화면", () => {
       release();
       await waitFor(() => expect(screen.getByRole("button", { name: "이 역으로 바꾸기" })).toBeEnabled());
       await user.click(screen.getByRole("button", { name: "이 역으로 바꾸기" }));
-      expect(api.setDecision).toHaveBeenLastCalledWith(ROOM, "tok-1", { stationCode: "v96", seenVersion: 4 });
+      await waitFor(() =>
+        expect(api.setDecision).toHaveBeenLastCalledWith(ROOM, "tok-1", { stationCode: "v96", seenVersion: 4 }),
+      );
     });
 
     it("방 폴링이 먼저 새 번호를 보면 결과를 바로 다시 불러오고, 그 결과의 번호로 정한다", async () => {
@@ -706,7 +708,9 @@ describe("방 화면", () => {
         expect(screen.getAllByRole("button", { name: "이 역으로 정했어요" })[0] as HTMLElement).toBeEnabled(),
       );
       await user.click(screen.getAllByRole("button", { name: "이 역으로 정했어요" })[0] as HTMLElement);
-      expect(api.setDecision).toHaveBeenCalledWith(ROOM, "tok-1", { stationCode: "s1q", seenVersion: 4 });
+      await waitFor(() =>
+        expect(api.setDecision).toHaveBeenCalledWith(ROOM, "tok-1", { stationCode: "s1q", seenVersion: 4 }),
+      );
     });
 
     it("결과가 먼저 새 번호(다른 사람이 정함)를 보면 방을 다시 불러와 그 정함을 보여 준 뒤에야 바꾸게 한다", async () => {
@@ -726,7 +730,9 @@ describe("방 화면", () => {
       const change = await screen.findByRole("button", { name: "이 역으로 바꾸기" });
       await waitFor(() => expect(change).toBeEnabled());
       await user.click(change);
-      expect(api.setDecision).toHaveBeenCalledWith(ROOM, "tok-1", { stationCode: "v96", seenVersion: 4 });
+      await waitFor(() =>
+        expect(api.setDecision).toHaveBeenCalledWith(ROOM, "tok-1", { stationCode: "v96", seenVersion: 4 }),
+      );
     });
 
     it("방이 새 번호로 바뀌고 그 미리보기를 받는 동안은 옛 번호·옛 단계 대신 번호 없는 링크와 초대 문구를 준다", async () => {

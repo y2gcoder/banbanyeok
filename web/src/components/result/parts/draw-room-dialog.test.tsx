@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api/client";
@@ -105,6 +105,7 @@ describe("사다리 방 확인 대화상자", () => {
     await user.click(within(me).getByRole("radio", { name: "하늘" }));
     await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
 
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/r/abcd1234"));
     expect(createRoom).toHaveBeenCalledTimes(1);
     expect(createRoom.mock.calls[0]?.[0]).toEqual({
       host: { nickname: "하늘", originCode: "dxy" },
@@ -114,7 +115,6 @@ describe("사다리 방 확인 대화상자", () => {
       meetingBand: "evening",
       recoveryKey: expect.stringMatching(/^[A-Za-z0-9_-]{32,128}$/),
     });
-    expect(push).toHaveBeenCalledWith("/r/abcd1234");
     expect(loadRoomRecord("abcd1234")?.hostToken).toBe("host-token");
   });
 
@@ -127,9 +127,9 @@ describe("사다리 방 확인 대화상자", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/r/abcd1234"));
     expect(createRoom).toHaveBeenCalledTimes(2);
     expect(createRoom.mock.calls[1]?.[1]).toBe(createRoom.mock.calls[0]?.[1]);
-    expect(push).toHaveBeenCalledWith("/r/abcd1234");
   });
 
   it("취소하면 아무것도 만들지 않고 닫는다", async () => {
@@ -178,10 +178,10 @@ describe("사다리 방 확인 대화상자", () => {
       await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
       await user.click(await screen.findByRole("button", { name: "만든 방 지우기" }));
 
-      expect(deleteRoom).toHaveBeenCalledWith("abcd1234", "host-token");
       expect(
         await screen.findByText("만든 방을 지웠어요. 저장 공간을 비운 뒤 다시 만들 수 있어요."),
       ).toBeInTheDocument();
+      expect(deleteRoom).toHaveBeenCalledWith("abcd1234", "host-token");
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(push).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: "닫기" })).toBeInTheDocument();
@@ -189,6 +189,7 @@ describe("사다리 방 확인 대화상자", () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
 
       await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("이 브라우저에 방장 권한을 저장하지 못했어요");
       expect(createRoom).toHaveBeenCalledTimes(2);
       expect(createRoom.mock.calls[1]?.[1]).not.toBe(createRoom.mock.calls[0]?.[1]);
     });
@@ -210,9 +211,9 @@ describe("사다리 방 확인 대화상자", () => {
       expect(screen.queryByRole("button", { name: "닫기" })).not.toBeInTheDocument();
       expect(createRoom).toHaveBeenCalledTimes(1);
       await user.click(screen.getByRole("button", { name: "만든 방 지우기" }));
+      expect(await screen.findByText(/만든 방을 지웠어요/)).toBeInTheDocument();
       expect(deleteRoom).toHaveBeenCalledTimes(2);
       expect(deleteRoom.mock.calls[1]).toEqual(["abcd1234", "host-token"]);
-      expect(await screen.findByText(/만든 방을 지웠어요/)).toBeInTheDocument();
       expect(push).not.toHaveBeenCalled();
     });
   });
@@ -239,13 +240,18 @@ describe("사다리 방 확인 대화상자", () => {
   it("만든 응답을 받으면 화면 처리보다 먼저 방장 기록을 저장한다", async () => {
     let resolve: (created: RoomCreated) => void = () => undefined;
     createRoom.mockReturnValue(new Promise<RoomCreated>((r) => (resolve = r)));
+    let hostTokenAtNavigation: string | undefined;
+    push.mockImplementation(() => {
+      hostTokenAtNavigation = loadRoomRecord("abcd1234")?.hostToken;
+    });
     const user = userEvent.setup();
     renderDialog();
     await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
+    await waitFor(() => expect(createRoom).toHaveBeenCalledTimes(1));
     expect(loadRoomRecord("abcd1234")).toBeNull();
     resolve(CREATED);
-    await vi.waitFor(() => expect(loadRoomRecord("abcd1234")?.hostToken).toBe("host-token"));
-    expect(push).toHaveBeenCalledWith("/r/abcd1234");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/r/abcd1234"));
+    expect(hostTokenAtNavigation).toBe("host-token");
   });
 
   describe("서버가 방을 만든 뒤 응답을 잃어도 같은 기기에서 다시 누르면 같은 방을 되찾는다", () => {
@@ -263,7 +269,7 @@ describe("사다리 방 확인 대화상자", () => {
       const user = userEvent.setup();
       renderDialog();
       await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
-      expect(push).toHaveBeenCalledWith("/r/abcd1234");
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/r/abcd1234"));
       expect(window.localStorage.getItem(ATTEMPT)).toBeNull();
       expect(JSON.stringify(window.localStorage)).not.toContain("민수");
     });
@@ -279,6 +285,7 @@ describe("사다리 방 확인 대화상자", () => {
       createRoom.mockResolvedValueOnce(CREATED);
       renderDialog();
       await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/r/abcd1234"));
       const [lost, again] = createRoom.mock.calls;
       expect(again?.[1]).toBe(lost?.[1]);
       expect(again?.[0].recoveryKey).toBe(lost?.[0].recoveryKey);
@@ -296,6 +303,7 @@ describe("사다리 방 확인 대화상자", () => {
       expect(await screen.findByRole("alert")).toBeInTheDocument();
       await user.click(screen.getByRole("radio", { name: "하늘" }));
       await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/r/abcd1234"));
       const [lost, other] = createRoom.mock.calls;
       expect(other?.[0].recoveryKey).not.toBe(lost?.[0].recoveryKey);
       expect(other?.[1]).not.toBe(lost?.[1]);
@@ -304,6 +312,7 @@ describe("사다리 방 확인 대화상자", () => {
 
       renderDialog();
       await user.click(screen.getByRole("button", { name: "방 만들고 사다리 타러 가기" }));
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/r/lost000001"));
       const again = createRoom.mock.calls[2];
       expect(again?.[0].recoveryKey).toBe(lost?.[0].recoveryKey);
       expect(again?.[1]).toBe(lost?.[1]);

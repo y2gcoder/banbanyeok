@@ -478,7 +478,7 @@ describe("통계 설정(/privacy)", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "복사" }));
     expect(writeText).toHaveBeenCalledWith("01a1d8e0-adf1-7b8b-b68b-16811547a84e");
-    expect(screen.getByRole("button", { name: "복사했어요" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "복사했어요" })).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
