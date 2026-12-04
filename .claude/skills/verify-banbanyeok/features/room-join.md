@@ -39,7 +39,7 @@ Preconditions:
   - 응답 뒤. 붙잡은 요청을 풀고 응답의 `room.shareVersion`을 읽는다. 링크가 `/r/<ID>?sv=<그 번호>&pv=<n>`이 될 때까지 다시 누르며 클립보드를 읽는다(`shared-link.txt`). 응답 뒤 화면이 링크를 바꾸기까지 잠깐 걸린다. 안내는 "카톡 미리보기에 출발역을 넣은 인원이 보여요. 이미 보낸 미리보기는 나중에 바뀌지 않아요."가 된다(약속 날짜가 없는 방).
 - **링크 미리보기.** 새 사람(`newPerson()`)의 요청으로 버전 링크의 HTML을 받는다. og:description이 "1명이 출발역을 넣었어요. "로 시작하고(`preview-invite-description`), og:image 경로에 `dv=invite`가 있다. 그 그림 주소를 열면 `Cache-Control`이 하루 캐시(`public, max-age=86400, s-maxage=86400`)다.
 - **친구 참여.** `newPerson()`의 화면으로 링크를 연다. `heading "나도 출발역 넣기"`가 보인다. `combobox "내 출발역"`에 `ㅎㄷㅇㄱ`을 넣고 홍대입구를 고른 뒤 `button "참여하기"`를 누른다. 친구 화면의 `region "만날 역 후보"`에 `article`이 보인다.
-- **참여 뒤 새 주소.** 친구가 들어온 뒤 다시 "링크 복사"를 누르면 링크가 바뀌고, 그 링크의 og:image도 앞의 초대 그림 주소와 다르다(`preview-after-join-image`).
+- **참여 뒤 새 주소.** 친구가 들어온 뒤 미리보기 API의 `room.shareVersion`이 앞의 번호보다 크다. 다시 "링크 복사"를 누르면 같은 방 주소에 그 번호가 붙은 `/r/<ID>?sv=<새 번호>&pv=<n>`이 된다(`shared-link-after-join.txt`). 그 링크의 og:image는 `/r/<ID>/og?sv=<새 번호>…`이고 앞의 초대 그림 주소와 다르며, 열면 PNG를 하루 캐시로 준다(`preview-after-join-image`).
 - **방장 화면 갱신.** 새로고침하지 않고 기다린다. 방장 화면 `region "들어온 사람"`의 `listitem`이 30초 안에 2개가 되고 `region "만날 역 후보"`가 나온다.
 - **증거.** `db-participants.tsv`에 그 방의 행 둘이 있다(`민수 k3a`, 이름 없는 `ryf`). `network.jsonl`에 `POST /api/v1/rooms` 201과 친구 컨텍스트(`ctx1`)의 `POST /api/v1/rooms/<ID>/participants` 201이 있다.
 

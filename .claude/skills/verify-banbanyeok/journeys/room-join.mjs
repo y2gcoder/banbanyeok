@@ -50,12 +50,14 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   note("invite-link", await clipboard());
 
   let link = "";
+  let sharedVersion = 0;
   await step("host-copies-versioned-link", async () => {
     const ready = page.waitForResponse(
       (r) => r.ok() && r.request().method() === "GET" && ROOM_PREVIEW_URL.test(r.url()),
     );
     releasePreview.resolve();
     const version = (await (await ready).json()).room?.shareVersion;
+    sharedVersion = version;
     expect(Number.isSafeInteger(version) && version >= 1, "미리보기 응답의 공유 번호").toBe(true);
     await expect
       .poll(async () => (link = await copyLink()), { message: "응답 뒤에는 버전 링크" })
@@ -110,13 +112,30 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   });
 
   // 인원이 바뀌면 공유 번호가 올라 새 링크와 새 그림 주소가 된다(카카오가 옛 미리보기를 캐시에서 주지 않는다).
+  // 같은 방의 더 큰 공유 번호가 붙은 링크여야 하고, 그 링크의 og:image가 그 번호로 그린 이 방의 그림이어야 한다.
   await step("link-after-join-is-new", async () => {
-    let next = link;
-    await expect.poll(async () => (next = await copyLink()), { message: "인원이 바뀐 뒤의 링크" }).not.toBe(link);
+    const preview = await (
+      await viewer.request.get(new URL(`/api/v1/rooms/${roomId}/preview`, page.url()).href)
+    ).json();
+    const version = preview.room?.shareVersion;
+    expect(Number.isSafeInteger(version) && version > sharedVersion, "참여 뒤 공유 번호가 올랐다").toBe(true);
+    const expected = new RegExp(`^${page.url().replace(/[.?]/g, "\\$&")}\\?sv=${version}&pv=\\d+$`);
+    let next = "";
+    await expect.poll(async () => (next = await copyLink()), { message: "참여 뒤 링크" }).toMatch(expected);
+    note("shared-link-after-join", next);
     const html = await (await viewer.request.get(next)).text();
     const image = ogImagePath(html) ?? "";
     note("preview-after-join-image", image);
+    const imageUrl = new URL(image, page.url());
+    expect(imageUrl.pathname, "이 방의 그림").toBe(`/r/${roomId}/og`);
+    expect(imageUrl.searchParams.get("sv"), "그 번호의 그림").toBe(String(version));
     expect(image).not.toBe(inviteImage);
+    const drawn = await viewer.goto(imageUrl.href);
+    expect(drawn?.status()).toBe(200);
+    expect(drawn?.headers()["content-type"]).toBe("image/png");
+    expect(drawn?.headers()["cache-control"], "지금 번호로 그린 방 그림만 하루 캐시").toBe(
+      "public, max-age=86400, s-maxage=86400",
+    );
   });
 
   const rows = db(

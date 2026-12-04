@@ -234,7 +234,7 @@ describe("개인정보 처리방침", () => {
     expect(shown).toContain("정한 사람과 약속 날짜·시각·시간대");
     const collecting = one(sentences, "모으는 중이면");
     expect(collecting).toContain(
-      "약속 날짜를 정한 방은 그 날짜와 시각(시각을 정하지 않았으면 시간대), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내가 보입니다",
+      "약속 날짜를 정한 방은 그 날짜(시각을 정했으면 시각을, 시각 없이 시간대를 골랐으면 시간대를 함께 싣고, 둘 다 없으면 날짜만), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내가 보입니다",
     );
     expect(collecting).toContain("사람의 이름·출발역·소요시간은 넣지 않음");
     expect(one(sentences, "번호가 없는 방 링크")).toBe(
@@ -497,14 +497,23 @@ describe("개인정보 처리방침", () => {
     expect(roomKakaoMessage(room.roomId, { stage: "collecting", room: { ...room, canJoin: false } }).buttons).toEqual([
       expect.objectContaining({ title: "방 보기" }),
     ]);
-    // 6항의 조건(COLLECTING_SHOWN)이 코드와 같다: 날짜 없이 시간대·시각만 정하면 약속을 싣지 않고, 날짜에 시각까지 정하면 시간대 이름은
-    // 싣지 않으며, 아무도 넣지 않았으면 숫자를 싣지 않는다. 번호가 없는 링크·미리보기를 받지 못한 때는 기본 초대다.
+    // 6항의 조건(COLLECTING_SHOWN)이 코드와 같다: 날짜 없이 시간대·시각만 정하면 약속을 싣지 않고, 날짜만 정하면 날짜만, 날짜와
+    // 시간대면 둘 다, 날짜에 시각까지 정하면 시간대 이름은 싣지 않으며, 아무도 넣지 않았으면 숫자를 싣지 않는다.
+    // 번호가 없는 링크·미리보기를 받지 못한 때는 기본 초대다.
     const copyOf = (over: Partial<RoomPreview["room"]>) => {
       const { preview, message } = roomShareCopy({ stage: "collecting", room: { ...room, ...over } });
       return JSON.stringify([preview, message]);
     };
     expect(copyOf({ meetingDate: null, meetingTime: null, meetingBand: "evening" })).not.toMatch(/저녁|약속/);
     expect(copyOf({ meetingDate: null, meetingTime: "19:30", meetingBand: null })).not.toContain("19:30");
+    const titleOf = (over: Partial<RoomPreview["room"]>) =>
+      roomShareCopy({ stage: "collecting", room: { ...room, ...over } }).preview.title;
+    expect(titleOf({ meetingDate: "2026-12-06", meetingTime: null, meetingBand: null })).toBe(
+      "12월 6일 (일), 어디서 만날까요?",
+    );
+    expect(titleOf({ meetingDate: "2026-12-06", meetingTime: null, meetingBand: "evening" })).toBe(
+      "12월 6일 (일) 저녁, 어디서 만날까요?",
+    );
     expect(copyOf({ meetingTime: "19:30", meetingBand: "evening" })).toContain("19:30");
     expect(copyOf({ meetingTime: "19:30", meetingBand: "evening" })).not.toContain("저녁");
     expect(copyOf({ meetingDate: null, meetingTime: null, participantCount: 0 })).not.toMatch(/\d/);
@@ -686,7 +695,7 @@ describe("개인정보 처리방침", () => {
     // 이 판(#292 모으는 중의 초대): 고친 항과 화면 안내를 하는 이유, 그대로인 것을 적는다.
     const current = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
     expect(current).toContain(
-      "출발역을 모으는 중인 방의 링크 미리보기(메신저에 보이는 그림과 글)와 카카오톡 공유 메시지(제목, 본문, 그림, 버튼), 기기 공유 창으로 넘기는 제목과 본문에 약속 날짜를 정한 방은 그 날짜와 시각(시각을 정하지 않았으면 시간대), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣는다고 적었습니다",
+      "출발역을 모으는 중인 방의 링크 미리보기(메신저에 보이는 그림과 글)와 카카오톡 공유 메시지(제목, 본문, 그림, 버튼), 기기 공유 창으로 넘기는 제목과 본문에 약속 날짜를 정한 방은 그 날짜(시각을 정했으면 시각을, 시각 없이 시간대를 골랐으면 시간대를 함께 싣고, 둘 다 없으면 날짜만), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣는다고 적었습니다",
     );
     expect(current).toContain("기기 공유 창은 전처럼 그림을 넘기지 않습니다");
     expect(current).toContain("번호가 없는 링크이거나 방 정보를 받지 못하면 전처럼 기본 초대입니다");
@@ -1029,7 +1038,7 @@ describe("개인정보 처리방침", () => {
       "방의 내용이 없는 기본 초대 문구와 사이트 기본 그림(후보 비교 방은 제목과 그림에 후보 역 이름, 설명에 후보 개수)",
     );
     expect(preview?.after).toContain(
-      "약속 날짜를 정한 방은 그 날짜와 시각(시각을 정하지 않았으면 시간대), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣음",
+      "약속 날짜를 정한 방은 그 날짜(시각을 정했으면 시각을, 시각 없이 시간대를 골랐으면 시간대를 함께 싣고, 둘 다 없으면 날짜만), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣음",
     );
     expect(preview?.after).toContain("사람의 이름·출발역·소요시간은 없음");
     expect(preview?.after).toContain("번호가 없는 링크이거나 방 정보를 받지 못하면 전과 같은 기본 초대");
