@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { gotoHydrated, pickStation, ROOM_URL, roomIdOf } from "./lib.mjs";
+import { gotoHydrated, ogMeta, pickStation, ROOM_URL, roomIdOf } from "./lib.mjs";
 
 // features/candidate-compare.md: 방장이 고른 후보 2~5곳 중 어디가 공평한지 견주는 방(#286).
 // 수도권 방은 5장 카드·후보 밖 한 줄·정하기·미리보기·내 방 목록·다시 만들기를, 부산권 방은 토요일로 바꿀 때 빠지는 후보를 묻는 화면과
@@ -16,7 +16,11 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   const addCandidate = async (target, name) => {
     await target.getByRole("combobox", { name: /^(첫 후보|\d번째 후보)/ }).fill(name);
     const page = target.page();
-    await page.getByRole("option").filter({ has: page.getByText(name, { exact: true }) }).first().click();
+    await page
+      .getByRole("option")
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .first()
+      .click();
   };
   const join = async (person, roomId, nickname, query, option) => {
     await person.goto(`/r/${roomId}`);
@@ -62,6 +66,15 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
     await expect(page).toHaveURL(ROOM_URL);
     await expect(page.getByRole("list", { name: "비교하는 후보" })).toContainText(CANDIDATES.join(""));
     await expect(page.getByText("후보 5곳 중 공평하게")).toBeVisible();
+    // 공유 칸 안내는 실제로 보낼 미리보기에 실리는 것만 말한다(#292).
+    await expect(
+      page.getByText(
+        "카톡 미리보기에 고른 후보 역 이름, 출발역을 넣은 인원이 보여요. 이미 보낸 미리보기는 나중에 바뀌지 않아요.",
+        {
+          exact: false,
+        },
+      ),
+    ).toBeVisible();
   });
   const roomId = roomIdOf(page);
   note("room-id", roomId);
@@ -77,6 +90,11 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
       const title = await ogTitle(html);
       note("preview-invite-title", title ?? "");
       expect(title).toContain("왕십리·종로3가·잠실·합정·신도림 중 어디가 공평할까요?");
+      const description = ogMeta(html, "og:description");
+      note("preview-invite-description", description ?? "");
+      expect(description).toBe(
+        "1명이 출발역을 넣었어요. 내 출발역도 넣으면 후보 5곳 중 공평한 역을 지하철 시간으로 찾아요.",
+      );
       const image = await ogImage(html);
       expect(image, "모으는 중에도 후보 초대 그림").toContain("dv=invite");
       await viewer.goto(image ?? "");
@@ -180,7 +198,10 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
   // 다시 만들기는 방을 만들지 않는다. 다른 여정이 같은 DB에 방을 만들 수 있으므로 전체 방 수가 아니라 이 화면의 만들기 요청을 센다.
   const createRequests = [];
   const countCreate = (request) => {
-    if (request.method() === "POST" && /\/api\/v1\/(candidate-|filled-|draw-)?rooms$/.test(new URL(request.url()).pathname))
+    if (
+      request.method() === "POST" &&
+      /\/api\/v1\/(candidate-|filled-|draw-)?rooms$/.test(new URL(request.url()).pathname)
+    )
       createRequests.push(request.url());
   };
   page.on("request", countCreate);
@@ -288,7 +309,10 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
       async () => {
         const field = busanCompare.getByRole("combobox", { name: "3번째 후보 (선택)" });
         await field.fill(name);
-        const option = busan.getByRole("option").filter({ has: busan.getByText(name, { exact: true }) }).first();
+        const option = busan
+          .getByRole("option")
+          .filter({ has: busan.getByText(name, { exact: true }) })
+          .first();
         await expect(option).toHaveAttribute("aria-disabled", "true");
         await expect(option).toHaveAccessibleName(new RegExp(`${name}.*시간표 준비 중이라 비교할 수 없어요`));
         note(`busan-saturday-dimmed-${index + 1}`, (await option.textContent()) ?? "");
@@ -368,7 +392,9 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
 
 /** 웹 색인에서 부산권 토요일 낮에 계산되지 않는 만날 역 이름(지원하지 않는 출발역 ∩ 만날 역). */
 function saturdayBlockedNames() {
-  const index = JSON.parse(readFileSync(new URL("../../../../web/src/lib/stations/index.gen.json", import.meta.url), "utf8"));
+  const index = JSON.parse(
+    readFileSync(new URL("../../../../web/src/lib/stations/index.gen.json", import.meta.url), "utf8"),
+  );
   const coverage = index.regions?.find((r) => r.id === "busan")?.coverage?.["saturday-day"];
   const unsupported = new Set(coverage?.unsupportedOrigins ?? []);
   const names = new Map(index.stations.map((row) => [row[0], row[1]]));

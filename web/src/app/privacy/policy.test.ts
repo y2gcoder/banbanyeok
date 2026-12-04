@@ -7,7 +7,7 @@ import type { RoomPreview } from "@/lib/api/types";
 import { sharePath } from "@/lib/result/share-url";
 import { DRAW_ROOM_ATTEMPT_KEY } from "@/lib/room/draw-room-attempt";
 import { roomPath } from "@/lib/room/id";
-import { INVITE_COPY, ROOM_PREVIEW_LAST_TRAIN, roomShareCopy } from "@/lib/room/share-copy";
+import { INVITE_COPY, ROOM_PREVIEW_LAST_TRAIN, roomKakaoMessage, roomShareCopy } from "@/lib/room/share-copy";
 import { policyMarkdown } from "./markdown";
 import {
   addDays,
@@ -234,9 +234,12 @@ describe("개인정보 처리방침", () => {
     expect(shown).toContain("정한 사람과 약속 날짜·시각·시간대");
     const collecting = one(sentences, "모으는 중이면");
     expect(collecting).toContain(
-      "약속 날짜·시각·시간대(정한 경우), 출발역을 넣은 인원, 지금 새로 참여할 수 있는지가 보입니다",
+      "약속 날짜를 정한 방은 그 날짜와 시각(시각을 정하지 않았으면 시간대), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내가 보입니다",
     );
     expect(collecting).toContain("사람의 이름·출발역·소요시간은 넣지 않음");
+    expect(one(sentences, "번호가 없는 방 링크")).toBe(
+      "번호가 없는 방 링크이거나 서버에서 방 정보를 받지 못하면 미리보기는 방의 내용이 없는 기본 초대 문구와 사이트 기본 그림입니다.",
+    );
     expect(one(sentences, "요약")).toContain("가장 오래 걸리는 시간과 시간 차이");
     // 그림의 막차 줄은 확인할 수 있고 약속 이후에 탈 수 있을 때만 그린다(약속보다 먼저 떠나거나 '확인 필요'면 줄이 없다).
     expect(one(sentences, "작은 줄")).toBe(
@@ -414,8 +417,8 @@ describe("개인정보 처리방침", () => {
     expect(copy.message.text).toContain("후보 2곳");
     const text = textOf(POLICY, "third-party");
     expect(text).toContain("(후보 비교 방은 제목에 후보 역 이름, 본문에는 후보 이름 대신 후보 개수가 담길 수 있음).");
-    expect(text).toContain(
-      "(후보 비교 방은 제목과 그림에 후보 역 이름, 설명에는 후보 이름 대신 후보 개수가 담길 수 있음)",
+    expect(one(previewSentences(POLICY), "후보 비교 방은 모으는 중에도")).toContain(
+      "방장이 고른 후보 역 이름을 초대 제목과 그림에 넣고(설명에는 후보 이름 대신 후보 개수가 담길 수 있음)",
     );
   });
 
@@ -485,18 +488,34 @@ describe("개인정보 처리방침", () => {
     expect(JSON.stringify(collecting)).not.toMatch(/민수|수진/);
     const closed = roomShareCopy({ stage: "collecting", room: { ...room, canJoin: false } });
     expect(closed.preview.description).toContain("지금은 새로 들어올 수 없어요");
-    expect(one(sentences, "모으는 중이면")).toContain("지금 새로 참여할 수 있는지");
     expect(lineOf(POLICY, "third-party", "카카오톡 공유를 쓸 수 없을 때")).toContain(
-      "아직 모으는 중이면 초대 문구이며 제목과 본문에 약속 날짜·시각·시간대(정한 경우), 출발역을 넣은 인원, 지금 새로 참여할 수 있는지가 담길 수 있습니다",
+      "아직 모으는 중이면 초대 문구이며 아래 모으는 중의 미리보기와 같은 약속, 인원, 참여할 수 없다는 안내가 제목과 본문에 담길 수 있습니다",
     );
     expect(lineOf(POLICY, "third-party", "카카오톡 공유 버튼")).toContain(
-      "아직 모으는 중이면 초대 문구와 초대 그림에 약속 날짜·시각·시간대(정한 경우), 출발역을 넣은 인원, 지금 새로 참여할 수 있는지가 담기고",
+      "방 링크의 메시지에는 아래 미리보기와 같은 제목과 그림, 같은 내용을 담은 본문이 들어가며(아직 모으는 중이면 초대 문구와 초대 그림이고, 새로 참여할 수 없는 방은 버튼이 '방 보기')",
     );
+    expect(roomKakaoMessage(room.roomId, { stage: "collecting", room: { ...room, canJoin: false } }).buttons).toEqual([
+      expect.objectContaining({ title: "방 보기" }),
+    ]);
+    // 6항의 조건(COLLECTING_SHOWN)이 코드와 같다: 날짜 없이 시간대·시각만 정하면 약속을 싣지 않고, 날짜에 시각까지 정하면 시간대 이름은
+    // 싣지 않으며, 아무도 넣지 않았으면 숫자를 싣지 않는다. 번호가 없는 링크·미리보기를 받지 못한 때는 기본 초대다.
+    const copyOf = (over: Partial<RoomPreview["room"]>) => {
+      const { preview, message } = roomShareCopy({ stage: "collecting", room: { ...room, ...over } });
+      return JSON.stringify([preview, message]);
+    };
+    expect(copyOf({ meetingDate: null, meetingTime: null, meetingBand: "evening" })).not.toMatch(/저녁|약속/);
+    expect(copyOf({ meetingDate: null, meetingTime: "19:30", meetingBand: null })).not.toContain("19:30");
+    expect(copyOf({ meetingTime: "19:30", meetingBand: "evening" })).toContain("19:30");
+    expect(copyOf({ meetingTime: "19:30", meetingBand: "evening" })).not.toContain("저녁");
+    expect(copyOf({ meetingDate: null, meetingTime: null, participantCount: 0 })).not.toMatch(/\d/);
+    expect(INVITE_COPY.preview.description).not.toMatch(/\d/);
   });
 
   it("6항: 기기 공유 창(시스템 공유 시트)으로 넘기는 제목·본문·링크와, 그 본문이 미리보기 글과 같다는 것을 적는다", () => {
     const share = lineOf(POLICY, "third-party", "카카오톡 공유를 쓸 수 없을 때");
-    expect(share).toContain("기기의 공유 창(시스템 공유 시트)을 열어 제목과 본문, 링크 주소를 넘기고");
+    expect(share).toContain(
+      "기기의 공유 창(시스템 공유 시트)을 열어 제목과 본문, 링크 주소만 넘기고(그림은 넘기지 않으며, 받는 앱이 링크 주소로 아래 미리보기를 가져갈 수 있음)",
+    );
     expect(share).toContain("방 링크의 본문은 결과와 정한 역 단계에서는 아래 미리보기 글과 같고");
     expect(share).toContain("지도 한가운데 비교 문장이 붙을 수 있습니다");
     // 공유 창이 없으면 복사 대화상자에 제목·본문·주소가 보이고(외부 전송 없음), 복사는 주소 하나다(share-actions.tsx).
@@ -667,9 +686,11 @@ describe("개인정보 처리방침", () => {
     // 이 판(#292 모으는 중의 초대): 고친 항과 화면 안내를 하는 이유, 그대로인 것을 적는다.
     const current = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
     expect(current).toContain(
-      "출발역을 모으는 중인 방의 링크 미리보기(메신저에 보이는 그림과 글), 카카오톡 공유 메시지, 기기 공유 창으로 보내는 제목과 본문에 약속 날짜·시각·시간대(정한 경우), 출발역을 넣은 인원, 지금 새로 참여할 수 있는지를 넣는다고 적었습니다",
+      "출발역을 모으는 중인 방의 링크 미리보기(메신저에 보이는 그림과 글)와 카카오톡 공유 메시지(제목, 본문, 그림, 버튼), 기기 공유 창으로 넘기는 제목과 본문에 약속 날짜를 정한 방은 그 날짜와 시각(시각을 정하지 않았으면 시간대), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣는다고 적었습니다",
     );
-    expect(current).toContain("사람의 이름·출발역·소요시간은 모으는 중의 미리보기에 넣지 않습니다");
+    expect(current).toContain("기기 공유 창은 전처럼 그림을 넘기지 않습니다");
+    expect(current).toContain("번호가 없는 링크이거나 방 정보를 받지 못하면 전처럼 기본 초대입니다");
+    expect(current).toContain("사람의 이름·출발역·소요시간은 모으는 중의 미리보기에 넣지 않고");
     expect(current).toContain("중요한 변경이라 화면에 알립니다");
     expect(current).toContain("이용 통계는 그대로입니다");
     expect(current).toContain(`2026년 12월 1일 시행판${revisionHistory(REVISION_DATE).previousEnd}`);
@@ -997,18 +1018,28 @@ describe("개인정보 처리방침", () => {
     });
     const rows = CHANGE_NOTICE?.rows ?? [];
     const mine = rows.filter((r) => !r.item.startsWith("["));
+    // 경로마다 넘기는 것이 다르다: 링크 미리보기(그림·글), 카카오톡 메시지(제목·본문·그림·버튼), 기기 공유 창(제목·본문·주소, 그림 없음).
     expect(mine.map((r) => r.item)).toEqual([
       "모으는 중의 링크 미리보기 (6항)",
-      "모으는 중의 카카오톡 공유 메시지와 기기 공유 창 (6항)",
+      "모으는 중의 카카오톡 공유 메시지 (6항)",
+      "모으는 중의 기기 공유 창 (6항)",
     ]);
-    expect(mine[0]?.before).toContain("방의 내용이 없는 초대 문구와 기본 그림");
-    expect(mine[0]?.after).toContain(
-      "약속 날짜·시각·시간대(정한 경우), 출발역을 넣은 인원, 지금 새로 참여할 수 있는지",
+    const [preview, kakao, sheet] = mine;
+    expect(preview?.before).toBe(
+      "방의 내용이 없는 기본 초대 문구와 사이트 기본 그림(후보 비교 방은 제목과 그림에 후보 역 이름, 설명에 후보 개수)",
     );
-    expect(mine[0]?.after).toContain("사람의 이름·출발역·소요시간은 없음");
-    expect(mine[1]?.after).toContain("'방 보기'");
+    expect(preview?.after).toContain(
+      "약속 날짜를 정한 방은 그 날짜와 시각(시각을 정하지 않았으면 시간대), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣음",
+    );
+    expect(preview?.after).toContain("사람의 이름·출발역·소요시간은 없음");
+    expect(preview?.after).toContain("번호가 없는 링크이거나 방 정보를 받지 못하면 전과 같은 기본 초대");
+    expect(kakao?.before).toContain("사이트 기본 그림, 버튼 '내 출발역 넣기'");
+    expect(kakao?.after).toContain("새로 참여할 수 없는 방은 버튼이 '방 보기'");
+    expect(sheet?.before).toContain("그림은 넘기지 않음");
+    expect(sheet?.after).toContain("그림은 전처럼 넘기지 않고");
+    expect(sheet?.after).not.toContain("초대 그림");
     expect(CHANGE_NOTICE?.summary).toContain(
-      "출발역을 모으는 중인 방의 링크 미리보기와 공유 메시지에 약속 날짜·시각·시간대, 출발역을 넣은 인원, 지금 새로 참여할 수 있는지가 보입니다",
+      "출발역을 모으는 중인 방의 링크 미리보기와 카카오톡 공유 메시지, 기기 공유 창으로 넘기는 글에 약속 날짜(정한 방만), 출발역을 넣은 인원, 새로 참여할 수 없다는 안내가 담길 수 있습니다",
     );
     expect(CHANGE_NOTICE?.summary).not.toMatch(/\d+일까지/);
     // 앞선 판 중 이 판 시행일에 7일 안내 기간이 남은 판만, 새 판부터 머리말을 붙여 뒤에 싣는다(15항의 7일 약속을 끊지 않는다).

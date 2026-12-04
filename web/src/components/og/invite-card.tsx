@@ -1,5 +1,4 @@
 import { OG_COLORS, OG_TEXT } from "@/lib/copy/og-text";
-import { MAX_PEOPLE } from "@/lib/link/codec";
 import { enteredText, type RoomInvite } from "@/lib/room/share-copy";
 import { OgFrame, personHex } from "./frame";
 
@@ -10,34 +9,35 @@ function chipSize(names: readonly string[]): number {
 }
 
 /**
- * 자리 점과 "2명이 출발역을 넣었어요". 넣은 사람은 사람 색으로 채우고, 들어올 수 있으면 남은 자리를 빈 점으로 그린다(들어올 수 없는 방은
- * 빈 자리를 그리지 않고, 아무도 없으면 줄 전체를 그리지 않는다). 이름·출발역은 없다.
+ * 출발역을 넣은 사람 수만큼의 점과 "2명이 출발역을 넣었어요". 빈자리는 그리지 않는다: 미리보기 응답에는 방장이 정한 예상 인원이 없어
+ * 남은 자리를 알 수 없다. 아무도 없으면 "첫 출발역을 넣어 주세요"이고, 그때 들어올 수도 없으면 줄을 그리지 않는다. 이름·출발역은 없다.
  */
 function Seats({ invite, size }: { invite: RoomInvite; size: number }) {
   if (invite.entered === 0 && !invite.canJoin) return null;
-  const empty = invite.canJoin ? Math.max(0, MAX_PEOPLE - invite.entered) : 0;
-  const seats = Array.from({ length: invite.entered + empty }, (_, index) => ({
+  const seats = Array.from({ length: invite.entered }, (_, index) => ({
     id: `seat-${index}`,
-    color: index < invite.entered ? personHex(index) : null,
+    color: personHex(index),
   }));
   const dot = size * 0.9;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: size * 0.4 }}>
-      <div style={{ display: "flex", gap: dot * 0.3 }}>
-        {seats.map((seat) => (
-          <div
-            key={seat.id}
-            style={{
-              display: "flex",
-              width: dot,
-              height: dot,
-              borderRadius: dot,
-              border: `${Math.round(dot / 6)}px solid ${seat.color ?? OG_COLORS.rule}`,
-              backgroundColor: seat.color ?? OG_COLORS.surface,
-            }}
-          />
-        ))}
-      </div>
+      {seats.length === 0 ? null : (
+        <div style={{ display: "flex", gap: dot * 0.3 }}>
+          {seats.map((seat) => (
+            <div
+              key={seat.id}
+              style={{
+                display: "flex",
+                width: dot,
+                height: dot,
+                borderRadius: dot,
+                border: `${Math.round(dot / 6)}px solid ${seat.color}`,
+                backgroundColor: seat.color,
+              }}
+            />
+          ))}
+        </div>
+      )}
       <div style={{ display: "flex", fontSize: size }}>
         {invite.entered > 0 ? enteredText(invite.entered) : OG_TEXT.inviteFirst}
       </div>

@@ -18,7 +18,6 @@ import {
   SITE_OG_IMAGE_PATH,
   SITE_OG_IMAGE_VERSION,
 } from "@/lib/copy/og-text";
-import { MAX_PEOPLE } from "@/lib/link/codec";
 import { toResultView } from "@/lib/result/view-model";
 import { ROOM_PREVIEW_LAST_TRAIN, roomShareCopy } from "@/lib/room/share-copy";
 import { roomImagePath } from "@/lib/room/share-link";
@@ -250,7 +249,7 @@ const ROOM: Drawn = {
     "invitePlainHint",
   ],
   // 보이는 범위 정책(#142)이 바뀌면 같은 방도 다른 그림이 된다(숨긴 사람의 시간). 정책 버전을 입력에 넣어 그림 버전도 바뀌게 한다.
-  constants: { OG_NAME_MAX, ROOM_PREVIEW_LAST_TRAIN, ROOM_SHARE_POLICY_VERSION, MAX_PEOPLE },
+  constants: { OG_NAME_MAX, ROOM_PREVIEW_LAST_TRAIN, ROOM_SHARE_POLICY_VERSION },
   rendered: renderedRoomSamples,
   stationBadges: stationBadgeInputs,
   sources: [

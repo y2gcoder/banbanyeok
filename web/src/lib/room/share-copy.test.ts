@@ -718,3 +718,36 @@ describe("모으는 중의 초대(#292): 미리보기 응답에 있는 약속·�
     }
   });
 });
+
+describe("방장이 대신 넣은 칸이 남은 방이 다시 모으는 중이 되면(#292)", () => {
+  // 방장이 자기 칸을 지워 한 명만 남으면 enteredByHost=true와 collecting을 함께 받는다(대신 넣은 칸은 잠긴 채 남는다).
+  const preview: RoomPreview = {
+    stage: "collecting",
+    room: room({
+      participantCount: 1,
+      canJoin: false,
+      enteredByHost: true,
+      meetingDate: "2026-12-13",
+      meetingBand: "evening",
+    }),
+  };
+
+  it("다른 모으는 중 방과 같은 초대 문구(약속·인원·닫힘)와 '방 보기' 버튼이고, 이름·출발역·시간은 없다", () => {
+    const copy = roomShareCopy(preview);
+    expect(copy.preview).toEqual({
+      title: "12월 13일 (일) 저녁, 어디서 만날까요?",
+      description: "1명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.",
+    });
+    expect(copy.message.text).toBe("1명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.");
+    const kakao = roomKakaoMessage("qt7yvmsht3", preview);
+    expect(kakao.buttons.map((b) => b.title)).toEqual(["방 보기"]);
+    expect(kakao.imagePath).toContain("dv=invite");
+    expect(JSON.stringify([copy, kakao])).not.toMatch(/민수|참가자|강남|\d+분/);
+  });
+
+  it("결과·정한 역 단계로 돌아가면 지금처럼 방장 입력 방의 문구다(이름·각자 시간 없음)", () => {
+    const back = roomShareCopy(result({ room: room({ enteredByHost: true, canJoin: false }) }));
+    expect(back.stage).toBe("result");
+    expect(JSON.stringify(back)).not.toMatch(/민수|\d+분/);
+  });
+});

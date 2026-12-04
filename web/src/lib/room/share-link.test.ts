@@ -5,8 +5,14 @@ import { parseDataVersion, parseShareVersion, roomImagePath, roomShareLink, SHAR
 describe("방 공유 링크", () => {
   it("공유 번호를 sv로, 보이는 범위 정책 버전을 pv로 붙인다(방 ID는 소문자)", () => {
     expect(roomShareLink("QT7YVMSHT3", 12)).toBe(`/r/qt7yvmsht3?sv=12&pv=${ROOM_SHARE_POLICY_VERSION}`);
-    expect(ROOM_SHARE_POLICY_VERSION).toBe(4);
+    expect(ROOM_SHARE_POLICY_VERSION).toBe(5);
     expect(SHARE_VERSION_PARAM).toBe("sv");
+  });
+
+  it("모으는 중의 초대(#292) 배포 전에 복사한 링크와, 방 상태가 그대로인 배포 뒤의 링크가 다르다(카카오가 링크에 캐시한 옛 제목·설명을 받지 않는다)", () => {
+    // 배포 전 운영 링크는 pv=4였다. 1명이 들어온 방의 번호(sv=1)가 그대로여도 새로 복사한 링크는 다른 주소다.
+    expect(roomShareLink("qt7yvmsht3", 1)).not.toBe("/r/qt7yvmsht3?sv=1&pv=4");
+    expect(roomShareLink("qt7yvmsht3", 1)).toBe("/r/qt7yvmsht3?sv=1&pv=5");
   });
 
   it("번호를 모르면(옛 서버) 쿼리 없는 방 링크", () => {
@@ -44,7 +50,7 @@ describe("방 공유 링크", () => {
   it("정책 2 → 3(#162: 기본 기준이 숨긴 사람 쪽인 방은 남에게 공평하게)도 배포 전 캐시를 받지 않는다", () => {
     // 그런 방을 배포 전(정책 2)에 공유해 캐시 → 방을 고치지 않고 배포 → 다시 공유: 링크와 그림 주소가 달라야 한다.
     expect(roomShareLink("qt7yvmsht3", 6, 2)).toBe("/r/qt7yvmsht3?sv=6&pv=2");
-    expect(roomShareLink("qt7yvmsht3", 6)).toBe("/r/qt7yvmsht3?sv=6&pv=4");
+    expect(roomShareLink("qt7yvmsht3", 6)).toBe("/r/qt7yvmsht3?sv=6&pv=5");
     expect(roomImagePath("qt7yvmsht3", 6, "20261120.1")).not.toBe(roomImagePath("qt7yvmsht3", 6, "20261120.1", 2));
   });
 
