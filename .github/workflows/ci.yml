@@ -200,35 +200,54 @@ jobs:
             echo "prefix=playwright-apt-$ImageOS-$version-"
             echo "key=playwright-apt-$ImageOS-$version-$ImageVersion"
           } >> "$GITHUB_OUTPUT"
-      - &playwright-apt-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &playwright-apt-restore
+        id: playwright-apt-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /var/cache/playwright-apt/*.deb
           key: ${{ steps.playwright-apt.outputs.key }}
           restore-keys: |
             ${{ steps.playwright-apt.outputs.prefix }}
             ${{ steps.playwright-apt.outputs.os-prefix }}
-      # 저장 전에 지금 설치된 이름·버전·아키텍처의 .deb만 남겨 이전 캐시에서 물려받은 판이 쌓이지 않게 한다.
-      # apt-get autoclean은 amd64v3 같은 아키텍처 변형 파일을 건너뛰므로 쓰지 않는다. 파일명의 변형 접미사(v3)를 떼고 대조한다.
       - &playwright-install
         working-directory: web
+        run: pnpm exec playwright install --with-deps chromium webkit
+      # 저장 전에 지금 설치된 이름·버전·아키텍처의 .deb만 남겨 이전 캐시에서 물려받은 판이 쌓이지 않게 한다.
+      # apt-get autoclean은 amd64v3 같은 아키텍처 변형 파일을 건너뛰므로 쓰지 않는다. 파일명의 변형 접미사(v3)를 떼고 대조한다.
+      # 목록 조회나 대조가 실패하면 파일을 지우지 않고 경고만 남기며, 그 실행은 캐시를 저장하지 않는다(테스트는 계속한다).
+      - &playwright-apt-prune
+        id: playwright-apt-prune
         run: |
-          pnpm exec playwright install --with-deps chromium webkit
-          dpkg-query -W -f '${db:Status-Abbrev} ${Package}_${Version}_${Architecture}\n' |
-            awk '$1 == "ii" { gsub(":", "%3a", $2); print $2 }' > "$RUNNER_TEMP/installed-debs"
+          skip() {
+            echo "::warning::playwright-apt 캐시 정리를 멈추고 이번 실행은 캐시를 저장하지 않는다: $1"
+            exit 0
+          }
+          list="$RUNNER_TEMP/installed-debs"
+          dpkg-query -W -f '${db:Status-Status} ${Package}_${Version}_${Architecture}\n' > "$list.raw" || skip "dpkg-query 실패"
+          awk '$1 == "installed" { gsub(":", "%3a", $2); print $2 }' "$list.raw" > "$list" || skip "awk 실패"
+          [ -s "$list" ] || skip "설치 목록이 비었다"
           kept=0
           removed=0
           for deb in /var/cache/playwright-apt/*.deb; do
             [ -e "$deb" ] || continue
-            name="$(basename "$deb" .deb)"
-            if grep -qxF -- "${name%v[0-9]}" "$RUNNER_TEMP/installed-debs"; then
-              kept=$((kept + 1))
-            else
-              rm -f -- "$deb"
-              removed=$((removed + 1))
-            fi
+            name="${deb##*/}"
+            name="${name%.deb}"
+            status=0
+            grep -qxF -- "${name%v[0-9]}" "$list" || status=$?
+            case "$status" in
+              0) kept=$((kept + 1)) ;;
+              1) rm -f -- "$deb" || skip "$deb 삭제 실패"; removed=$((removed + 1)) ;;
+              *) skip "grep 종료 코드 $status" ;;
+            esac
           done
           echo "playwright-apt: kept $kept, removed $removed, $(du -sh /var/cache/playwright-apt | cut -f1)"
+          echo "save=true" >> "$GITHUB_OUTPUT"
+      - &playwright-apt-save
+        if: steps.playwright-apt-restore.outputs.cache-hit != 'true' && steps.playwright-apt-prune.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/playwright-apt/*.deb
+          key: ${{ steps.playwright-apt.outputs.key }}
       - run: pnpm e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -291,8 +310,10 @@ jobs:
           pnpm cf:build
           nohup pnpm cf:preview --ip 127.0.0.1 --port 3000 --inspector-port 0 --var "API_ORIGIN:$API_ORIGIN" > ../web.log 2>&1 &
       - *playwright-apt-prepare
-      - *playwright-apt-cache
+      - *playwright-apt-restore
       - *playwright-install
+      - *playwright-apt-prune
+      - *playwright-apt-save
       - name: 서버·웹 대기
         run: |
           for _ in $(seq 1 90); do
