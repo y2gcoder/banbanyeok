@@ -185,8 +185,33 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm check:contracts
-      # webkit은 #177 iOS 터치 e2e(playwright.config.ts의 iphone-webkit)용.
-      - run: pnpm exec playwright install --with-deps chromium webkit
+      # webkit은 #177 iOS 터치 e2e(playwright.config.ts의 iphone-webkit)용. webkit 시스템 의존성(apt 약 150MB)은 Azure 미러가
+      # 느린 구간(수십~백여 KB/s)에 잡 시간 제한을 넘기므로(#303) 받은 .deb를 캐시한다. apt가 서명된 색인의 해시로 검증하고
+      # 바뀐 패키지만 미러에서 받는다. 브라우저는 캐시하지 않는다(내려받기 10초 안팎, Playwright 문서도 권하지 않음).
+      - &playwright-apt-prepare
+        id: playwright-apt
+        run: |
+          sudo install -d -o "$USER" /var/cache/playwright-apt
+          echo 'Dir::Cache::Archives "/var/cache/playwright-apt/";' | sudo tee /etc/apt/apt.conf.d/90playwright-apt-cache
+          version="$(jq -er '.devDependencies["@playwright/test"]' "$GITHUB_WORKSPACE/web/package.json")"
+          {
+            echo "os-prefix=playwright-apt-$ImageOS-"
+            echo "prefix=playwright-apt-$ImageOS-$version-"
+            echo "key=playwright-apt-$ImageOS-$version-$ImageVersion"
+          } >> "$GITHUB_OUTPUT"
+      - &playwright-apt-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/playwright-apt/*.deb
+          key: ${{ steps.playwright-apt.outputs.key }}
+          restore-keys: |
+            ${{ steps.playwright-apt.outputs.prefix }}
+            ${{ steps.playwright-apt.outputs.os-prefix }}
+      - &playwright-install
+        working-directory: web
+        run: |
+          pnpm exec playwright install --with-deps chromium webkit
+          sudo apt-get autoclean
       - run: pnpm e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -248,8 +273,9 @@ jobs:
         run: |
           pnpm cf:build
           nohup pnpm cf:preview --ip 127.0.0.1 --port 3000 --inspector-port 0 --var "API_ORIGIN:$API_ORIGIN" > ../web.log 2>&1 &
-      - run: pnpm exec playwright install --with-deps chromium webkit
-        working-directory: web
+      - *playwright-apt-prepare
+      - *playwright-apt-cache
+      - *playwright-install
       - name: 서버·웹 대기
         run: |
           for _ in $(seq 1 90); do
