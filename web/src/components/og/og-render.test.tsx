@@ -307,8 +307,12 @@ describe("OG 이미지 그리기(satori)", () => {
       const text = renderToStaticMarkup(<InviteCard invite={invite} />).replace(/<[^>]+>/g, "");
       expect(missingGlyphs(text), id).toEqual([]);
       if (invite.when) expect(text, id).toContain(invite.when);
+      if (!preview.room.meetingDate) expect(invite.when, id).toBeNull();
       if (invite.entered > 0) expect(text, id).toContain(`${invite.entered}명이 출발역을 넣었어요`);
-      if (!invite.canJoin) expect(text, id).toContain("지금은 새로 들어올 수 없어요");
+      if (!invite.canJoin) {
+        expect(text, id).toContain("지금은 새로 들어올 수 없어요");
+        expect(text, id).not.toContain("넣어 주세요");
+      }
       expect(text, id).not.toMatch(/참가자|\d+분/);
       const drawn = await render(<InviteCard invite={invite} />);
       expectPng(drawn);

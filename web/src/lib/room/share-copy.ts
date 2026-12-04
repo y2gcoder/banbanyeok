@@ -41,7 +41,7 @@ export type RoomShareCopy = {
 export type RoomInvite = {
   /** 후보 비교 방(#286)이면 방장이 고른 순서의 후보 이름, 아니면 null. */
   candidates: string[] | null;
-  /** 약속(`meetingWhenText`: "12월 13일 (일) 저녁"). 없으면 null. */
+  /** 약속(`meetingWhenText`: "12월 13일 (일) 저녁"). 날짜가 없으면(시각·시간대만 있어도) null. */
   when: string | null;
   /** 출발역을 넣은 사람 수(`participantCount`). */
   entered: number;
@@ -68,7 +68,7 @@ function roomInvite(preview: Collecting): RoomInvite {
   const { room } = preview;
   return {
     candidates: previewCandidates(preview)?.map((c) => c.stationName) ?? null,
-    when: meetingWhenText(room.meetingDate, room.meetingTime, room.meetingBand),
+    when: room.meetingDate ? meetingWhenText(room.meetingDate, room.meetingTime, room.meetingBand) : null,
     entered: room.participantCount,
     canJoin: room.canJoin,
   };

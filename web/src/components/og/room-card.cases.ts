@@ -307,6 +307,7 @@ const collecting = (room: Partial<Result["room"]>): RoomPreview => ({
 export const ROOM_INVITE_CASES: { id: string; preview: RoomPreview }[] = [
   { id: "invite-empty", preview: collecting({ ...NO_MEETING, participantCount: 0 }) },
   { id: "invite-one-no-date", preview: collecting({ ...NO_MEETING, participantCount: 1 }) },
+  { id: "invite-band-no-date", preview: collecting({ ...NO_MEETING, meetingBand: "evening", participantCount: 1 }) },
   {
     id: "invite-one-band",
     preview: collecting({ meetingDate: "2026-12-13", meetingTime: null, meetingBand: "evening", participantCount: 1 }),
@@ -317,6 +318,7 @@ export const ROOM_INVITE_CASES: { id: string; preview: RoomPreview }[] = [
   },
   { id: "invite-locked", preview: collecting({ participantCount: 2, canJoin: false }) },
   { id: "invite-full", preview: collecting({ ...NO_MEETING, participantCount: 4, canJoin: false }) },
+  { id: "invite-locked-empty", preview: collecting({ ...NO_MEETING, participantCount: 0, canJoin: false }) },
   { id: "invite-candidate-no-date", preview: collecting({ ...NO_MEETING, participantCount: 0, candidates: PICKED }) },
   {
     id: "invite-candidate-three-long-date",
@@ -329,4 +331,8 @@ export const ROOM_INVITE_CASES: { id: string; preview: RoomPreview }[] = [
     }),
   },
   { id: "invite-candidate-locked", preview: collecting({ participantCount: 2, canJoin: false, candidates: PICKED }) },
+  {
+    id: "invite-candidate-locked-empty",
+    preview: collecting({ ...NO_MEETING, participantCount: 0, canJoin: false, candidates: PICKED }),
+  },
 ];

@@ -11,9 +11,10 @@ function chipSize(names: readonly string[]): number {
 
 /**
  * 자리 점과 "2명이 출발역을 넣었어요". 넣은 사람은 사람 색으로 채우고, 들어올 수 있으면 남은 자리를 빈 점으로 그린다(들어올 수 없는 방은
- * 빈 자리를 그리지 않는다). 이름·출발역은 없다.
+ * 빈 자리를 그리지 않고, 아무도 없으면 줄 전체를 그리지 않는다). 이름·출발역은 없다.
  */
 function Seats({ invite, size }: { invite: RoomInvite; size: number }) {
+  if (invite.entered === 0 && !invite.canJoin) return null;
   const empty = invite.canJoin ? Math.max(0, MAX_PEOPLE - invite.entered) : 0;
   const seats = Array.from({ length: invite.entered + empty }, (_, index) => ({
     id: `seat-${index}`,
