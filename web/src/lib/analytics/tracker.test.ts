@@ -202,6 +202,7 @@ describe("동의 전에는 켜지지 않는다(옵트인)", () => {
   it("철회한 뒤 다시 동의하면 새로 불러와 시작한다", async () => {
     let consented = true;
     const { tracker, loadPostHog, init, capture, setConfig } = setup({ consented: () => consented });
+    tracker.start();
     tracker.track("input_completed", inputCompleted);
     await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
     consented = false;
@@ -216,7 +217,10 @@ describe("동의 전에는 켜지지 않는다(옵트인)", () => {
     expect(setConfig.mock.calls.at(-1)?.[0]).toMatchObject({
       disable_persistence: false,
       capture_exceptions: { capture_unhandled_errors: true },
+      capture_performance: { web_vitals: false },
     });
+    const sendGate = setConfig.mock.calls.at(-1)?.[0].before_send as (result: CaptureResult) => CaptureResult | null;
+    expect(sendGate({ uuid: "u", event: "$web_vitals", properties: {} } as CaptureResult)).toBeNull();
   });
 });
 

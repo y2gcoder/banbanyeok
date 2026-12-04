@@ -1,5 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { orphanedOpenParens, overflowingParenGroups, unguardedOpenParens } from "../e2e/support/line-break";
+import { test } from "./analytics-fixture";
 
 /**
  * W2: 여는 괄호 "("가 줄 끝에 홀로 남지 않는다(iOS Safari가 keep-all에서 "(" 바로 뒤에서 줄을 바꾼다. docs/setup/w2-paren-notes.md).

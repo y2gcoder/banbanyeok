@@ -18,8 +18,8 @@ export const CONSENT_VERSION = 4;
 
 export type StoredChoice = "granted" | "denied" | "unset";
 
-/** 화면이 보는 상태. `unavailable`=이 빌드는 통계 키가 없어 모으지 않음, `browser-declined`=DNT/GPC. */
-export type ConsentState = "granted" | "denied" | "ask" | "browser-declined" | "unavailable";
+/** 화면이 보는 상태. 같은 동의 기록에도 출처·설정이나 브라우저 상태에 따라 수집을 멈출 수 있다. */
+export type ConsentState = "granted" | "denied" | "ask" | "browser-declined" | "unavailable" | "internal-excluded";
 
 const CHANGED = "bby:analytics-consent";
 

@@ -1,7 +1,8 @@
 import { gunzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { submitFilledRoom } from "../e2e/support/room-fixture";
+import { LOCAL_ORIGIN, test } from "./analytics-fixture";
 
 // 통계 키를 박아 빌드한 앱(playwright.analytics.config.ts)에서의 동의(옵트인)와 실제 전송 내용.
 // 동의 전·거부·철회 뒤에는 PostHog로 가는 요청이 0건이고, 동의한 뒤에는 수집 주소(`/e/`) 하나로만, 계약의 이벤트만, 출발역·이름·쿼리
@@ -36,24 +37,26 @@ async function attachProbe(context: BrowserContext, baseURL: string): Promise<Pr
   const probe: Probe = { outside: [], events: [], allUrls: [] };
   const origin = new URL(baseURL).origin;
   context.on("request", (request) => probe.allUrls.push(request.url()));
-  await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (route) => {
-    const request = route.request();
-    const line = `${request.method()} ${request.url().split("?")[0]}`;
-    if (line !== KAKAO_SDK_REQUEST) probe.outside.push(line);
-    const body = request.postDataBuffer();
-    if (body && request.url().startsWith(COLLECT)) {
-      let text: string;
-      try {
-        text = gunzipSync(body).toString("utf8");
-      } catch {
-        text = body.toString("utf8");
+  await context.route(
+    (url) => url.origin !== origin && url.origin !== LOCAL_ORIGIN,
+    async (route) => {
+      const request = route.request();
+      const line = `${request.method()} ${request.url().split("?")[0]}`;
+      if (line !== KAKAO_SDK_REQUEST) probe.outside.push(line);
+      const body = request.postDataBuffer();
+      if (body && request.url().startsWith(COLLECT)) {
+        let text: string;
+        try {
+          text = gunzipSync(body).toString("utf8");
+        } catch {
+          text = body.toString("utf8");
+        }
+        const parsed = JSON.parse(text) as Captured | Captured[] | { batch: Captured[] };
+        probe.events.push(...("batch" in parsed ? parsed.batch : Array.isArray(parsed) ? parsed : [parsed]));
       }
-      const parsed = JSON.parse(text) as Captured | Captured[] | { batch: Captured[] };
-      probe.events.push(...("batch" in parsed ? parsed.batch : Array.isArray(parsed) ? parsed : [parsed]));
-    }
-    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
-  });
-  expect(origin).toMatch(/^http:\/\/127\.0\.0\.1/);
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    },
+  );
   return probe;
 }
 
@@ -111,6 +114,60 @@ const analyticsKeys = async (page: Page) =>
 test.beforeEach(async ({ context, baseURL }, testInfo) => {
   await disableBotSignals(context);
   testInfo.annotations.push({ type: "base", description: baseURL ?? "" });
+});
+
+test("키와 기존 동의가 있어도 로컬 호스트에서는 PostHog를 시작하지 않는다 @traffic-exclusion", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const probe = await attachProbe(context, baseURL ?? "");
+  await page.addInitScript(() => {
+    localStorage.setItem("bby.analytics.consent", JSON.stringify({ v: 4, collect: true, transfer: true }));
+  });
+  await page.goto(`${LOCAL_ORIGIN}/privacy`);
+  await expect(page.getByText("이 서비스는 지금 PostHog 이용 통계를 모으지 않아요.")).toBeVisible();
+  await expect(await analyticsKeys(page)).toEqual([]);
+  expect(probe.outside).toEqual([]);
+});
+
+test("운영자 제외는 열린 탭과 다시 연 페이지에도 적용되고 기존 동의로 복원된다 @traffic-exclusion", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const probe = await attachProbe(context, baseURL ?? "");
+  await page.goto("/");
+  await acceptAll(page);
+  await expect.poll(() => probe.events.map((event) => event.event)).toContain("analytics_consent_changed");
+  await page.goto("/privacy");
+  await expect(page.getByText("이 브라우저의 통계 식별자", { exact: true })).toBeVisible();
+
+  const control = await context.newPage();
+  await control.goto("/#internal-analytics=off");
+  await expect(control).toHaveURL(`${baseURL}/`);
+  await expect(page.getByText("이 서비스는 지금 PostHog 이용 통계를 모으지 않아요.")).toBeVisible();
+  await expect(collectSwitch(page)).toBeEnabled();
+  await expect(collectSwitch(page)).toHaveAttribute("aria-checked", "true");
+  const settled = probe.outside.length;
+
+  await control.goto("/meet");
+  await control.locator('a[href^="/meet/"]').first().click();
+  await control.getByRole("link", { name: "다른 역으로 다시 찾기" }).click();
+  await page.reload();
+  await expect(page.getByText("이 서비스는 지금 PostHog 이용 통계를 모으지 않아요.")).toBeVisible();
+  await page.waitForTimeout(BATCH_WAIT_MS);
+  expect(probe.outside).toHaveLength(settled);
+  expect(await analyticsKeys(page)).toEqual([]);
+
+  await control.goto("/#internal-analytics=on");
+  await expect(control).toHaveURL(`${baseURL}/`);
+  await expect(page.getByText("이 브라우저의 통계 식별자", { exact: true })).toBeVisible();
+  await control.goto("/meet");
+  await control.locator('a[href^="/meet/"]').first().click();
+  await control.getByRole("link", { name: "다른 역으로 다시 찾기" }).click();
+  await expect.poll(() => probe.events.map((event) => event.event)).toContain("seo_to_input_clicked");
+  expect(probe.events.filter((event) => event.event === "analytics_consent_changed")).toHaveLength(1);
 });
 
 test("동의 전(아무것도 누르지 않음): 배너만 뜨고 요청 0건·저장소 흔적 없음, 배너가 흐름을 막지 않는다", async ({

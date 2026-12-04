@@ -137,8 +137,9 @@ export function ConsentSettings() {
   // 철회하면 이 기기의 식별자가 지워진다. 삭제 요청에 쓸 수 있게 끄기 직전 값을 이 화면에 남겨 둔다(이 화면을 떠나면 사라진다).
   const [clearedId, setClearedId] = useState<string | null>(null);
   const granted = state === "granted";
-  const adjustable = state === "granted" || state === "denied" || state === "ask";
-  const partial = !granted && (scopes.collect || scopes.transfer) && adjustable;
+  const excluded = state === "internal-excluded";
+  const adjustable = granted || state === "denied" || state === "ask" || excluded;
+  const partial = !granted && adjustable && scopes.collect !== scopes.transfer;
 
   const toggle = (key: "collect" | "transfer") => {
     const next = { ...scopes, [key]: !scopes[key] };
@@ -158,7 +159,7 @@ export function ConsentSettings() {
           ? "상태를 확인하는 중이에요."
           : partial
             ? "일부만 동의함 — 두 가지 모두 동의해야 하므로 PostHog 통계는 꺼져 있어요."
-            : parenSafe(STATUS[state])}
+            : parenSafe(STATUS[excluded ? "unavailable" : state])}
       </p>
       <p>{CONSENT_COPY.dailyTotal}</p>
       <ScopeSwitch
