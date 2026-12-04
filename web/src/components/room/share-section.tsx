@@ -9,8 +9,8 @@ import { roomShareLink } from "@/lib/room/share-link";
 import { cn } from "@/lib/utils";
 
 /** 링크를 보낼 때 미리보기에 무엇이 보이는지. 카톡이 한 번 만든 미리보기는 고칠 수 없다는 것도 함께 알린다(#51). */
-const HINTS: Record<ShareStage, string | null> = {
-  collecting: null,
+const HINTS: Record<ShareStage, string> = {
+  collecting: "카톡 미리보기에 약속 날짜와 출발역을 넣은 인원이 보여요. 이미 보낸 미리보기는 나중에 바뀌지 않아요.",
   result: "카톡 미리보기에 지금 1위 역과 각자 시간이 보여요. 이미 보낸 미리보기는 나중에 바뀌지 않아요.",
   decided: "카톡 미리보기에 정한 역과 각자 시간이 보여요. 이미 보낸 미리보기는 나중에 바뀌지 않아요.",
 };
@@ -44,8 +44,8 @@ export function RoomShareSection({ roomId, room }: { roomId: string; room: Room 
   const alone = room.participants.length < 2;
   const hint = alone
     ? room.candidates
-      ? "친구가 링크로 들어와 자기 출발역을 넣으면 여기에 나타나요. 카톡 미리보기에는 고른 후보 역 이름이 보여요."
-      : "친구가 링크로 들어와 자기 출발역을 넣으면 여기에 나타나요. 두 명 이상 모이면 결과를 볼 수 있어요."
+      ? "친구가 링크로 들어와 자기 출발역을 넣으면 여기에 나타나요. 카톡 미리보기에는 고른 후보 역 이름과 약속 날짜, 출발역을 넣은 인원이 보여요."
+      : "친구가 링크로 들어와 자기 출발역을 넣으면 여기에 나타나요. 두 명 이상 모이면 결과를 볼 수 있어요. 카톡 미리보기에는 약속 날짜와 출발역을 넣은 인원이 보여요."
     : preview?.room.enteredByHost === true && copy.stage !== "collecting"
       ? ENTERED_BY_HOST_HINTS[copy.stage]
       : copy.card?.teaser
@@ -63,7 +63,7 @@ export function RoomShareSection({ roomId, room }: { roomId: string; room: Room 
       <h2 id="share-title" className="text-[18px] font-extrabold text-ink">
         {alone ? "친구에게 링크를 보내 주세요" : "링크 다시 보내기"}
       </h2>
-      {hint ? <p className="text-[14px] text-ink-soft">{hint}</p> : null}
+      <p className="text-[14px] text-ink-soft">{hint}</p>
       <ShareActions
         path={path}
         title={copy.message.title}

@@ -18,13 +18,14 @@ import {
   SITE_OG_IMAGE_PATH,
   SITE_OG_IMAGE_VERSION,
 } from "@/lib/copy/og-text";
+import { MAX_PEOPLE } from "@/lib/link/codec";
 import { toResultView } from "@/lib/result/view-model";
 import { ROOM_PREVIEW_LAST_TRAIN, roomShareCopy } from "@/lib/room/share-copy";
 import { roomImagePath } from "@/lib/room/share-link";
 import { scoreboardCardData } from "@/lib/share-card/scoreboard-card-data";
 import * as stations from "@/lib/stations";
 import stationIndex from "@/lib/stations/index.gen.json";
-import { CandidateInviteCard } from "./candidate-invite-card";
+import { InviteCard } from "./invite-card";
 import { OgLineBadges } from "./line-badges";
 import {
   ROOM_CANDIDATE_INVITE,
@@ -32,6 +33,7 @@ import {
   ROOM_CASES,
   ROOM_DRAW_TEASER,
   ROOM_HOST_ENTERED,
+  ROOM_INVITE_CASES,
 } from "./room-card.cases";
 import { ScoreboardCard } from "./scoreboard-card";
 import { SharedCard } from "./shared-card";
@@ -172,8 +174,6 @@ const SHARED: Drawn = {
  * 그린다: 막차 줄 스위치(`ROOM_PREVIEW_LAST_TRAIN`)가 꺼져 있으면 막차 줄 없는 그림이 버전의 기준이고, 켜면 마크업이 달라져 버전이 바뀐다.
  */
 function renderedRoomSamples(): string[] {
-  const invite = roomShareCopy(ROOM_CANDIDATE_INVITE).invite;
-  if (!invite) throw new Error("후보 초대 그림 값 없음");
   return [
     ...[
       ...ROOM_CASES,
@@ -185,7 +185,11 @@ function renderedRoomSamples(): string[] {
       if (!card) throw new Error(`그림 값 없음: ${id}`);
       return renderToStaticMarkup(createElement(SharedCard, { data: card }));
     }),
-    renderToStaticMarkup(createElement(CandidateInviteCard, { names: invite.names })),
+    ...[{ id: "candidate-invite", preview: ROOM_CANDIDATE_INVITE }, ...ROOM_INVITE_CASES].map(({ id, preview }) => {
+      const invite = roomShareCopy(preview).invite;
+      if (!invite) throw new Error(`초대 그림 값 없음: ${id}`);
+      return renderToStaticMarkup(createElement(InviteCard, { invite }));
+    }),
   ];
 }
 
@@ -238,15 +242,21 @@ const ROOM: Drawn = {
     "pickedOf",
     "inviteQuestion",
     "inviteHint",
+    "inviteWhere",
+    "inviteWhenSuffix",
+    "inviteEnteredTail",
+    "inviteFirst",
+    "inviteClosed",
+    "invitePlainHint",
   ],
   // 보이는 범위 정책(#142)이 바뀌면 같은 방도 다른 그림이 된다(숨긴 사람의 시간). 정책 버전을 입력에 넣어 그림 버전도 바뀌게 한다.
-  constants: { OG_NAME_MAX, ROOM_PREVIEW_LAST_TRAIN, ROOM_SHARE_POLICY_VERSION },
+  constants: { OG_NAME_MAX, ROOM_PREVIEW_LAST_TRAIN, ROOM_SHARE_POLICY_VERSION, MAX_PEOPLE },
   rendered: renderedRoomSamples,
   stationBadges: stationBadgeInputs,
   sources: [
     "src/app/r/[roomId]/og/route.tsx",
     "src/components/og/shared-card.tsx",
-    "src/components/og/candidate-invite-card.tsx",
+    "src/components/og/invite-card.tsx",
     "src/components/og/bars.tsx",
     "src/lib/result/banban-index.ts",
     "src/components/og/line-badges.tsx",
@@ -385,7 +395,7 @@ describe("미리보기 그림의 버전(입력이 바뀌었는데 버전이 그�
   it("방 미리보기 그림이 그리는 문구 목록에 빠진 키가 없다(그림 코드와 그림 값을 만드는 코드가 OG_TEXT를 쓰는 만큼 적는다)", () => {
     for (const file of [
       "src/components/og/shared-card.tsx",
-      "src/components/og/candidate-invite-card.tsx",
+      "src/components/og/invite-card.tsx",
       "src/lib/room/share-copy.ts",
     ]) {
       const code = readFileSync(join(ROOT, file), "utf8");

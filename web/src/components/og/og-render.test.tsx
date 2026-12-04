@@ -16,7 +16,7 @@ import { scoreboardCardData } from "@/lib/share-card/scoreboard-card-data";
 import { sharedCardData, sharedPreview } from "@/lib/share-card/shared-preview";
 import { stationByCode } from "@/lib/stations";
 import fixture from "../../../fixtures/seo-pairs.json";
-import { CandidateInviteCard } from "./candidate-invite-card";
+import { InviteCard } from "./invite-card";
 import { PairCard } from "./pair-card";
 import {
   ROOM_CANDIDATE_INVITE,
@@ -24,6 +24,7 @@ import {
   ROOM_CASES,
   ROOM_DRAW_TEASER,
   ROOM_HOST_ENTERED,
+  ROOM_INVITE_CASES,
 } from "./room-card.cases";
 import { ScoreboardCard } from "./scoreboard-card";
 import { SharedCard } from "./shared-card";
@@ -281,13 +282,13 @@ describe("OG 이미지 그리기(satori)", () => {
     }
   });
 
-  it("후보 비교 방의 링크 이미지(#286): 모으는 중은 후보 이름만, 결과는 '후보 5곳 중'을 붙이고, 글꼴에 없는 글자 없음", async () => {
+  it("후보 비교 방의 링크 이미지(#286): 모으는 중은 후보 이름과 약속·인원, 결과는 '후보 5곳 중'을 붙이고, 글꼴에 없는 글자 없음", async () => {
     const invite = roomShareCopy(ROOM_CANDIDATE_INVITE).invite;
     if (!invite) throw new Error("초대 그림 값 없음");
-    expect(invite.names).toEqual(["강남", "홍대입구", "성수", "종로3가", "동대문역사문화공원"]);
-    const inviteMarkup = renderToStaticMarkup(<CandidateInviteCard names={invite.names} />);
+    expect(invite.candidates).toEqual(["강남", "홍대입구", "성수", "종로3가", "동대문역사문화공원"]);
+    const inviteMarkup = renderToStaticMarkup(<InviteCard invite={invite} />);
     expect(missingGlyphs(inviteMarkup.replace(/<[^>]+>/g, ""))).toEqual([]);
-    const drawnInvite = await render(<CandidateInviteCard names={invite.names} />);
+    const drawnInvite = await render(<InviteCard invite={invite} />);
     expectPng(drawnInvite);
     if (screensDir) writeFileSync(join(screensDir, "og-room-candidate-invite.png"), drawnInvite.bytes);
     const card = roomShareCopy(ROOM_CANDIDATE_RESULT).card;
@@ -297,6 +298,22 @@ describe("OG 이미지 그리기(satori)", () => {
     const drawn = await render(<SharedCard data={card} />);
     expectPng(drawn);
     if (screensDir) writeFileSync(join(screensDir, "og-room-candidate-result.png"), drawn.bytes);
+  });
+
+  it("모으는 중의 초대 그림(#292): 약속·인원·잠김마다 그 값만 그리고, 사람 이름은 없고, 글꼴에 없는 글자 없음", async () => {
+    for (const { id, preview } of ROOM_INVITE_CASES) {
+      const invite = roomShareCopy(preview).invite;
+      if (!invite) throw new Error(`${id}: 초대 그림 값 없음`);
+      const text = renderToStaticMarkup(<InviteCard invite={invite} />).replace(/<[^>]+>/g, "");
+      expect(missingGlyphs(text), id).toEqual([]);
+      if (invite.when) expect(text, id).toContain(invite.when);
+      if (invite.entered > 0) expect(text, id).toContain(`${invite.entered}명이 출발역을 넣었어요`);
+      if (!invite.canJoin) expect(text, id).toContain("지금은 새로 들어올 수 없어요");
+      expect(text, id).not.toMatch(/참가자|\d+분/);
+      const drawn = await render(<InviteCard invite={invite} />);
+      expectPng(drawn);
+      if (screensDir) writeFileSync(join(screensDir, `og-${id}.png`), drawn.bytes);
+    }
   });
 
   it("방 링크 이미지: 결과(배려), 정한 역(약속·숨긴 사람이 정함·경로 없음), 4명, 새벽 약속(02:59·03:00), 글꼴에 없는 글자 없음", async () => {

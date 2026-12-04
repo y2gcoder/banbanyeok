@@ -149,7 +149,7 @@ export default async ({ page, step, expect, db, newPerson, note }) => {
 
   // 처리방침 시행일(REVISION_DATE)부터 7일 안내. 화면 날짜는 브라우저가 정하므로 시행일 낮으로 시계를 맞춘다.
   const notice = await newPerson();
-  await notice.clock.setFixedTime(new Date("2026-12-01T12:00:00+09:00"));
+  await notice.clock.setFixedTime(new Date("2026-12-05T12:00:00+09:00"));
   await step(
     "privacy-notice-home",
     async () => {

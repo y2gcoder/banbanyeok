@@ -126,7 +126,15 @@ describe("/r/[roomId]/og", () => {
     expect((await get("?sv=9&dv=20261115.8")).headers.get("cache-control")).toBe("public, max-age=60");
   });
 
-  it("모으는 중·서버 실패도 기본 그림이고, 잘못된 주소는 서버를 부르지 않는다", async () => {
+  it("후보 없는 방(#292)도 모으는 중이면 dv=invite 주소에만 초대 그림을 하루 캐시로 주고, 번호가 다르면 기본 그림이다", async () => {
+    loadRoomPreview.mockResolvedValue({ stage: "collecting", room: { ...DECIDED.room, participantCount: 1 } });
+    const invite = await get("?sv=9&dv=invite");
+    expect(invite.headers.get("content-type")).toBe("image/png");
+    expect(invite.headers.get("cache-control")).toBe(DAY);
+    expect((await get("?sv=8&dv=invite")).headers.get("cache-control")).toBe("public, max-age=60");
+  });
+
+  it("모으는 중의 데이터 버전 주소·서버 실패는 기본 그림이고, 잘못된 주소는 서버를 부르지 않는다", async () => {
     loadRoomPreview.mockResolvedValue({ stage: "collecting", room: DECIDED.room });
     expect((await get("?sv=9&dv=20261115.8")).headers.get("cache-control")).toBe("public, max-age=60");
     loadRoomPreview.mockResolvedValue(null);

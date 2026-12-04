@@ -1,4 +1,4 @@
-import { CandidateInviteCard } from "@/components/og/candidate-invite-card";
+import { InviteCard } from "@/components/og/invite-card";
 import { ogImageResponse } from "@/components/og/og-response";
 import { SharedCard } from "@/components/og/shared-card";
 import { isRoomId, normalizeRoomId } from "@/lib/room/id";
@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * `sv`(공유 번호)와 `dv`(데이터 버전)가 둘 다 지금 값과 같을 때만 방 카드를 그리고 하루 캐시한다. 주소의 번호와 다른 내용을 그 주소로
- * 캐시하지 않으려는 규칙이다: 오래된 번호·다른 데이터 버전·모으는 중·서버 실패는 사이트 기본 그림(짧은 캐시)이다. 후보 비교 방의
- * 모으는 중만 `dv`가 `INVITE_IMAGE_DATA_VERSION`일 때 후보 초대 그림을 그린다(이 단계 응답에는 데이터 버전이 없다).
+ * 캐시하지 않으려는 규칙이다: 오래된 번호·다른 데이터 버전·서버 실패는 사이트 기본 그림(짧은 캐시)이다. 모으는 중은 `dv`가
+ * `INVITE_IMAGE_DATA_VERSION`일 때만 초대 그림(#292)을 그린다(이 단계 응답에는 데이터 버전이 없고, 그리는 인원·약속·잠금은 `sv`가 가른다).
  * 주소의 `iv`(그림 버전, `roomImagePath`)는 읽지 않는다: 그리는 코드가 바뀌었을 때 주소를 달리해 캐시를 비켜 가는 값일 뿐이다.
  * 서버가 막 떠서 막차 표를 아직 읽는 중이면(`lastTrainPending`) 막차 줄 없는 카드를 짧게만 캐시한다(`/s/og`와 같은 규칙, #102).
  */
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ room
     if (!preview || preview.room.shareVersion !== sv) return null;
     if (preview.stage === "collecting") {
       const invite = dv === INVITE_IMAGE_DATA_VERSION ? roomShareCopy(preview).invite : undefined;
-      return invite ? { element: <CandidateInviteCard names={invite.names} /> } : null;
+      return invite ? { element: <InviteCard invite={invite} /> } : null;
     }
     if (preview.dataVersion !== dv) return null;
     const card = roomShareCopy(preview).card;

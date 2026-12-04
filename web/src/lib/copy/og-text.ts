@@ -40,7 +40,7 @@ export const SHARED_OG_IMAGE_VERSION = "54e5a391";
  * 방 내용이 바뀔 때만 오르므로, 그림을 그리는 코드·문구만 바뀐 뒤 같은 방을 다시 공유하면 주소가 같아 옛 그림이 캐시에서 나온다.
  * 그래서 `/r/<id>/og` 주소에 `iv=`로 붙인다(`roomImagePath`). 입력이 바뀌면 `components/og/og-image-version.test.ts`가 새 값을 알려 준다.
  */
-export const ROOM_OG_IMAGE_VERSION = "f2f85e79";
+export const ROOM_OG_IMAGE_VERSION = "cfbcb2c7";
 
 /**
  * 방 공유의 **보이는 범위 정책** 버전. 방 내용(공유 번호 `sv`)과 그리는 코드(`ROOM_OG_IMAGE_VERSION`)가 그대로여도, 서버가 같은 방을
@@ -117,6 +117,17 @@ export const OG_TEXT = {
   pickedOf: "곳 중 ",
   inviteQuestion: "중 어디가 공평할까요?",
   inviteHint: "출발역을 넣으면 각자 지하철 시간으로 견줘요",
+  /**
+   * 모으는 중의 초대(#292). 약속 줄("12월 13일 (일) 저녁", `meetingWhenText`) 아래 큰 줄 "어디서 만날까요?", 자리 점과
+   * "2명이 출발역을 넣었어요"(아무도 없으면 "첫 출발역을 넣어 주세요"), 맨 아래 안내(들어올 수 없으면 "지금은 새로 들어올 수 없어요").
+   * 후보 비교 방은 약속 줄과 자리 줄을 후보 그림의 안내 줄 자리에 그린다. 공유 문구도 같은 말을 쓴다.
+   */
+  inviteWhere: "어디서 만날까요?",
+  inviteWhenSuffix: " 약속",
+  inviteEnteredTail: "명이 출발역을 넣었어요",
+  inviteFirst: "첫 출발역을 넣어 주세요",
+  inviteClosed: "지금은 새로 들어올 수 없어요",
+  invitePlainHint: "출발역을 넣으면 각자 지하철 시간으로 계산해요",
   /** 공유 링크 그림 "A 숫자판"(`/s/og`): 차이가 아주 작을 때의 칭호와 지도 한가운데 비교 문장 "지도 한가운데인 한강진역이면 잠실은 14분 더 걸려요". */
   evenTitle: "완벽한 반반",
   middleLead: "지도 한가운데인 ",

@@ -64,4 +64,11 @@ describe("방 공유 칸의 안내", () => {
     renderSection(ROOM_DRAW_TEASER);
     expect(await hintOf()).toContain("숨기고 이름만 보여요");
   });
+
+  it("모으는 중(#292)이면 카톡 미리보기에 약속 날짜와 넣은 인원이 보인다고 알린다", async () => {
+    const { candidates: _, ...room } = ROOM_DRAW_TEASER.room;
+    const preview: RoomPreview = { stage: "collecting", room: { ...room, participantCount: 3 } };
+    renderSection(preview);
+    expect(await hintOf()).toContain("카톡 미리보기에 약속 날짜와 출발역을 넣은 인원이 보여요");
+  });
 });

@@ -30,13 +30,27 @@ export type RoomShareCopy = {
   message: { title: string; text: string; button: string };
   /** 미리보기 그림 값. null이면 사이트 기본 그림(모으는 중). */
   card: SharedCardData | null;
-  /** 후보 비교 방이 모으는 중일 때의 초대 그림(후보 이름). 그 밖에는 없다. */
-  invite?: { names: string[] };
+  /** 모으는 중의 초대 그림 값. 그 밖의 단계에는 없다. */
+  invite?: RoomInvite;
 };
 
 /**
- * 후보 비교 방이 모으는 중일 때 그림 주소의 `dv`. 이 단계의 미리보기 응답에는 데이터 버전이 없고, 그림은 만든 뒤 바뀌지 않는 후보 이름만
- * 그린다. 그림 경로는 이 값일 때만 모으는 중의 그림을 그린다.
+ * 모으는 중의 초대(#292). 미리보기 응답에 이미 있는 값(후보, 약속, 인원, 들어올 수 있는지)만 쓴다. 사람의 이름·출발역은 없다.
+ * 제목·설명·카톡 버튼·그림이 모두 이 값에서 나온다.
+ */
+export type RoomInvite = {
+  /** 후보 비교 방(#286)이면 방장이 고른 순서의 후보 이름, 아니면 null. */
+  candidates: string[] | null;
+  /** 약속(`meetingWhenText`: "12월 13일 (일) 저녁"). 없으면 null. */
+  when: string | null;
+  /** 출발역을 넣은 사람 수(`participantCount`). */
+  entered: number;
+  canJoin: boolean;
+};
+
+/**
+ * 모으는 중일 때 그림 주소의 `dv`. 이 단계의 미리보기 응답에는 데이터 버전이 없다. 그림에 그리는 값(인원·약속·잠금)이 바뀌면 공유 번호
+ * `sv`가 오르므로 주소도 바뀐다(`docs/design/room-share-version.md`). 그림 경로는 이 값일 때만 모으는 중의 그림을 그린다.
  */
 export const INVITE_IMAGE_DATA_VERSION = "invite";
 
@@ -48,23 +62,62 @@ function pickedPrefix(preview: RoomPreview): string {
   return picked ? `${OG_TEXT.pickedLead}${picked.length}${OG_TEXT.pickedOf}` : "";
 }
 
-/** 후보 비교 방의 모으는 중(#286 결정 8): 방장이 고른 후보 이름을 초대 문구와 그림에 싣는다. */
-function candidateInviteCopy(picked: readonly { stationName: string }[]): RoomShareCopy {
-  const title = `${candidateNames(picked)} ${OG_TEXT.inviteQuestion}`;
-  const count = candidateCountText(picked.length);
+type Collecting = Extract<RoomPreview, { stage: "collecting" }>;
+
+function roomInvite(preview: Collecting): RoomInvite {
+  const { room } = preview;
+  return {
+    candidates: previewCandidates(preview)?.map((c) => c.stationName) ?? null,
+    when: meetingWhenText(room.meetingDate, room.meetingTime, room.meetingBand),
+    entered: room.participantCount,
+    canJoin: room.canJoin,
+  };
+}
+
+/** "2명이 출발역을 넣었어요". 그림의 자리 줄과 같은 말이다. */
+export function enteredText(entered: number): string {
+  return `${entered}${OG_TEXT.inviteEnteredTail}`;
+}
+
+/**
+ * 모으는 중의 초대 문구(#292). 제목은 약속이 있으면 "12월 13일 (일) 저녁, 어디서 만날까요?"(후보 비교 방은 후보 이름 질문 그대로,
+ * #286 결정 8). 설명은 넣은 인원(후보 비교 방은 약속도)을 앞에 두고 할 일을 뒤에 둔다: 카카오는 제목·설명을 2줄까지만 보여 주고 뒤를 줄인다.
+ * 아무도 안 넣었고 약속이 없으면 지금까지의 초대 문구와 같다. 들어올 수 없는 방(정원·잠김)은 들어오라고 하지 않는다.
+ */
+function collectingCopy(preview: Collecting): RoomShareCopy {
+  const invite = roomInvite(preview);
+  const picked = previewCandidates(preview);
+  const title = picked
+    ? `${candidateNames(picked)} ${OG_TEXT.inviteQuestion}`
+    : invite.when
+      ? `${invite.when}, ${OG_TEXT.inviteWhere}`
+      : INVITE_COPY.preview.title;
+  const head = [
+    picked && invite.when ? `${invite.when}${OG_TEXT.inviteWhenSuffix}` : null,
+    invite.entered > 0 ? enteredText(invite.entered) : null,
+  ]
+    .filter(Boolean)
+    .join(SEP);
+  const everyone = invite.entered > 0 ? "" : "모두에게 ";
+  const target = picked ? `${candidateCountText(picked.length)} 중 ${everyone}공평한 역` : `${everyone}공평한 만날 역`;
+  const [description, text] = !invite.canJoin
+    ? [`${OG_TEXT.inviteClosed}.`, `${OG_TEXT.inviteClosed}.`]
+    : invite.entered > 0
+      ? [
+          `내 출발역도 넣으면 ${target}을 지하철 시간으로 ${picked ? "찾아요" : "계산해요"}.`,
+          `내 출발역도 넣으면 ${target}을 ${picked ? "찾아" : "계산해"} 줘요.`,
+        ]
+      : [
+          `각자 출발역을 넣으면 ${target}을 지하철 시간으로 ${picked ? "찾아요" : "계산해요"}.`,
+          `각자 출발역을 넣으면 ${target}을 ${picked ? "찾아" : "계산해"} 줘요.`,
+        ];
+  const lead = head ? `${head}. ` : "";
   return {
     stage: "collecting",
-    preview: {
-      title,
-      description: `각자 출발역을 넣으면 ${count} 중 모두에게 공평한 역을 지하철 시간으로 찾아요.`,
-    },
-    message: {
-      title,
-      text: `각자 출발역을 넣으면 ${count} 중 모두에게 공평한 역을 찾아 줘요.`,
-      button: "카톡으로 보내기",
-    },
+    preview: { title, description: lead + description },
+    message: { title, text: lead + text, button: INVITE_COPY.message.button },
     card: null,
-    invite: { names: picked.map((c) => c.stationName) },
+    invite,
   };
 }
 
@@ -314,10 +367,8 @@ export function roomShareCopy(preview: RoomPreview, options: ShareCopyOptions = 
   const showLastTrain = options.lastTrain ?? ROOM_PREVIEW_LAST_TRAIN;
   if (preview.stage !== "collecting" && preview.room.enteredByHost === true) return enteredByHostCopy(preview);
   switch (preview.stage) {
-    case "collecting": {
-      const picked = previewCandidates(preview);
-      return picked ? candidateInviteCopy(picked) : INVITE_COPY;
-    }
+    case "collecting":
+      return collectingCopy(preview);
     case "result":
       return resultCopy(preview, showLastTrain);
     case "decided":
@@ -325,11 +376,15 @@ export function roomShareCopy(preview: RoomPreview, options: ShareCopyOptions = 
   }
 }
 
-/** 카카오톡 메시지의 버튼: 받는 사람이 그 방에서 할 일. 들어올 수 있으면 출발역 넣기, 꽉 찼으면 결과, 정했으면 방. */
+/**
+ * 카카오톡 메시지의 버튼: 받는 사람이 그 방에서 할 일. 들어올 수 있으면 출발역 넣기, 꽉 찼거나 잠겼으면 결과(아직 모으는 중이면 방),
+ * 정했으면 방. 미리보기를 못 받았으면 초대다.
+ */
 function kakaoButton(preview: RoomPreview | undefined): string {
-  if (!preview || preview.stage === "collecting") return "내 출발역 넣기";
+  if (!preview) return "내 출발역 넣기";
   if (preview.stage === "decided") return "방 보기";
-  return preview.room.canJoin ? "내 출발역 넣기" : "결과 보기";
+  if (preview.room.canJoin) return "내 출발역 넣기";
+  return preview.stage === "collecting" ? "방 보기" : "결과 보기";
 }
 
 /**
@@ -339,7 +394,7 @@ function kakaoButton(preview: RoomPreview | undefined): string {
 export function roomKakaoMessage(roomId: string, preview: RoomPreview | undefined): KakaoFeedMessage {
   const copy = preview ? roomShareCopy(preview) : INVITE_COPY;
   const path = roomShareLink(roomId, preview?.room.shareVersion);
-  const imagePath = (preview && roomPreviewImagePath(roomId, preview)) ?? SITE_OG_IMAGE_PATH;
+  const imagePath = preview ? roomPreviewImagePath(roomId, preview) : SITE_OG_IMAGE_PATH;
   return {
     title: copy.message.title,
     description: copy.message.text,
@@ -350,12 +405,10 @@ export function roomKakaoMessage(roomId: string, preview: RoomPreview | undefine
 }
 
 /**
- * 방 미리보기의 그림 주소. 결과·정한 역 단계는 그 방 카드, 후보 비교 방의 모으는 중은 후보 초대 그림이다. 그 밖의 모으는 중은 null(사이트
- * 기본 그림). 메타데이터와 카카오톡 메시지가 같이 쓴다.
+ * 방 미리보기의 그림 주소. 결과·정한 역 단계는 그 방 카드, 모으는 중은 초대 그림(#292, 후보 비교 방은 후보 이름도)이다.
+ * 메타데이터와 카카오톡 메시지가 같이 쓴다.
  */
-export function roomPreviewImagePath(roomId: string, preview: RoomPreview): string | null {
-  if (preview.stage !== "collecting") return roomImagePath(roomId, preview.room.shareVersion, preview.dataVersion);
-  return previewCandidates(preview)
-    ? roomImagePath(roomId, preview.room.shareVersion, INVITE_IMAGE_DATA_VERSION)
-    : null;
+export function roomPreviewImagePath(roomId: string, preview: RoomPreview): string {
+  const dataVersion = preview.stage === "collecting" ? INVITE_IMAGE_DATA_VERSION : preview.dataVersion;
+  return roomImagePath(roomId, preview.room.shareVersion, dataVersion);
 }
