@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HUB_PATH } from "@/lib/seo/metadata";
 
 /**
  * 모든 화면 맨 아래의 사이트 공통 링크(루트 레이아웃이 붙인다). SEO 페이지의 `<footer>`(데이터 기준)와
@@ -26,6 +27,14 @@ export function SiteFooter() {
             className="inline-flex min-h-11 items-center rounded-md font-semibold text-ink-soft underline underline-offset-4"
           >
             통계 설정
+          </Link>
+        </li>
+        <li>
+          <Link
+            href={HUB_PATH}
+            className="inline-flex min-h-11 items-center rounded-md font-semibold text-ink-soft underline underline-offset-4"
+          >
+            인기 역 조합
           </Link>
         </li>
       </ul>

@@ -97,6 +97,33 @@ def fake_command():
             body += "<meta content='follow, NOINDEX' name='Googlebot'>"
         if path == "/meet" and mutation == "none":
             body += '<meta name="robots" content="none">'
+        links = {"/": ["/meet"], "/meet": [PAIR, BASE + SECOND_PAIR + "?from=hub"]}.get(path, [])
+        if mutation == "home-hub-link":
+            links = [link for link in links if link != "/meet"]
+        if mutation == "hub-pair-link":
+            links = links[:1]
+        if path == "/" and mutation == "home-dot-link":
+            links = ["./meet"]
+        if path == "/" and mutation == "home-network-path-link":
+            links = ["//smoke.example.invalid/meet#hub"]
+        if path == "/" and mutation == "home-other-host-link":
+            links = ["//other.example.invalid/meet"]
+        if path == "/" and mutation == "home-triple-slash-link":
+            links = ["///meet"]
+        if path == "/" and mutation == "home-backslash-link":
+            links = ["/\\other.example.invalid/meet"]
+        if path == "/" and mutation == "home-unparseable-link":
+            links += ["https://["]
+        body += "".join(f'<a href="{link}">' for link in links)
+        if path == "/meet" and mutation == "hub-template-link":
+            body = body.replace(f'<a href="{BASE}{SECOND_PAIR}?from=hub">', "")
+            body += f'<template><div><a href="{SECOND_PAIR}"></div></template>'
+        if path == "/meet" and mutation == "hub-template-nofollow":
+            body += '<template><meta name="googlebot" content="nofollow"></template>'
+        if path == "/meet" and mutation == "hub-nofollow":
+            body += '<meta name="googlebot" content="nofollow">'
+        if path == "/" and mutation == "home-nofollow":
+            body += '<meta name="robots" content="index, nofollow">'
         if path == PAIR and mutation == "redirect":
             status = "301"
             print(f"location: {BASE}/meet\r")
@@ -145,11 +172,12 @@ class SmokeDeployTest(unittest.TestCase):
         self.assertIn(message, result.stdout)
 
     def test_indexable_samples_responses_and_checks_robots_for_entire_sitemap(self):
-        for mutation in ("", "robots-allow"):
+        for mutation in ("", "robots-allow", "home-dot-link", "home-network-path-link",
+                         "home-unparseable-link", "hub-template-nofollow"):
             with self.subTest(mutation=mutation):
                 result, _ = self.run_smoke(indexable=True, mutation=mutation)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("sitemap 색인 검사: URL 응답 3/4, robots 허용 4/4", result.stdout)
+                self.assertIn("sitemap 색인 검사: URL 응답 3/4, robots 허용 4/4, 내부 링크 / → /meet → 조합 2/2", result.stdout)
 
     def test_indexable_rejects_sitemap_regressions(self):
         for mutation, message in (
@@ -162,6 +190,14 @@ class SmokeDeployTest(unittest.TestCase):
             ("noindex", f"{PAIR} meta robots"),
             ("none", "/meet meta robots"),
             ("x-robots-tag", f"{PAIR} X-Robots-Tag"),
+            ("home-hub-link", "/ 에 /meet 링크가 없습니다"),
+            ("hub-pair-link", f"/meet에 사이트맵 조합 링크가 없습니다 1/2 (예: {SECOND_PAIR})"),
+            ("home-other-host-link", "/ 에 /meet 링크가 없습니다"),
+            ("home-triple-slash-link", "/ 에 /meet 링크가 없습니다"),
+            ("home-backslash-link", "/ 에 /meet 링크가 없습니다"),
+            ("hub-template-link", f"/meet에 사이트맵 조합 링크가 없습니다 1/2 (예: {SECOND_PAIR})"),
+            ("hub-nofollow", "/meet meta robots에 nofollow"),
+            ("home-nofollow", "/ meta robots에 nofollow"),
         ):
             with self.subTest(mutation=mutation):
                 result, _ = self.run_smoke(indexable=True, mutation=mutation)

@@ -46,6 +46,7 @@ class PageTags(SeoTags):
             if tag == "svg":
                 self.svg_depth -= 1
             return
+        super().handle_endtag(tag)
         if tag == "title" and self.title_parts is not None:
             self.titles.append(" ".join("".join(self.title_parts).split()))
             self.title_parts = None
