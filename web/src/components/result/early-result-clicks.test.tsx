@@ -210,6 +210,41 @@ describe("수화 전 결과 화면 탭 재생", () => {
     expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
   });
 
+  it("hold 표시가 있는 동안은 다음 탭을 기다리고, 표시가 사라지면 이어서 재생한다", async () => {
+    const main = screen.getByRole("main");
+    main.setAttribute("data-early-result-hold", "");
+    earlyTap("자세히");
+    earlyTap("빨리 만나기");
+    await startReplay();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+
+    main.removeAttribute("data-early-result-hold");
+    await drain();
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
+  });
+
+  it("hold 표시가 끝나지 않아도 8초 뒤에는 다음 탭을 재생하고 마친다", async () => {
+    screen.getByRole("main").setAttribute("data-early-result-hold", "");
+    const finished = vi.fn();
+    window.addEventListener("bby:early-clicks-replayed", finished, { once: true });
+    earlyTap("자세히");
+    earlyTap("빨리 만나기");
+    await startReplay();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
+    expect(finished).toHaveBeenCalledTimes(1);
+  });
+
   it("큐는 대기 중인 탭을 64개까지만 받고 그 뒤 탭은 가로채지 않는다", () => {
     for (let i = 0; i < 64; i++) earlyTap("자세히");
     expect(earlyTap("자세히").defaultPrevented).toBe(false);

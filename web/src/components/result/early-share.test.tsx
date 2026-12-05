@@ -195,14 +195,25 @@ describe("수화 전 공유 탭", () => {
     expect(details).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("공유 시트가 닫히면 큐의 다음 탭을 이어서 재생한다", async () => {
-    share.mockImplementation(() => new Promise<void>((resolve) => setTimeout(resolve, 80)));
+  it("공유 시트가 열려 있는 동안 큐의 다음 탭은 기다리고, 시트가 닫히면 이어서 재생한다", async () => {
+    let closeSheet: () => void = () => {};
+    share.mockImplementation(() => new Promise<void>((resolve) => (closeSheet = resolve)));
     const details = screen.getByRole("button", { name: "자세히" });
     earlyTap(shareButton());
     earlyTap(details);
+    let replayed = false;
+    window.addEventListener("bby:early-clicks-replayed", () => (replayed = true), { once: true });
 
-    await hydrate();
+    await act(async () => {
+      window.bbyFinishResultHydration?.(screen.getByRole("main"));
+    });
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    expect(replayed).toBe(false);
 
+    await act(async () => closeSheet());
+    await waitFor(() => expect(replayed).toBe(true));
     expect(details).toHaveAttribute("aria-expanded", "true");
     expect(screen.queryByRole("dialog")).toBeNull();
   });

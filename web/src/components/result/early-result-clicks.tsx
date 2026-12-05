@@ -8,8 +8,10 @@
 // The share button is replayed too. navigator.share() needs a live user activation (about five
 // seconds), so a slow hydration makes it reject and the app opens its link dialog instead of the sheet.
 // A button with data-early-result-once queues one tap at a time: a second tap while one is waiting is swallowed.
-// While an element carries data-early-result-hold (the sheet is open), the replay waits, so the link dialog
-// that a rejected share opens is already there when the replay decides whether to go on.
+// While an element carries data-early-result-hold, the replay waits for at most 8 seconds before the next tap:
+// the system sheet is open, or the result of the last tap has not arrived. A share replayed too early would
+// otherwise send the old result's names with the new link, and a rejected share opens its link dialog in time
+// to stop the replay.
 // At most 64 clicks wait at once. Each key must be unique on the page.
 // An ambiguous key replays nothing rather than the wrong card.
 // `bby:early-clicks-replayed` fires on window once the replay ends.
@@ -57,7 +59,8 @@ export const captureEarlyResultClick = `(() => {
           }
         }
         await new Promise((resolve) => setTimeout(resolve));
-        while (main.isConnected && document.querySelector('[data-early-result-hold]')) {
+        const giveUp = Date.now() + 8000;
+        while (main.isConnected && Date.now() < giveUp && document.querySelector('[data-early-result-hold]')) {
           await new Promise((resolve) => setTimeout(resolve, 16));
         }
       }

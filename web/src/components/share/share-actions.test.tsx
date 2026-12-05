@@ -274,6 +274,24 @@ describe("카톡으로 보내기", () => {
     expect(sdk.Share.sendDefault).toHaveBeenCalledTimes(1);
   });
 
+  it("시스템 공유 시트가 열려 있는 동안 다시 누르면 공유도 통계도 한 번 더 보내지 않고, 닫히면 다시 누를 수 있다", async () => {
+    vi.stubEnv("NEXT_PUBLIC_KAKAO_JS_KEY", "");
+    let closeSheet: () => void = () => {};
+    share.mockImplementationOnce(() => new Promise<void>((resolve) => (closeSheet = resolve)));
+    const track = await renderShare();
+    fireEvent.click(kakaoButton());
+    fireEvent.click(kakaoButton());
+
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await act(async () => closeSheet());
+    fireEvent.click(kakaoButton());
+    expect(share).toHaveBeenCalledTimes(2);
+    expect(track).toHaveBeenCalledTimes(2);
+  });
+
   it("카카오가 확인을 거절했으면 누름은 공유 시트로 가고 이 방의 메시지는 카카오로 가지 않으며, 다시 확인받아 다음 누름은 카카오로 간다", async () => {
     vi.stubEnv("NEXT_PUBLIC_KAKAO_JS_KEY", KEY);
     const track = await renderShare();

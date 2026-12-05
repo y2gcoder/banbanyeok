@@ -130,7 +130,6 @@ export function ShareActions({
   const sharing = useRef(false);
   const [systemSharing, setSystemSharing] = useState(false);
   const systemShare = async () => {
-    if (sharing.current) return;
     track("share_clicked", { channel: "system", link_type: linkType, ...roomProperty });
     if (typeof navigator.share === "function") {
       sharing.current = true;

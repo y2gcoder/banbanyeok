@@ -161,7 +161,7 @@ async function stubSystemShare(page: Page) {
       },
       true,
     );
-    const calls: { active: boolean; url: string | undefined }[] = [];
+    const calls: { active: boolean; url: string | undefined; title: string | undefined }[] = [];
     Object.defineProperty(window, "shareCalls", { value: calls });
     Object.defineProperty(window, "expireShareActivation", {
       value: () => {
@@ -176,7 +176,7 @@ async function stubSystemShare(page: Page) {
       configurable: true,
       value: async (data: ShareData) => {
         const active = tapped && !expired;
-        calls.push({ active, url: data.url });
+        calls.push({ active, url: data.url, title: data.title });
         if (active) return;
         await new Promise((resolve) => setTimeout(resolve, 80));
         throw new DOMException("Must be handling a user gesture to perform a share request.", "NotAllowedError");
@@ -186,7 +186,7 @@ async function stubSystemShare(page: Page) {
 }
 
 type ShareWindow = {
-  shareCalls: { active: boolean; url: string | undefined }[];
+  shareCalls: { active: boolean; url: string | undefined; title: string | undefined }[];
   expireShareActivation: () => void;
   earlyReplayed: { done: boolean };
 };
@@ -197,10 +197,18 @@ const SHARE_LINK = /\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/;
 async function tapBeforeHydration(
   page: Page,
   baseURL: string,
-  options: { expired: boolean; earlyTaps: (page: Page) => Promise<void> },
+  options: { expired: boolean; earlyTaps: (page: Page) => Promise<void>; fetchDelayMs?: number },
 ) {
   await stubSystemShare(page);
   const scripts = await holdAppScripts(page, baseURL);
+  const { fetchDelayMs } = options;
+  if (fetchDelayMs) {
+    // 새 결과가 늦게 오는 상황. holdAppScripts의 경로는 fallback하지 않으므로 이 경로를 나중에 등록한다.
+    await page.route("**/*", async (route) => {
+      if (route.request().resourceType() === "fetch") await new Promise((resolve) => setTimeout(resolve, fetchDelayMs));
+      await route.fallback();
+    });
+  }
   try {
     await page.goto("/result?v=2&o=k3a.ryf&m=f&t=weekday-day", { waitUntil: "commit" });
     await scripts.held;
@@ -221,7 +229,7 @@ test("#310 공유 시트가 있는 기기에서 수화 전 탭이 활성화 안�
   if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
   await tapBeforeHydration(page, baseURL, { expired: false, earlyTaps: tapShare });
   expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toEqual([
-    { active: true, url: expect.stringMatching(SHARE_LINK) },
+    { active: true, url: expect.stringMatching(SHARE_LINK), title: expect.any(String) },
   ]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -236,6 +244,31 @@ test("#310 공유 시트가 있는 기기에서 수화가 활성화 창을 넘�
     page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
   ).toHaveValue(SHARE_LINK);
   expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toMatchObject([{ active: false }]);
+});
+
+test("#310 수화 전에 모드를 바꾸고 공유하면 새 결과가 온 뒤에 재생돼 링크와 문구가 같은 결과를 가리킨다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  const topStation = async () =>
+    ((await page.getByRole("article").first().getByRole("heading").first().textContent()) ?? "").trim();
+  let before = "";
+  await tapBeforeHydration(page, baseURL, {
+    expired: false,
+    fetchDelayMs: 400,
+    earlyTaps: async (p) => {
+      before = await topStation();
+      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
+      await tapShare(p);
+    },
+  });
+  const [call] = await page.evaluate(() => (window as unknown as ShareWindow).shareCalls);
+  expect(call?.url).toMatch(/[?&]m=q&/);
+  await expect.poll(topStation).not.toBe(before);
+  const after = await topStation();
+  expect(call?.title, "공유 문구는 새 결과의 1위 역이어야 한다").toContain(after.replace(/역$/, ""));
+  expect(call?.title).not.toContain(before.replace(/역$/, ""));
 });
 
 test("#310 활성화 만료로 링크 대화상자가 열릴 때 그 뒤에 눌러 둔 모드 탭은 재생되지 않아 대화상자의 주소가 화면과 같다", async ({
