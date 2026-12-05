@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { captureEarlyResultClick } from "./early-result-clicks";
@@ -21,6 +21,7 @@ function Result() {
       <button type="button" data-early-result-click="mode-favor" onClick={() => setMode("favor")}>
         누구 쪽으로
       </button>
+      <a href="#left">다시 입력</a>
       <button type="button" data-early-result-click="draw" onClick={() => setDialog(true)}>
         사다리
       </button>
@@ -33,10 +34,10 @@ let capture: (event: Event) => void;
 let removed: MockInstance<typeof window.removeEventListener>;
 
 // jsdom은 isTrusted를 고칠 수 없어, 사용자가 실제로 누른 클릭을 이 모양의 객체로 흉내 낸다.
-function earlyTap(name: string) {
+function earlyTap(name: string, target = screen.getByRole("button", { name }), isTrusted = true) {
   const event = {
-    target: screen.getByRole("button", { name }),
-    isTrusted: true,
+    target,
+    isTrusted,
     defaultPrevented: false,
     button: 0,
     ctrlKey: false,
@@ -176,9 +177,48 @@ describe("수화 전 결과 화면 탭 재생", () => {
     expect(removed).toHaveBeenCalledWith("click", capture, true);
   });
 
-  it("큐는 64개까지만 받고 그 뒤 탭은 가로채지 않는다", () => {
+  it("화면이 분리된 뒤의 클릭은 가로채지 않는다", async () => {
+    const orphan = screen.getByRole("button", { name: "자세히" });
+    earlyTap("자세히");
+    await startReplay();
+    cleanup();
+    expect(earlyTap("자세히", orphan).defaultPrevented).toBe(false);
+  });
+
+  it("수화 전에는 합성 클릭을 가로채지 않는다", () => {
+    expect(earlyTap("자세히", undefined, false).defaultPrevented).toBe(false);
+  });
+
+  it("재생 도중 키 입력이 만든 합성 클릭도 남은 재생 뒤에서 처리한다", async () => {
+    earlyTap("자세히");
+    earlyTap("빨리 만나기");
+    await startReplay();
+    const synthesized = earlyTap("누구 쪽으로", undefined, false);
+    expect(synthesized.defaultPrevented).toBe(true);
+    await drain();
+    expect(screen.getByLabelText("모드")).toHaveTextContent("favor");
+  });
+
+  it("재생 도중 같은 탭에서 열리는 링크를 누르면 남은 탭을 재생하지 않는다", async () => {
+    earlyTap("자세히");
+    earlyTap("빨리 만나기");
+    earlyTap("자세히");
+    await startReplay();
+    earlyTap("다시 입력", screen.getByRole("link", { name: "다시 입력" }));
+    await drain();
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
+  });
+
+  it("큐는 대기 중인 탭을 64개까지만 받고 그 뒤 탭은 가로채지 않는다", () => {
     for (let i = 0; i < 64; i++) earlyTap("자세히");
     expect(earlyTap("자세히").defaultPrevented).toBe(false);
+  });
+
+  it("재생해서 비운 자리에는 재생 도중 들어온 탭을 받는다", async () => {
+    for (let i = 0; i < 64; i++) earlyTap("자세히");
+    await startReplay();
+    expect(earlyTap("누구 쪽으로").defaultPrevented).toBe(true);
   });
 
   it("수화가 끝나면 리스너를 걷어 수화 뒤의 탭을 가로채지 않는다", async () => {

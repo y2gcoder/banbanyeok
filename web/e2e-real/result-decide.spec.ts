@@ -66,6 +66,7 @@ declare global {
   interface Window {
     earlyReplayed?: boolean;
     earlyClicks?: string[];
+    replayClickCalls?: number;
   }
 }
 
@@ -76,6 +77,12 @@ declare global {
 async function watchEarlyReplay(page: Page, stepMs?: number) {
   await page.addInitScript((step) => {
     window.earlyClicks = [];
+    window.replayClickCalls = 0;
+    const nativeClick = HTMLElement.prototype.click;
+    HTMLElement.prototype.click = function click() {
+      if (this.hasAttribute("data-early-result-click")) window.replayClickCalls = (window.replayClickCalls ?? 0) + 1;
+      nativeClick.call(this);
+    };
     window.addEventListener("bby:early-clicks-replayed", () => {
       window.earlyReplayed = true;
     });
@@ -271,8 +278,76 @@ test("혼자 입력한 결과: 재생 도중 다른 화면으로 가면 남은 �
     await earlyTap(isMobile, page.getByRole("link", { name: "다시 입력" }));
     await expect(page).not.toHaveURL(/\/result/);
     await hydrationFinished(page);
-    const replayed = await page.evaluate(() => window.earlyClicks?.filter((click) => click === "details:false").length);
+    // 분리된 노드의 click()은 window까지 올라오지 않으므로 호출 자체를 센다.
+    const replayed = await page.evaluate(() => window.replayClickCalls);
     expect(replayed).toBeLessThan(8);
+  } finally {
+    scripts.release();
+  }
+});
+
+test("혼자 입력한 결과: 재생 도중 Space 키로 고른 탭도 남은 재생 뒤에 처리돼 마지막 선택이 덮이지 않는다", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
+  const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page, 600);
+  try {
+    await page.goto(RESULT_URL, { waitUntil: "commit" });
+    const fast = page.getByRole("tab", { name: "빨리 만나기" });
+    const favor = page.getByRole("tab", { name: "누구 쪽으로" });
+    const details = page
+      .getByRole("article")
+      .first()
+      .getByRole("button", { name: /^자세히/ });
+    await scripts.held;
+    await expect(fast).toBeVisible();
+    await earlyTap(isMobile, details);
+    await earlyTap(isMobile, fast);
+    scripts.release();
+    await page.waitForFunction(() => window.earlyClicks?.includes("details:false"));
+    await favor.focus();
+    await page.keyboard.press("Space");
+    await hydrationFinished(page);
+    await expect(favor).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/[?&]m=p\d(&|$)/);
+  } finally {
+    scripts.release();
+  }
+});
+
+test("혼자 입력한 결과: 재생 도중 '다시 입력'을 누르면 느린 이동이 남은 모드 탭 재생에 덮이지 않는다", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
+  const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page, 600);
+  // 이동 응답이 재생 틱보다 늦게 와야 이동이 끝나기 전에 남은 탭이 재생될 틈이 생긴다.
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "fetch") await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.fallback();
+  });
+  try {
+    await page.goto(RESULT_URL, { waitUntil: "commit" });
+    const fast = page.getByRole("tab", { name: "빨리 만나기" });
+    const details = page
+      .getByRole("article")
+      .first()
+      .getByRole("button", { name: /^자세히/ });
+    await scripts.held;
+    await expect(fast).toBeVisible();
+    await earlyTap(isMobile, details);
+    await earlyTap(isMobile, fast);
+    scripts.release();
+    await page.waitForFunction(() => window.earlyClicks?.includes("details:false"));
+    await earlyTap(isMobile, page.getByRole("link", { name: "다시 입력" }));
+    await hydrationFinished(page);
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe("/");
+    expect(await page.evaluate(() => window.earlyClicks)).not.toContain("mode-fast:false");
   } finally {
     scripts.release();
   }
