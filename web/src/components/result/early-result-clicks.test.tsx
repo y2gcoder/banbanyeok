@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { captureEarlyResultClick } from "./early-result-clicks";
 
 function Result() {
@@ -18,6 +18,9 @@ function Result() {
       <button type="button" data-early-result-click="details" onClick={() => setOpen((v) => !v)}>
         자세히
       </button>
+      <button type="button" data-early-result-click="mode-favor" onClick={() => setMode("favor")}>
+        누구 쪽으로
+      </button>
       <button type="button" data-early-result-click="draw" onClick={() => setDialog(true)}>
         사다리
       </button>
@@ -27,7 +30,7 @@ function Result() {
 }
 
 let capture: (event: Event) => void;
-let removed: ReturnType<typeof vi.spyOn>;
+let removed: MockInstance<typeof window.removeEventListener>;
 
 // jsdom은 isTrusted를 고칠 수 없어, 사용자가 실제로 누른 클릭을 이 모양의 객체로 흉내 낸다.
 function earlyTap(name: string) {
@@ -45,7 +48,11 @@ function earlyTap(name: string) {
     },
     stopImmediatePropagation: vi.fn(),
   };
-  capture(event as unknown as Event);
+  // 캡처 리스너가 걷힌 뒤의 클릭은 가로채이지 않고 앱의 핸들러에 닿는다.
+  if (!removed.mock.calls.some(([type, listener]) => type === "click" && listener === capture)) {
+    capture(event as unknown as Event);
+  }
+  if (!event.defaultPrevented) event.target.click();
   return event;
 }
 
@@ -57,14 +64,27 @@ async function finishHydration() {
   });
 }
 
+async function startReplay() {
+  const main = screen.getByRole("main");
+  await act(async () => {
+    window.bbyFinishResultHydration?.(main);
+  });
+}
+
+async function drain() {
+  await act(async () => {
+    await vi.runAllTimersAsync();
+  });
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   const add = vi.spyOn(window, "addEventListener");
   removed = vi.spyOn(window, "removeEventListener");
   new Function(captureEarlyResultClick)();
-  const registered = add.mock.calls.find(([type]) => type === "click");
-  if (!registered) throw new Error("click 리스너가 등록되지 않았다");
-  capture = registered[1] as (event: Event) => void;
+  const added = add.mock.calls.find(([type]) => type === "click");
+  if (!added) throw new Error("click 리스너가 등록되지 않았다");
+  capture = added[1] as (event: Event) => void;
   render(<Result />);
 });
 
@@ -116,6 +136,49 @@ describe("수화 전 결과 화면 탭 재생", () => {
     expect(screen.getByText("대화상자")).toBeInTheDocument();
     expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
     expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("닫힘");
+  });
+
+  it("재생 도중 들어온 실제 클릭은 남은 재생 뒤에서 처리해 마지막 선택을 덮지 않는다", async () => {
+    earlyTap("자세히");
+    earlyTap("빨리 만나기");
+    await startReplay();
+    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+    const live = earlyTap("누구 쪽으로");
+    expect(live.defaultPrevented).toBe(true);
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+    await drain();
+    expect(screen.getByLabelText("모드")).toHaveTextContent("favor");
+  });
+
+  it("재생이 끝나면 완료 이벤트를 한 번 보낸다", async () => {
+    const done = vi.fn();
+    window.addEventListener("bby:early-clicks-replayed", done);
+    earlyTap("자세히");
+    await finishHydration();
+    window.removeEventListener("bby:early-clicks-replayed", done);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("화면이 분리되면 남은 탭을 재생하지 않고 완료한다", async () => {
+    document.body.innerHTML = "";
+    const onDetails = vi.fn();
+    const { unmount } = render(<Result />);
+    screen.getByRole("button", { name: "자세히" }).addEventListener("click", onDetails);
+    earlyTap("자세히");
+    earlyTap("자세히");
+    earlyTap("자세히");
+    await startReplay();
+    expect(onDetails).toHaveBeenCalledTimes(1);
+    unmount();
+    await drain();
+    expect(onDetails).toHaveBeenCalledTimes(1);
+    expect(removed).toHaveBeenCalledWith("click", capture, true);
+  });
+
+  it("큐는 64개까지만 받고 그 뒤 탭은 가로채지 않는다", () => {
+    for (let i = 0; i < 64; i++) earlyTap("자세히");
+    expect(earlyTap("자세히").defaultPrevented).toBe(false);
   });
 
   it("수화가 끝나면 리스너를 걷어 수화 뒤의 탭을 가로채지 않는다", async () => {

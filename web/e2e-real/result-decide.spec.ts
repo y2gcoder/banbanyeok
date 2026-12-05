@@ -62,15 +62,47 @@ async function earlyTap(isMobile: boolean | undefined, target: Locator) {
   await (isMobile ? target.tap() : target.click());
 }
 
+declare global {
+  interface Window {
+    earlyReplayed?: boolean;
+    earlyClicks?: string[];
+  }
+}
+
+/**
+ * 재생 종료 신호(`bby:early-clicks-replayed`)와 클릭 순서를 페이지 스크립트보다 먼저 심는다.
+ * stepMs를 주면 재생의 한 틱을 늘려, 재생 도중에 실제 클릭을 넣을 틈을 만든다.
+ */
+async function watchEarlyReplay(page: Page, stepMs?: number) {
+  await page.addInitScript((step) => {
+    window.earlyClicks = [];
+    window.addEventListener("bby:early-clicks-replayed", () => {
+      window.earlyReplayed = true;
+    });
+    window.addEventListener(
+      "click",
+      (event) => {
+        const key = event.target instanceof Element ? event.target.closest("[data-early-result-click]") : null;
+        if (key) window.earlyClicks?.push(`${key.getAttribute("data-early-result-click")}:${event.isTrusted}`);
+      },
+      true,
+    );
+    if (step) {
+      const setTimeoutNow = window.setTimeout.bind(window);
+      window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) =>
+        setTimeoutNow(handler, delay === undefined ? step : delay, ...args)) as typeof window.setTimeout;
+    }
+  }, stepMs);
+}
+
 async function hydrationFinished(page: Page) {
-  await page.waitForFunction(() => !("bbyFinishResultHydration" in window));
-  // 재생은 탭마다 한 틱씩 걸려 수화 직후에는 아직 끝나지 않았을 수 있다.
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  await page.waitForFunction(() => window.earlyReplayed === true);
 }
 
 test("혼자 입력한 결과: 수화 전에 '자세히'를 두 번 누르면 수화 뒤 닫혀 있다", async ({ page, baseURL, isMobile }) => {
   if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
   const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page);
   try {
     await page.goto(RESULT_URL, { waitUntil: "commit" });
     const details = page
@@ -92,6 +124,7 @@ test("혼자 입력한 결과: 수화 전에 '자세히'를 두 번 누르면 �
 test("혼자 입력한 결과: 수화 전에 '자세히'를 세 번 누르면 수화 뒤 열려 있다", async ({ page, baseURL, isMobile }) => {
   if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
   const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page);
   try {
     await page.goto(RESULT_URL, { waitUntil: "commit" });
     const details = page
@@ -116,6 +149,7 @@ test("혼자 입력한 결과: 수화 전에 '빨리 만나기'를 고른 뒤 '�
 }) => {
   if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
   const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page);
   try {
     await page.goto(RESULT_URL, { waitUntil: "commit" });
     const fast = page.getByRole("tab", { name: "빨리 만나기" });
@@ -136,7 +170,7 @@ test("혼자 입력한 결과: 수화 전에 '빨리 만나기'를 고른 뒤 '�
         .first()
         .getByRole("button", { name: /^자세히/ }),
     ).toHaveAttribute("aria-expanded", "true");
-    await expect(page).toHaveURL(/[?&]m=/);
+    await expect(page).toHaveURL(/[?&]m=q(&|$)/);
   } finally {
     scripts.release();
   }
@@ -149,6 +183,7 @@ test("혼자 입력한 결과: 수화 전에 '사다리로 정하기'를 누른 
 }) => {
   if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
   const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page);
   try {
     await page.goto(RESULT_URL, { waitUntil: "commit" });
     const draw = page.getByRole("button", { name: /사다리로 정하고 보내기/ });
@@ -169,7 +204,75 @@ test("혼자 입력한 결과: 수화 전에 '사다리로 정하기'를 누른 
       "aria-selected",
       "true",
     );
-    await expect(page).not.toHaveURL(/[?&]m=q/);
+    await expect(page).toHaveURL(/[?&]m=f(&|$)/);
+  } finally {
+    scripts.release();
+  }
+});
+
+test("혼자 입력한 결과: 재생 도중 실제로 누른 탭은 남은 재생 뒤에 처리돼 마지막 선택이 덮이지 않는다", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
+  const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page, 600);
+  try {
+    await page.goto(RESULT_URL, { waitUntil: "commit" });
+    const fast = page.getByRole("tab", { name: "빨리 만나기" });
+    const favor = page.getByRole("tab", { name: "누구 쪽으로" });
+    const details = page
+      .getByRole("article")
+      .first()
+      .getByRole("button", { name: /^자세히/ });
+    await scripts.held;
+    await expect(fast).toBeVisible();
+    await earlyTap(isMobile, details);
+    await earlyTap(isMobile, fast);
+    scripts.release();
+    await page.waitForFunction(() => window.earlyClicks?.includes("details:false"));
+    await earlyTap(isMobile, favor);
+    await hydrationFinished(page);
+    expect(await page.evaluate(() => window.earlyClicks)).toEqual([
+      "details:true",
+      "mode-fast:true",
+      "details:false",
+      "mode-favor:true",
+      "mode-fast:false",
+      "mode-favor:false",
+    ]);
+    await expect(favor).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/[?&]m=p\d(&|$)/);
+  } finally {
+    scripts.release();
+  }
+});
+
+test("혼자 입력한 결과: 재생 도중 다른 화면으로 가면 남은 탭을 재생하지 않는다", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
+  const scripts = await holdAppScripts(page, baseURL);
+  await watchEarlyReplay(page, 600);
+  try {
+    await page.goto(RESULT_URL, { waitUntil: "commit" });
+    const details = page
+      .getByRole("article")
+      .first()
+      .getByRole("button", { name: /^자세히/ });
+    await scripts.held;
+    await expect(details).toBeVisible();
+    for (let i = 0; i < 8; i++) await earlyTap(isMobile, details);
+    scripts.release();
+    await page.waitForFunction(() => window.earlyClicks?.includes("details:false"));
+    await earlyTap(isMobile, page.getByRole("link", { name: "다시 입력" }));
+    await expect(page).not.toHaveURL(/\/result/);
+    await hydrationFinished(page);
+    const replayed = await page.evaluate(() => window.earlyClicks?.filter((click) => click === "details:false").length);
+    expect(replayed).toBeLessThan(8);
   } finally {
     scripts.release();
   }
