@@ -25,6 +25,8 @@ type Props = {
   room?: RoomRef & { stage: ShareStage };
   /** 카카오톡 공유 API로 보낼 메시지. 빌드에 카카오 앱 키가 없으면 쓰지 않는다. */
   kakao?: KakaoFeedMessage;
+  /** 수화 전에 누른 공유 탭을 결과 화면의 탭 큐(`early-result-clicks`)가 재생하게 하는 키. 한 화면에 하나만 쓴다. */
+  earlyClickKey?: string;
 };
 
 const KAKAOTALK_ICON = "/icons/kakaotalk-sharing.svg";
@@ -58,6 +60,7 @@ export function ShareActions({
   linkType = "url_state",
   room,
   kakao,
+  earlyClickKey,
 }: Props) {
   const roomProperty = linkType === "room" && room ? { ...roomHashProperty(room), room_stage: room.stage } : {};
   // 대체 대화상자에 보여 줄 링크. null이면 닫힘. 브라우저에서만 만든다.
@@ -122,21 +125,26 @@ export function ShareActions({
     return true;
   };
 
+  // 시트가 열려 있는 동안 다시 부르면 브라우저가 거절한다(InvalidStateError). 그 사이 카카오가 준비돼도 같은 탭이 다시 보내지 않도록 시스템 공유와 카카오 전송이 같은 진행 표시를 본다.
+  const sharing = useRef(false);
   const systemShare = async () => {
     track("share_clicked", { channel: "system", link_type: linkType, ...roomProperty });
     if (typeof navigator.share === "function") {
+      sharing.current = true;
       try {
         await navigator.share({ title, text, url: absolute(path) });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return; // 사용자가 닫음
+      } finally {
+        sharing.current = false;
       }
     }
     setFallbackUrl(absolute(path));
   };
 
   const shareToKakao = () => {
-    if (opening) return;
+    if (opening || sharing.current) return;
     const settings = kakaoSettings();
     const sdk = readyKakaoShare();
     if (settings && sdk && sendWithKakao(sdk, settings)) {
@@ -152,6 +160,8 @@ export function ShareActions({
       <Button
         type="button"
         onClick={shareToKakao}
+        data-early-result-click={earlyClickKey}
+        data-early-result-final={earlyClickKey ? "" : undefined}
         aria-busy={opening || undefined}
         className="h-14 rounded-xl bg-kakao text-[17px] font-bold text-kakao-ink transition-transform hover:bg-[color-mix(in_oklch,var(--kakao),black_6%)] active:scale-[0.98] active:bg-[color-mix(in_oklch,var(--kakao),black_10%)]"
       >

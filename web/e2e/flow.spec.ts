@@ -48,7 +48,10 @@ test("입력 → 결과 → 모드 바꾸기 → 링크 복사 → 받은 링크
   const top = page.getByRole("article").first();
   await expect(top.getByText("1위")).toBeVisible();
   await expect(top.getByText(/^\d+분$|^\d+시간( \d+분)?$/).first()).toBeVisible();
-  await expect(page.getByRole("tab", { name: "공평하게" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "공평하게", includeHidden: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expectAccessible(page);
   await shot(page, "2-result");
 
@@ -97,7 +100,7 @@ test("입력 → 결과 → 모드 바꾸기 → 링크 복사 → 받은 링크
   await expect(friend).toHaveURL(/\/$/);
 });
 
-// 이 검사는 수화 뒤 공유 수단의 대체 경로를 확인한다. 수화 전 공유 탭 유실은 #310에서 추적한다.
+// 이 검사는 수화 뒤 공유 수단의 대체 경로를 확인한다. 수화 전 공유 탭은 아래 #310 검사가 본다.
 async function shareResult(page: Page, path: string) {
   await page.goto(path);
   const share = page.getByRole("button", { name: "카톡으로 보내기" });
@@ -123,7 +126,7 @@ test("카톡으로 보내기: 공유 시트가 없으면 링크 대화상자를 
   ).toHaveValue(/\/s\?v=1&o=k3a\.ryf&m=f$/);
 });
 
-test.fixme("#310 수화 전에 공유를 한 번 탭하면 공유 시트가 없는 기기에서 링크 대화상자가 열린다", async ({
+test("#310 수화 전에 공유를 한 번 탭하면 공유 시트가 없는 기기에서 링크 대화상자가 열린다", async ({
   page,
   baseURL,
 }) => {
@@ -142,6 +145,274 @@ test.fixme("#310 수화 전에 공유를 한 번 탭하면 공유 시트가 없�
   await expect(
     page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
   ).toHaveValue(/\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/);
+});
+
+// 시스템 공유(navigator.share)는 탭 뒤 일시적 사용자 활성화(Chromium 약 5초)가 있을 때만 열리고, 아니면 NotAllowedError로 거절된다(실제 Chrome에서 확인).
+// Playwright의 page.evaluate와 로케이터 조회는 활성화를 새로 만들어 만료를 가리고 실제 시간에 기대면 CI 부하에 흔들리므로,
+// 대역은 신뢰된 탭이 있었는지만 보고 만료는 테스트가 `expireShareActivation()`으로 정한다. 거절은 브라우저처럼 한 박자 늦게 온다.
+async function stubSystemShare(page: Page) {
+  await page.addInitScript(() => {
+    let tapped = false;
+    let expired = false;
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (event.isTrusted) tapped = true;
+      },
+      true,
+    );
+    const calls: { active: boolean; url: string | undefined; title: string | undefined }[] = [];
+    Object.defineProperty(window, "shareCalls", { value: calls });
+    Object.defineProperty(window, "expireShareActivation", {
+      value: () => {
+        expired = true;
+      },
+    });
+    Object.defineProperty(window, "earlyReplayed", { value: { done: false } });
+    window.addEventListener("bby:early-clicks-replayed", () => {
+      (window as unknown as { earlyReplayed: { done: boolean } }).earlyReplayed.done = true;
+    });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: ShareData) => {
+        const active = tapped && !expired;
+        calls.push({ active, url: data.url, title: data.title });
+        if (active) return;
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        throw new DOMException("Must be handling a user gesture to perform a share request.", "NotAllowedError");
+      },
+    });
+  });
+}
+
+type ShareWindow = {
+  shareCalls: { active: boolean; url: string | undefined; title: string | undefined }[];
+  expireShareActivation: () => void;
+  earlyReplayed: { done: boolean };
+};
+
+const SHARE_LINK = /\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/;
+
+/** 새 추천 응답을 테스트가 풀 때까지 붙잡는다. `requested`는 요청이 실제로 나가 붙잡힌 시점을 알린다. */
+type RecommendGate = { requested: Promise<void>; release: () => void };
+
+async function holdRecommend(page: Page): Promise<RecommendGate> {
+  let release = () => {};
+  let requested = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const seen = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  await page.route("**/api/v1/recommend?*", async (route) => {
+    requested();
+    await gate;
+    await route.fallback();
+  });
+  return { requested: seen, release };
+}
+
+/**
+ * 앱 스크립트를 보류한 채 `earlyTaps`를 누르고, `expired`면 활성화를 만료시킨 뒤 수화를 푼다. 재생이 끝날 때까지 기다린다.
+ * `holdRecommend`면 새 추천 응답을 붙잡아 두고 게이트를 돌려준다. 호출한 테스트가 `release()`로 풀어야 한다.
+ */
+async function tapBeforeHydration(
+  page: Page,
+  baseURL: string,
+  options: {
+    expired: boolean;
+    earlyTaps: (page: Page) => Promise<void>;
+    holdRecommend?: boolean;
+  },
+): Promise<RecommendGate | undefined> {
+  await stubSystemShare(page);
+  const scripts = await holdAppScripts(page, baseURL);
+  const gate = options.holdRecommend ? await holdRecommend(page) : undefined;
+  try {
+    await page.goto("/result?v=2&o=k3a.ryf&m=f&t=weekday-day", { waitUntil: "commit" });
+    await scripts.held;
+    await options.earlyTaps(page);
+    if (options.expired) await page.evaluate(() => (window as unknown as ShareWindow).expireShareActivation());
+  } finally {
+    scripts.release();
+  }
+  try {
+    await page.waitForFunction(() => (window as unknown as ShareWindow).earlyReplayed.done);
+  } catch (error) {
+    gate?.release();
+    throw error;
+  }
+  return gate;
+}
+
+const tapShare = (page: Page) => page.getByRole("button", { name: "카톡으로 보내기" }).tap();
+
+test("#310 공유 시트가 있는 기기에서 수화 전 탭이 활성화 안에 재생되면 링크 대화상자 없이 시스템 공유가 열린다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await tapBeforeHydration(page, baseURL, { expired: false, earlyTaps: tapShare });
+  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toEqual([
+    { active: true, url: expect.stringMatching(SHARE_LINK), title: expect.any(String) },
+  ]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("#310 공유 시트가 있는 기기에서 수화가 활성화 창을 넘기면 조용히 끝나지 않고 링크 대화상자가 열린다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await tapBeforeHydration(page, baseURL, { expired: true, earlyTaps: tapShare });
+  await expect(
+    page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
+  ).toHaveValue(SHARE_LINK);
+  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toMatchObject([{ active: false }]);
+});
+
+const hydrated = (page: Page) => page.waitForFunction(() => !window.bbyFinishResultHydration);
+const shareCalls = (page: Page) => page.evaluate(() => (window as unknown as ShareWindow).shareCalls);
+
+const tapModeThenShare = async (p: Page) => {
+  await p.getByRole("tab", { name: "빨리 만나기" }).tap();
+  await tapShare(p);
+};
+
+const staleMain = (page: Page) => page.locator("main[data-early-result-stale]");
+
+test("#310 수화 전에 모드를 바꾼 뒤의 공유는 새 결과를 기다려야 하므로 버리고, 다시 누르면 새 결과 문구로 공유한다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  const topStation = async () =>
+    ((await page.getByRole("article").first().getByRole("heading").first().textContent()) ?? "").trim();
+  let before = "";
+  const gate = await tapBeforeHydration(page, baseURL, {
+    expired: false,
+    holdRecommend: true,
+    earlyTaps: async (p) => {
+      before = await topStation();
+      await tapModeThenShare(p);
+    },
+  });
+  if (!gate) throw new Error("추천 응답을 붙잡지 못했습니다.");
+  try {
+    await gate.requested;
+    await expect(staleMain(page)).toHaveCount(1);
+    expect(await shareCalls(page)).toEqual([]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally {
+    gate.release();
+  }
+  await expect(staleMain(page)).toHaveCount(0);
+  await expect.poll(topStation).not.toBe(before);
+  expect(await shareCalls(page)).toEqual([]);
+  await tapShare(page);
+  const [call] = await shareCalls(page);
+  expect(call?.url).toMatch(/[?&]m=q&/);
+  expect(call?.title, "공유 문구는 새 결과의 1위 역이어야 한다").toContain((await topStation()).replace(/역$/, ""));
+  expect(call?.title).not.toContain(before.replace(/역$/, ""));
+});
+
+test("#310 버려진 공유는 응답이 늦게 와도 실행되지 않는다: 그사이 직접 누른 '링크 복사'가 공유를 부르지 않는다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const gate = await tapBeforeHydration(page, baseURL, {
+    expired: false,
+    holdRecommend: true,
+    earlyTaps: tapModeThenShare,
+  });
+  if (!gate) throw new Error("추천 응답을 붙잡지 못했습니다.");
+  try {
+    await gate.requested;
+    await hydrated(page);
+    await expect(staleMain(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "링크 복사" }).tap();
+    expect(await shareCalls(page)).toEqual([]);
+    await expect(staleMain(page), "응답은 아직 붙잡혀 있어야 한다").toHaveCount(1);
+  } finally {
+    gate.release();
+  }
+  await expect(staleMain(page)).toHaveCount(0);
+  expect(await shareCalls(page)).toEqual([]);
+  await tapShare(page);
+  expect(await shareCalls(page)).toHaveLength(1);
+});
+
+test("#310 버려진 공유는 큐도 캡처도 남기지 않는다: 응답이 오기 전에 직접 누른 '자세히'와 공유가 그 자리에서 동작한다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  const details = page.getByRole("button", { name: /^자세히/ }).first();
+  const gate = await tapBeforeHydration(page, baseURL, {
+    expired: false,
+    holdRecommend: true,
+    earlyTaps: tapModeThenShare,
+  });
+  if (!gate) throw new Error("추천 응답을 붙잡지 못했습니다.");
+  try {
+    await gate.requested;
+    await hydrated(page);
+    await expect(staleMain(page)).toHaveCount(1);
+    await details.tap();
+    await expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(await shareCalls(page)).toEqual([]);
+    await tapShare(page);
+    await expect.poll(() => shareCalls(page)).toHaveLength(1);
+    await details.tap();
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await expect(staleMain(page), "응답은 아직 붙잡혀 있어야 한다").toHaveCount(1);
+  } finally {
+    gate.release();
+  }
+  await expect(staleMain(page)).toHaveCount(0);
+  expect(await shareCalls(page)).toHaveLength(1);
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+});
+
+test("#310 활성화 만료로 링크 대화상자가 열릴 때 그 뒤에 눌러 둔 모드 탭은 재생되지 않아 대화상자의 주소가 화면과 같다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await tapBeforeHydration(page, baseURL, {
+    expired: true,
+    earlyTaps: async (p) => {
+      await tapShare(p);
+      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
+    },
+  });
+  await expect(
+    page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
+  ).toHaveValue(SHARE_LINK);
+  await expect(page).toHaveURL(/m=f/);
+  await expect(page.getByRole("tab", { name: "공평하게", includeHidden: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("#310 활성화 만료로 링크 대화상자가 열릴 때 그 뒤에 눌러 둔 사다리는 열리지 않아 대화상자가 하나만 뜬다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await tapBeforeHydration(page, baseURL, {
+    expired: true,
+    earlyTaps: async (p) => {
+      await tapShare(p);
+      await p.getByRole("button", { name: /사다리로 정하고 보내기/ }).tap();
+    },
+  });
+  await expect(page.getByRole("dialog", { name: "링크를 보내 주세요" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
 });
 
 test("받은 링크가 깨졌으면 무엇이 틀렸는지 말하고 새로 찾기로 보낸다", async ({ page }) => {

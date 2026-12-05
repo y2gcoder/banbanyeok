@@ -154,7 +154,7 @@ export function ResultScreen({
   const sender = first?.labelKind === "name" ? first.name : null;
 
   return (
-    <main ref={main} className={RESULT_GRID}>
+    <main ref={main} data-early-result-stale={isPlaceholder ? "" : undefined} className={RESULT_GRID}>
       {variant === "creator" ? (
         <nav className={SIDE}>
           <Link
@@ -251,6 +251,7 @@ export function ResultScreen({
               path={sharePath(state)}
               {...message}
               kakao={soloKakaoMessage(state, message, view.dataVersion)}
+              earlyClickKey="share"
             />
           ) : (
             <Link
