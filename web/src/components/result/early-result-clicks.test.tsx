@@ -7,6 +7,7 @@ import { captureEarlyResultClick } from "./early-result-clicks";
 function Result() {
   const [mode, setMode] = useState("fair");
   const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState(false);
   return (
     <main>
       <output aria-label="모드">{mode}</output>
@@ -17,6 +18,10 @@ function Result() {
       <button type="button" data-early-result-click="details" onClick={() => setOpen((v) => !v)}>
         자세히
       </button>
+      <button type="button" data-early-result-click="draw" onClick={() => setDialog(true)}>
+        사다리
+      </button>
+      {dialog ? <div data-slot="dialog-content">대화상자</div> : null}
     </main>
   );
 }
@@ -99,6 +104,16 @@ describe("수화 전 결과 화면 탭 재생", () => {
 
   it("탭이 없으면 아무것도 재생하지 않는다", async () => {
     await finishHydration();
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("닫힘");
+  });
+
+  it("모달 대화상자가 열리면 그 뒤에 가려진 탭은 재생하지 않는다", async () => {
+    earlyTap("사다리");
+    earlyTap("빨리 만나기");
+    earlyTap("자세히");
+    await finishHydration();
+    expect(screen.getByText("대화상자")).toBeInTheDocument();
     expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
     expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("닫힘");
   });

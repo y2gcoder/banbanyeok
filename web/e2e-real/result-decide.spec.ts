@@ -141,3 +141,36 @@ test("혼자 입력한 결과: 수화 전에 '빨리 만나기'를 고른 뒤 '�
     scripts.release();
   }
 });
+
+test("혼자 입력한 결과: 수화 전에 '사다리로 정하기'를 누른 뒤 누른 탭은 대화상자 뒤에서 재생되지 않는다", async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (!baseURL) throw new Error("REAL_WEB_URL이 필요합니다.");
+  const scripts = await holdAppScripts(page, baseURL);
+  try {
+    await page.goto(RESULT_URL, { waitUntil: "commit" });
+    const draw = page.getByRole("button", { name: /사다리로 정하고 보내기/ });
+    const fast = page.getByRole("tab", { name: "빨리 만나기" });
+    const details = page
+      .getByRole("article")
+      .first()
+      .getByRole("button", { name: /^자세히/ });
+    await scripts.held;
+    await expect(draw).toBeVisible();
+    await earlyTap(isMobile, draw);
+    await earlyTap(isMobile, fast);
+    await earlyTap(isMobile, details);
+    scripts.release();
+    await hydrationFinished(page);
+    await expect(page.getByRole("dialog", { name: "사다리로 누구 쪽일지 뽑을까요?" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "공평하게", includeHidden: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page).not.toHaveURL(/[?&]m=q/);
+  } finally {
+    scripts.release();
+  }
+});
