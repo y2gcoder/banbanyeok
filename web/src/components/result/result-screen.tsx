@@ -251,6 +251,7 @@ export function ResultScreen({
               path={sharePath(state)}
               {...message}
               kakao={soloKakaoMessage(state, message, view.dataVersion)}
+              earlyClickKey="share"
             />
           ) : (
             <Link

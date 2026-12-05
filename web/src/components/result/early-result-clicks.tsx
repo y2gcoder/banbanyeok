@@ -5,6 +5,8 @@
 // key press synthesizes) joins the end of the queue. The replay's own click() is the only one skipped.
 // Leaving the screen stops the replay: a detached screen, or a click on a link that opens in this tab.
 // A modal dialog also stops it, because the controls behind it cannot be reached.
+// The share button is replayed too. navigator.share() needs a live user activation (about five
+// seconds), so a slow hydration makes it reject and the app opens its link dialog instead of the sheet.
 // At most 64 clicks wait at once. Each key must be unique on the page.
 // An ambiguous key replays nothing rather than the wrong card.
 // `bby:early-clicks-replayed` fires on window once the replay ends.

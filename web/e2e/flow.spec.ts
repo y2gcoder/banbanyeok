@@ -97,7 +97,7 @@ test("입력 → 결과 → 모드 바꾸기 → 링크 복사 → 받은 링크
   await expect(friend).toHaveURL(/\/$/);
 });
 
-// 이 검사는 수화 뒤 공유 수단의 대체 경로를 확인한다. 수화 전 공유 탭 유실은 #310에서 추적한다.
+// 이 검사는 수화 뒤 공유 수단의 대체 경로를 확인한다. 수화 전 공유 탭은 아래 #310 검사가 본다.
 async function shareResult(page: Page, path: string) {
   await page.goto(path);
   const share = page.getByRole("button", { name: "카톡으로 보내기" });
@@ -123,7 +123,7 @@ test("카톡으로 보내기: 공유 시트가 없으면 링크 대화상자를 
   ).toHaveValue(/\/s\?v=1&o=k3a\.ryf&m=f$/);
 });
 
-test.fixme("#310 수화 전에 공유를 한 번 탭하면 공유 시트가 없는 기기에서 링크 대화상자가 열린다", async ({
+test("#310 수화 전에 공유를 한 번 탭하면 공유 시트가 없는 기기에서 링크 대화상자가 열린다", async ({
   page,
   baseURL,
 }) => {
@@ -142,6 +142,75 @@ test.fixme("#310 수화 전에 공유를 한 번 탭하면 공유 시트가 없�
   await expect(
     page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
   ).toHaveValue(/\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/);
+});
+
+// 시스템 공유(navigator.share)는 탭 뒤 일시적 사용자 활성화(Chromium 약 5초)가 있을 때만 열리고, 아니면 NotAllowedError로 거절된다(실제 Chrome에서 확인).
+// Playwright의 page.evaluate와 locator 조회는 활성화를 새로 만들어 만료를 가리므로, 대역이 신뢰된 클릭 시각으로 활성화를 직접 센다.
+async function stubSystemShare(page: Page, activationMs: number) {
+  await page.addInitScript((windowMs) => {
+    let lastTap = Number.NEGATIVE_INFINITY;
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (event.isTrusted) lastTap = performance.now();
+      },
+      true,
+    );
+    const calls: { active: boolean; url: string | undefined }[] = [];
+    Object.defineProperty(window, "shareCalls", { value: calls });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: ShareData) => {
+        const active = performance.now() - lastTap < windowMs;
+        calls.push({ active, url: data.url });
+        if (!active)
+          throw new DOMException("Must be handling a user gesture to perform a share request.", "NotAllowedError");
+      },
+    });
+  }, activationMs);
+}
+
+test("#310 공유 시트가 있는 기기에서 수화 전 탭이 활성화 안에 재생되면 링크 대화상자 없이 시스템 공유가 열린다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await stubSystemShare(page, 5000);
+  const scripts = await holdAppScripts(page, baseURL);
+  try {
+    await page.goto("/result?v=2&o=k3a.ryf&m=f&t=weekday-day", { waitUntil: "commit" });
+    await scripts.held;
+    await page.getByRole("button", { name: "카톡으로 보내기" }).tap();
+  } finally {
+    scripts.release();
+  }
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { shareCalls: unknown[] }).shareCalls))
+    .toEqual([{ active: true, url: expect.stringMatching(/\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/) }]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("#310 공유 시트가 있는 기기에서 수화가 활성화 창을 넘기면 조용히 끝나지 않고 링크 대화상자가 열린다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await stubSystemShare(page, 1000);
+  const scripts = await holdAppScripts(page, baseURL);
+  try {
+    await page.goto("/result?v=2&o=k3a.ryf&m=f&t=weekday-day", { waitUntil: "commit" });
+    await scripts.held;
+    await page.getByRole("button", { name: "카톡으로 보내기" }).tap();
+    await page.waitForTimeout(1500);
+  } finally {
+    scripts.release();
+  }
+  await expect(
+    page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
+  ).toHaveValue(/\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/);
+  expect(
+    await page.evaluate(() => (window as unknown as { shareCalls: { active: boolean }[] }).shareCalls),
+  ).toMatchObject([{ active: false }]);
 });
 
 test("받은 링크가 깨졌으면 무엇이 틀렸는지 말하고 새로 찾기로 보낸다", async ({ page }) => {
