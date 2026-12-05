@@ -125,14 +125,20 @@ export function ShareActions({
     return true;
   };
 
+  // 시트가 열려 있는 동안 다시 부르면 브라우저가 거절한다(InvalidStateError). 수화 전에 여러 번 누른 탭이 한꺼번에 재생돼도 시트 위에 링크 대화상자를 겹쳐 띄우지 않는다.
+  const sharing = useRef(false);
   const systemShare = async () => {
+    if (sharing.current) return;
     track("share_clicked", { channel: "system", link_type: linkType, ...roomProperty });
     if (typeof navigator.share === "function") {
+      sharing.current = true;
       try {
         await navigator.share({ title, text, url: absolute(path) });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return; // 사용자가 닫음
+      } finally {
+        sharing.current = false;
       }
     }
     setFallbackUrl(absolute(path));

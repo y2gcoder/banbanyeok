@@ -148,6 +148,30 @@ describe("수화 전 공유 탭", () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it("수화 전에 두 번 탭해도 시트가 열려 있는 동안은 공유를 다시 시작하지 않아 링크 대화상자가 겹쳐 뜨지 않는다", async () => {
+    let close: () => void = () => {};
+    share.mockImplementation(
+      (_data: ShareData) =>
+        new Promise<void>((resolve, reject) => {
+          close = resolve;
+          if (share.mock.calls.length > 1)
+            reject(new DOMException("An earlier share has not yet completed.", "InvalidStateError"));
+        }),
+    );
+    earlyTap(shareButton());
+    earlyTap(shareButton());
+
+    await hydrate();
+
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(track).toHaveBeenCalledTimes(1);
+
+    await act(async () => close());
+    shareButton().click();
+    expect(share).toHaveBeenCalledTimes(2);
+  });
+
   it("수화 뒤의 탭은 가로채지 않고 한 번만 공유한다", async () => {
     share.mockResolvedValue();
     const removed = vi.spyOn(window, "removeEventListener");
