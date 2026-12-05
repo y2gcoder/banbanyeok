@@ -166,6 +166,7 @@ export function ShareActions({
         onClick={shareToKakao}
         data-early-result-click={earlyClickKey}
         data-early-result-once={earlyClickKey ? "" : undefined}
+        data-early-result-fresh={earlyClickKey ? "" : undefined}
         data-early-result-hold={systemSharing ? "" : undefined}
         aria-busy={opening || undefined}
         className="h-14 rounded-xl bg-kakao text-[17px] font-bold text-kakao-ink transition-transform hover:bg-[color-mix(in_oklch,var(--kakao),black_6%)] active:scale-[0.98] active:bg-[color-mix(in_oklch,var(--kakao),black_10%)]"

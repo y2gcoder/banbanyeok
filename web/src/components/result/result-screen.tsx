@@ -154,7 +154,7 @@ export function ResultScreen({
   const sender = first?.labelKind === "name" ? first.name : null;
 
   return (
-    <main ref={main} data-early-result-hold={isPlaceholder ? "" : undefined} className={RESULT_GRID}>
+    <main ref={main} data-early-result-stale={isPlaceholder ? "" : undefined} className={RESULT_GRID}>
       {variant === "creator" ? (
         <nav className={SIDE}>
           <Link

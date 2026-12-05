@@ -8,10 +8,20 @@ function Result() {
   const [mode, setMode] = useState("fair");
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState(false);
+  const [shared, setShared] = useState(0);
   return (
     <main>
       <output aria-label="모드">{mode}</output>
       <output aria-label="자세히 상태">{open ? "열림" : "닫힘"}</output>
+      <output aria-label="공유 횟수">{shared}</output>
+      <button
+        type="button"
+        data-early-result-click="share"
+        data-early-result-fresh
+        onClick={() => setShared((n) => n + 1)}
+      >
+        공유
+      </button>
       <button type="button" data-early-result-click="mode-fast" onClick={() => setMode("fast")}>
         빨리 만나기
       </button>
@@ -243,6 +253,53 @@ describe("수화 전 결과 화면 탭 재생", () => {
     });
     expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
     expect(finished).toHaveBeenCalledTimes(1);
+  });
+
+  it("새 결과를 기다리는 동안 공유만 기다리고 다른 탭은 바로 재생한다", async () => {
+    const main = screen.getByRole("main");
+    main.setAttribute("data-early-result-stale", "");
+    earlyTap("빨리 만나기");
+    earlyTap("공유");
+    earlyTap("자세히");
+    await startReplay();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
+    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("0");
+    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("닫힘");
+
+    main.removeAttribute("data-early-result-stale");
+    await drain();
+    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("1");
+    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
+  });
+
+  it("새 결과가 끝내 오지 않아도 공유는 8초 뒤에 재생한다", async () => {
+    screen.getByRole("main").setAttribute("data-early-result-stale", "");
+    earlyTap("공유");
+    await startReplay();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("0");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("1");
+  });
+
+  it("공유가 새 결과를 기다리는 동안 화면을 떠나면 공유하지 않는다", async () => {
+    document.body.innerHTML = "";
+    const { unmount } = render(<Result />);
+    const onShare = vi.fn();
+    screen.getByRole("button", { name: "공유" }).addEventListener("click", onShare);
+    screen.getByRole("main").setAttribute("data-early-result-stale", "");
+    earlyTap("공유");
+    await startReplay();
+    unmount();
+    await drain();
+    expect(onShare).not.toHaveBeenCalled();
   });
 
   it("큐는 대기 중인 탭을 64개까지만 받고 그 뒤 탭은 가로채지 않는다", () => {

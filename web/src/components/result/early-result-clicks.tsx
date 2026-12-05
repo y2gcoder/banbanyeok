@@ -8,10 +8,11 @@
 // The share button is replayed too. navigator.share() needs a live user activation (about five
 // seconds), so a slow hydration makes it reject and the app opens its link dialog instead of the sheet.
 // A button with data-early-result-once queues one tap at a time: a second tap while one is waiting is swallowed.
-// While an element carries data-early-result-hold, the replay waits for at most 8 seconds before the next tap:
-// the system sheet is open, or the result of the last tap has not arrived. A share replayed too early would
-// otherwise send the old result's names with the new link, and a rejected share opens its link dialog in time
-// to stop the replay.
+// A button with data-early-result-fresh is replayed only after the result it shares is current: while the screen
+// carries data-early-result-stale (the result of the last tap has not arrived) the replay waits, so the link and
+// the text it sends refer to the same result. After every tap the replay also waits while an element carries
+// data-early-result-hold (the system sheet is open), so the link dialog that a rejected share opens is already
+// there when the replay decides whether to go on. Each wait lasts at most 8 seconds.
 // At most 64 clicks wait at once. Each key must be unique on the page.
 // An ambiguous key replays nothing rather than the wrong card.
 // `bby:early-clicks-replayed` fires on window once the replay ends.
@@ -47,9 +48,23 @@ export const captureEarlyResultClick = `(() => {
     delete window.bbyFinishResultHydration;
     if (location.href === initialUrl) {
       main = target;
+      const find = (key) => main.querySelectorAll('button[data-early-result-click="' + CSS.escape(key) + '"]');
+      const modalOpen = () => document.querySelector('[data-slot="dialog-content"]');
+      const settle = async (holds) => {
+        const giveUp = Date.now() + 8000;
+        while (main.isConnected && Date.now() < giveUp && holds()) {
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
+      };
       while (pending.length > 0) {
-        if (!main.isConnected || document.querySelector('[data-slot="dialog-content"]')) break;
-        const buttons = main.querySelectorAll('button[data-early-result-click="' + CSS.escape(pending.shift()) + '"]');
+        if (!main.isConnected || modalOpen()) break;
+        const key = pending.shift();
+        let buttons = find(key);
+        if (buttons.length === 1 && buttons[0].hasAttribute('data-early-result-fresh')) {
+          await settle(() => main.hasAttribute('data-early-result-stale'));
+          if (!main.isConnected || modalOpen()) break;
+          buttons = find(key);
+        }
         if (buttons.length === 1) {
           replaying = true;
           try {
@@ -59,10 +74,7 @@ export const captureEarlyResultClick = `(() => {
           }
         }
         await new Promise((resolve) => setTimeout(resolve));
-        const giveUp = Date.now() + 8000;
-        while (main.isConnected && Date.now() < giveUp && document.querySelector('[data-early-result-hold]')) {
-          await new Promise((resolve) => setTimeout(resolve, 16));
-        }
+        await settle(() => document.querySelector('[data-early-result-hold]'));
       }
     }
     window.removeEventListener('click', capture, true);
