@@ -19,6 +19,7 @@ export function mockWebServers(siteUrl: string, publicEnv: Record<string, string
       env: {
         API_ORIGIN: apiOrigin,
         SITE_URL: siteUrl,
+        // 키 없는 빌드에서 통계가 완전히 꺼지고 외부 스크립트를 금지하는 CSP가 적용되는지 analytics.spec과 security.spec에서 확인한다.
         NEXT_PUBLIC_POSTHOG_KEY: "",
         NEXT_PUBLIC_POSTHOG_HOST: "",
         NEXT_PUBLIC_KAKAO_JS_KEY: "",
