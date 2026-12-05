@@ -10,8 +10,9 @@
 // it stays in the queue until its click, so leaving the screen cancels it and a second tap is swallowed.
 // Taps queued after it are dropped: sharing opens a surface of its own (the system sheet, or the link dialog
 // that a rejected navigator.share opens a moment later), and the user has seen nothing happen before it.
-// While it waits, a real tap on any other button acts at once; navigator.share() needs a live user activation
-// (about five seconds), so a slow hydration makes it reject and the app opens its link dialog instead.
+// While it waits, a real tap on any other button acts at once and cancels it: the user has moved on.
+// navigator.share() needs a live user activation (about five seconds), so a slow hydration makes it reject and
+// the app opens its link dialog instead.
 // At most 64 clicks wait at once. Each key must be unique on the page.
 // An ambiguous key replays nothing rather than the wrong card.
 // `bby:early-clicks-replayed` fires on window once the replay ends.
@@ -34,13 +35,11 @@ export const captureEarlyResultClick = `(() => {
     if (!button || button.disabled || event.defaultPrevented || !plain) return;
     if (!event.isTrusted && !main) return;
     const final = button.hasAttribute('data-early-result-final');
-    if (waitingForResult && !final) return;
-    const key = button.dataset.earlyResultClick;
-    if (final && pending.includes(key)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
+    if (waitingForResult && !final) {
+      if (event.isTrusted) pending.length = 0;
       return;
     }
+    const key = button.dataset.earlyResultClick;
     pending.push(key);
     event.preventDefault();
     event.stopImmediatePropagation();

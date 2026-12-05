@@ -300,6 +300,25 @@ test("#310 새 결과를 기다리는 공유는 그사이 '다시 입력'으로 
   expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toEqual([]);
 });
 
+test("#310 새 결과를 기다리는 사이 다른 탭을 실제로 누르면 기다리던 공유는 취소된다", async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await tapBeforeHydration(page, baseURL, {
+    expired: false,
+    fetchDelayMs: 800,
+    earlyTaps: async (p) => {
+      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
+      await tapShare(p);
+    },
+    afterRelease: async (p) => {
+      await hydrated(p);
+      await p.getByRole("tab", { name: "공평하게" }).tap();
+    },
+  });
+  await expect(page.getByRole("tab", { name: "공평하게" })).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toEqual([]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("#310 새 결과를 기다리는 사이 공유를 다시 눌러도 시스템 공유는 한 번만 실행된다", async ({ page, baseURL }) => {
   if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
   await tapBeforeHydration(page, baseURL, {

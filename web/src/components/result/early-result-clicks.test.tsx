@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { captureEarlyResultClick } from "./early-result-clicks";
 
-function Result() {
+function Result({ shareKey = 1 }: { shareKey?: number }) {
   const [mode, setMode] = useState("fair");
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState(false);
@@ -15,6 +15,7 @@ function Result() {
       <output aria-label="자세히 상태">{open ? "열림" : "닫힘"}</output>
       <output aria-label="공유 횟수">{shared}</output>
       <button
+        key={shareKey}
         type="button"
         data-early-result-click="share"
         data-early-result-final
@@ -42,6 +43,7 @@ function Result() {
 
 let capture: (event: Event) => void;
 let removed: MockInstance<typeof window.removeEventListener>;
+let rerenderResult: (ui: ReactElement) => void;
 
 // jsdom은 isTrusted를 고칠 수 없어, 사용자가 실제로 누른 클릭을 이 모양의 객체로 흉내 낸다.
 function earlyTap(name: string, target = screen.getByRole("button", { name }), isTrusted = true) {
@@ -96,7 +98,7 @@ beforeEach(() => {
   const added = add.mock.calls.find(([type]) => type === "click");
   if (!added) throw new Error("click 리스너가 등록되지 않았다");
   capture = added[1] as (event: Event) => void;
-  render(<Result />);
+  ({ rerender: rerenderResult } = render(<Result />));
 });
 
 afterEach(() => {
@@ -265,7 +267,6 @@ describe("수화 전 결과 화면 탭 재생", () => {
 
     it("기다리는 동안 같은 탭에서 열리는 링크를 누르면 결과가 와도 재생하지 않는다", async () => {
       stale().setAttribute("data-early-result-stale", "");
-      earlyTap("빨리 만나기");
       earlyTap("공유");
       await startReplay();
       earlyTap("다시 입력", screen.getByRole("link", { name: "다시 입력" }));
@@ -304,7 +305,7 @@ describe("수화 전 결과 화면 탭 재생", () => {
       expect(shares()).toHaveTextContent("1");
     });
 
-    it("기다리는 동안 다른 버튼의 실제 탭은 가로채지 않고 바로 처리한다", async () => {
+    it("기다리는 동안 다른 버튼을 실제로 누르면 그 탭은 바로 처리하고 기다리던 공유는 취소한다", async () => {
       stale().setAttribute("data-early-result-stale", "");
       earlyTap("공유");
       await startReplay();
@@ -315,6 +316,30 @@ describe("수화 전 결과 화면 탭 재생", () => {
       expect(intercepted).toBe(false);
       expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
 
+      stale().removeAttribute("data-early-result-stale");
+      await drain();
+      expect(shares()).toHaveTextContent("0");
+    });
+
+    it("기다리는 동안 앱이 스스로 부른 클릭은 공유를 취소하지 않는다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("공유");
+      await startReplay();
+      await act(async () => {
+        screen.getByRole("button", { name: "빨리 만나기" }).click();
+      });
+      stale().removeAttribute("data-early-result-stale");
+      await drain();
+      expect(shares()).toHaveTextContent("1");
+    });
+
+    it("기다리는 동안 공유 버튼이 다시 그려져도 새 버튼을 누른다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("공유");
+      await startReplay();
+      const before = screen.getByRole("button", { name: "공유" });
+      await act(async () => rerenderResult(<Result shareKey={2} />));
+      expect(screen.getByRole("button", { name: "공유" })).not.toBe(before);
       stale().removeAttribute("data-early-result-stale");
       await drain();
       expect(shares()).toHaveTextContent("1");
