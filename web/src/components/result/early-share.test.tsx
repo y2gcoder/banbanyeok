@@ -12,12 +12,23 @@ const PATH = "/s?v=2&o=k3a.ryf&m=f&t=weekday-day";
 const TITLE = "강남역에서 만나요";
 const TEXT = "민수 22분 · 영희 25분";
 
-function Toggle() {
+// 결과 화면의 축소판. 모드 탭은 새 추천 결과를 기다리게 만든다(`data-early-result-stale`).
+function Screen() {
   const [open, setOpen] = useState(false);
+  const [stale, setStale] = useState(false);
   return (
-    <button type="button" data-early-result-click="details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-      자세히
-    </button>
+    <main data-early-result-stale={stale ? "" : undefined}>
+      <button type="button" data-early-result-click="details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        자세히
+      </button>
+      <button type="button" data-early-result-click="mode-fast" onClick={() => setStale(true)}>
+        빨리 만나기
+      </button>
+      <button type="button" onClick={() => setStale(false)}>
+        응답 도착
+      </button>
+      <ShareActions path={PATH} title={TITLE} text={TEXT} earlyClickKey="share" />
+    </main>
   );
 }
 
@@ -72,12 +83,7 @@ beforeEach(() => {
   const added = add.mock.calls.find(([type]) => type === "click");
   if (!added) throw new Error("click 리스너가 등록되지 않았다");
   capture = added[1] as (event: Event) => void;
-  render(
-    <main>
-      <Toggle />
-      <ShareActions path={PATH} title={TITLE} text={TEXT} earlyClickKey="share" />
-    </main>,
-  );
+  render(<Screen />);
 });
 
 afterEach(() => {
@@ -189,6 +195,39 @@ describe("수화 전 공유 탭", () => {
     expect(details).toHaveAttribute("aria-expanded", "false");
     expect(share).toHaveBeenCalledTimes(1);
     expect(track).toHaveBeenCalledTimes(1);
+  });
+
+  it("새 결과를 기다리게 만든 탭 뒤의 공유는 버린다. 응답이 나중에 와도 실행되지 않고, 직접 누른 링크 복사·자세히에 가로채이지 않는다", async () => {
+    share.mockResolvedValue();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    earlyTap(screen.getByRole("button", { name: "빨리 만나기" }));
+    earlyTap(shareButton());
+
+    await hydrate();
+    expect(share).not.toHaveBeenCalled();
+
+    await act(async () => {
+      screen.getByRole("button", { name: "링크 복사" }).click();
+    });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      screen.getByRole("button", { name: "자세히" }).click();
+    });
+    expect(screen.getByRole("button", { name: "자세히" })).toHaveAttribute("aria-expanded", "true");
+    await act(async () => {
+      screen.getByRole("button", { name: "응답 도착" }).click();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(share).not.toHaveBeenCalled();
+    expect(vi.mocked(track).mock.calls.map(([name]) => name)).toEqual(["share_clicked"]);
+
+    await act(async () => {
+      shareButton().click();
+    });
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledTimes(2);
+    Reflect.deleteProperty(navigator, "clipboard");
   });
 
   it("수화 뒤의 탭은 가로채지 않고 한 번만 공유한다", async () => {

@@ -252,7 +252,15 @@ test("#310 공유 시트가 있는 기기에서 수화가 활성화 창을 넘�
   expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toMatchObject([{ active: false }]);
 });
 
-test("#310 수화 전에 모드를 바꾸고 공유하면 새 결과가 온 뒤에 재생돼 링크와 문구가 같은 결과를 가리킨다", async ({
+const hydrated = (page: Page) => page.waitForFunction(() => !window.bbyFinishResultHydration);
+const shareCalls = (page: Page) => page.evaluate(() => (window as unknown as ShareWindow).shareCalls);
+
+const tapModeThenShare = async (p: Page) => {
+  await p.getByRole("tab", { name: "빨리 만나기" }).tap();
+  await tapShare(p);
+};
+
+test("#310 수화 전에 모드를 바꾼 뒤의 공유는 새 결과를 기다려야 하므로 버리고, 다시 누르면 새 결과 문구로 공유한다", async ({
   page,
   baseURL,
 }) => {
@@ -265,76 +273,63 @@ test("#310 수화 전에 모드를 바꾸고 공유하면 새 결과가 온 뒤�
     fetchDelayMs: 400,
     earlyTaps: async (p) => {
       before = await topStation();
-      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
-      await tapShare(p);
+      await tapModeThenShare(p);
     },
   });
-  const [call] = await page.evaluate(() => (window as unknown as ShareWindow).shareCalls);
-  expect(call?.url).toMatch(/[?&]m=q&/);
+  expect(await shareCalls(page)).toEqual([]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(topStation).not.toBe(before);
-  const after = await topStation();
-  expect(call?.title, "공유 문구는 새 결과의 1위 역이어야 한다").toContain(after.replace(/역$/, ""));
+  await tapShare(page);
+  const [call] = await shareCalls(page);
+  expect(call?.url).toMatch(/[?&]m=q&/);
+  expect(call?.title, "공유 문구는 새 결과의 1위 역이어야 한다").toContain((await topStation()).replace(/역$/, ""));
   expect(call?.title).not.toContain(before.replace(/역$/, ""));
 });
 
-const hydrated = (page: Page) => page.waitForFunction(() => !window.bbyFinishResultHydration);
-
-test("#310 새 결과를 기다리는 공유는 그사이 '다시 입력'으로 화면을 떠나면 실행되지 않는다", async ({
+test("#310 버려진 공유는 응답이 늦게 와도 실행되지 않는다: 그사이 직접 누른 '링크 복사'가 공유를 부르지 않는다", async ({
   page,
   baseURL,
 }) => {
   if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await tapBeforeHydration(page, baseURL, {
     expired: false,
-    fetchDelayMs: 1500,
-    earlyTaps: async (p) => {
-      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
-      await tapShare(p);
-    },
+    fetchDelayMs: 1200,
+    earlyTaps: tapModeThenShare,
     afterRelease: async (p) => {
       await hydrated(p);
-      await p.getByRole("link", { name: "다시 입력" }).tap();
+      await p.getByRole("button", { name: "링크 복사" }).tap();
     },
   });
-  await expect(page).toHaveURL(/\/(\?|$)/);
-  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toEqual([]);
+  await page.waitForTimeout(2000);
+  expect(await shareCalls(page)).toEqual([]);
+  await tapShare(page);
+  expect(await shareCalls(page)).toHaveLength(1);
 });
 
-test("#310 새 결과를 기다리는 사이 다른 탭을 실제로 누르면 기다리던 공유는 취소된다", async ({ page, baseURL }) => {
+test("#310 버려진 공유는 큐도 캡처도 남기지 않는다: 응답이 오기 전에 직접 누른 '자세히'와 공유가 그 자리에서 동작한다", async ({
+  page,
+  baseURL,
+}) => {
   if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  const details = page.getByRole("button", { name: /^자세히/ }).first();
   await tapBeforeHydration(page, baseURL, {
     expired: false,
-    fetchDelayMs: 800,
-    earlyTaps: async (p) => {
-      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
-      await tapShare(p);
-    },
+    fetchDelayMs: 1200,
+    earlyTaps: tapModeThenShare,
     afterRelease: async (p) => {
       await hydrated(p);
-      await p.getByRole("tab", { name: "공평하게" }).tap();
+      await details.tap();
+      await expect(details).toHaveAttribute("aria-expanded", "true");
+      expect(await shareCalls(p)).toEqual([]);
+      await tapShare(p);
+      await expect.poll(() => shareCalls(p), { timeout: 1000 }).toHaveLength(1);
+      await details.tap();
+      await expect(details).toHaveAttribute("aria-expanded", "false");
     },
   });
-  await expect(page.getByRole("tab", { name: "공평하게" })).toHaveAttribute("aria-selected", "true");
-  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toEqual([]);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-});
-
-test("#310 새 결과를 기다리는 사이 공유를 다시 눌러도 시스템 공유는 한 번만 실행된다", async ({ page, baseURL }) => {
-  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
-  await tapBeforeHydration(page, baseURL, {
-    expired: false,
-    fetchDelayMs: 600,
-    earlyTaps: async (p) => {
-      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
-      await tapShare(p);
-    },
-    afterRelease: async (p) => {
-      await hydrated(p);
-      await tapShare(p);
-    },
-  });
-  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toHaveLength(1);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.waitForTimeout(2000);
+  expect(await shareCalls(page)).toHaveLength(1);
 });
 
 test("#310 활성화 만료로 링크 대화상자가 열릴 때 그 뒤에 눌러 둔 모드 탭은 재생되지 않아 대화상자의 주소가 화면과 같다", async ({
