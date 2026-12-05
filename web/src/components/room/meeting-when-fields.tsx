@@ -174,7 +174,6 @@ export function MeetingWhenFields({
             <label
               className={cn(
                 chipClass(picked !== null),
-                // 넓은 폼(2열)에서 글자가 칩 가장자리에 붙지 않게 안쪽 여백을 더 둔다.
                 "px-3",
                 "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ink",
               )}
@@ -196,8 +195,8 @@ export function MeetingWhenFields({
                     openPicker(e.currentTarget);
                   }
                 }}
-                // 칩 전체를 덮는 투명한 진짜 date 입력. 16px 글자라 iOS가 확대하지 않는다. 포커스 테두리는 칩(label)에 그린다.
-                className="absolute inset-0 m-0 size-full min-w-0 cursor-pointer appearance-none rounded-xl text-[16px] opacity-0"
+                // 1px 테두리까지 덮어 실제 date 입력과 라벨의 터치 영역을 맞춘다. 16px 글자는 iOS의 입력 확대를 막는다.
+                className="absolute -inset-px m-0 size-[calc(100%+2px)] min-w-0 cursor-pointer appearance-none rounded-xl text-[16px] opacity-0"
               />
               <ChipText
                 // 좁은 칸(폼 2열)에서도 한 줄이 되게 날짜는 글자로, 요일(·공휴일)은 아래 작은 줄로 둔다.

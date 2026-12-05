@@ -1,7 +1,8 @@
 import { test as base, type Route } from "@playwright/test";
 
+import { LOCAL_ORIGIN } from "../playwright.mock";
+
 export const PRODUCTION_ORIGIN = "https://banbanyeok.app";
-export const LOCAL_ORIGIN = `http://127.0.0.1:${Number(process.env.E2E_WEB_PORT ?? 3100)}`;
 
 export const test = base.extend({
   context: async ({ context, request }, use) => {
