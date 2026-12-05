@@ -45,13 +45,18 @@ function earlyTap(target: HTMLElement) {
 
 async function hydrate() {
   const main = screen.getByRole("main");
-  const replayed = new Promise<void>((resolve) =>
-    window.addEventListener("bby:early-clicks-replayed", () => resolve(), { once: true }),
+  let replayed = false;
+  window.addEventListener(
+    "bby:early-clicks-replayed",
+    () => {
+      replayed = true;
+    },
+    { once: true },
   );
   await act(async () => {
     window.bbyFinishResultHydration?.(main);
-    await replayed;
   });
+  await waitFor(() => expect(replayed).toBe(true));
 }
 
 function shareButton() {
@@ -148,28 +153,58 @@ describe("수화 전 공유 탭", () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
-  it("수화 전에 두 번 탭해도 시트가 열려 있는 동안은 공유를 다시 시작하지 않아 링크 대화상자가 겹쳐 뜨지 않는다", async () => {
-    let close: () => void = () => {};
-    share.mockImplementation(
-      (_data: ShareData) =>
-        new Promise<void>((resolve, reject) => {
-          close = resolve;
-          if (share.mock.calls.length > 1)
-            reject(new DOMException("An earlier share has not yet completed.", "InvalidStateError"));
-        }),
-    );
+  it("수화 전에 두 번 탭하면 한 번만 재생하고, 시트가 열려 있는 동안 링크 대화상자가 겹쳐 뜨지 않는다", async () => {
+    let closeSheet: () => void = () => {};
+    share.mockImplementation(() => new Promise<void>((resolve) => (closeSheet = resolve)));
     earlyTap(shareButton());
     earlyTap(shareButton());
+    let replayed = false;
+    window.addEventListener("bby:early-clicks-replayed", () => (replayed = true), { once: true });
 
-    await hydrate();
+    await act(async () => {
+      window.bbyFinishResultHydration?.(screen.getByRole("main"));
+    });
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(replayed).toBe(false);
 
+    await act(async () => closeSheet());
+    await waitFor(() => expect(replayed).toBe(true));
     expect(share).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(track).toHaveBeenCalledTimes(1);
 
-    await act(async () => close());
     shareButton().click();
     expect(share).toHaveBeenCalledTimes(2);
+  });
+
+  it("활성화 만료로 거절돼 링크 대화상자가 열리는 사이에는 큐의 다음 탭이 재생되지 않는다", async () => {
+    share.mockImplementation(
+      () =>
+        new Promise<void>((_, reject) =>
+          setTimeout(() => reject(new DOMException("Must be handling a user gesture", "NotAllowedError")), 80),
+        ),
+    );
+    const details = screen.getByRole("button", { name: "자세히" });
+    earlyTap(shareButton());
+    earlyTap(details);
+
+    await hydrate();
+
+    expect(await screen.findByRole("dialog", { name: "링크를 보내 주세요" })).toBeVisible();
+    expect(details).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("공유 시트가 닫히면 큐의 다음 탭을 이어서 재생한다", async () => {
+    share.mockImplementation(() => new Promise<void>((resolve) => setTimeout(resolve, 80)));
+    const details = screen.getByRole("button", { name: "자세히" });
+    earlyTap(shareButton());
+    earlyTap(details);
+
+    await hydrate();
+
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("수화 뒤의 탭은 가로채지 않고 한 번만 공유한다", async () => {

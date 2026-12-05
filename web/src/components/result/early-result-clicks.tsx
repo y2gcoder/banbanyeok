@@ -7,6 +7,9 @@
 // A modal dialog also stops it, because the controls behind it cannot be reached.
 // The share button is replayed too. navigator.share() needs a live user activation (about five
 // seconds), so a slow hydration makes it reject and the app opens its link dialog instead of the sheet.
+// A button with data-early-result-once queues one tap at a time: a second tap while one is waiting is swallowed.
+// While an element carries data-early-result-hold (the sheet is open), the replay waits, so the link dialog
+// that a rejected share opens is already there when the replay decides whether to go on.
 // At most 64 clicks wait at once. Each key must be unique on the page.
 // An ambiguous key replays nothing rather than the wrong card.
 // `bby:early-clicks-replayed` fires on window once the replay ends.
@@ -27,7 +30,13 @@ export const captureEarlyResultClick = `(() => {
     const button = target ? target.closest('button[data-early-result-click]') : null;
     if (!button || button.disabled || event.defaultPrevented || !plain) return;
     if (!event.isTrusted && !main) return;
-    pending.push(button.dataset.earlyResultClick);
+    const key = button.dataset.earlyResultClick;
+    if (button.hasAttribute('data-early-result-once') && pending.includes(key)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    pending.push(key);
     event.preventDefault();
     event.stopImmediatePropagation();
   }
@@ -48,6 +57,9 @@ export const captureEarlyResultClick = `(() => {
           }
         }
         await new Promise((resolve) => setTimeout(resolve));
+        while (main.isConnected && document.querySelector('[data-early-result-hold]')) {
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
       }
     }
     window.removeEventListener('click', capture, true);

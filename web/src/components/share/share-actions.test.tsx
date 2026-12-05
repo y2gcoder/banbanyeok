@@ -250,6 +250,30 @@ describe("카톡으로 보내기", () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it("시스템 공유 시트가 열려 있는 동안 카카오가 준비돼도 다시 눌린 탭은 카카오로 보내지 않는다", async () => {
+    vi.stubEnv("NEXT_PUBLIC_KAKAO_JS_KEY", KEY);
+    let closeSheet: () => void = () => {};
+    share.mockImplementationOnce(() => new Promise<void>((resolve) => (closeSheet = resolve)));
+    const track = await renderShare();
+    showShareArea();
+    fireEvent.click(kakaoButton());
+    expect(share).toHaveBeenCalledTimes(1);
+
+    const sdk = fakeSdk();
+    finishLoading(sdk);
+    await waitFor(() => expect(sdk.API.request).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(kakaoButton());
+
+    expect(sdk.Share.sendDefault).not.toHaveBeenCalled();
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(track.mock.calls.map(([, props]) => (props as { channel: string }).channel)).toEqual(["system"]);
+
+    await act(async () => closeSheet());
+    fireEvent.click(kakaoButton());
+    expect(sdk.Share.sendDefault).toHaveBeenCalledTimes(1);
+  });
+
   it("카카오가 확인을 거절했으면 누름은 공유 시트로 가고 이 방의 메시지는 카카오로 가지 않으며, 다시 확인받아 다음 누름은 카카오로 간다", async () => {
     vi.stubEnv("NEXT_PUBLIC_KAKAO_JS_KEY", KEY);
     const track = await renderShare();
