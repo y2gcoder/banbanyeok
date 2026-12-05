@@ -96,20 +96,27 @@ test("입력 → 결과 → 모드 바꾸기 → 링크 복사 → 받은 링크
   await expect(friend).toHaveURL(/\/$/);
 });
 
+// 이 검사는 수화 뒤 공유 수단의 대체 경로를 확인한다. 결과 화면의 수화 전 입력 재생은 #297에서 다룬다.
+async function shareResult(page: Page, path: string) {
+  await page.goto(path);
+  const share = page.getByRole("button", { name: "카톡으로 보내기" });
+  await expect(share).toBeVisible();
+  await page.waitForFunction(() => !window.bbyFinishResultHydration);
+  await share.click();
+}
+
 test("카톡으로 보내기: 공유 시트가 없으면 링크 대화상자를 연다", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "share", { value: undefined });
   });
-  await page.goto("/result?v=2&o=k3a.ryf&m=f&t=weekday-day");
-  await page.getByRole("button", { name: "카톡으로 보내기" }).click();
+  await shareResult(page, "/result?v=2&o=k3a.ryf&m=f&t=weekday-day");
   const dialog = page.getByRole("dialog", { name: "링크를 보내 주세요" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "링크" })).toHaveValue(/\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/);
   await shot(page, "3-share-fallback");
 
   // 옛 링크(v=1)의 결과를 다시 보내면 링크도 v=1 그대로다: 구분을 고른 적이 없는 링크가 평일 낮을 고른 링크로 바뀌지 않는다.
-  await page.goto("/result?v=1&o=k3a.ryf&m=f");
-  await page.getByRole("button", { name: "카톡으로 보내기" }).click();
+  await shareResult(page, "/result?v=1&o=k3a.ryf&m=f");
   await expect(
     page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
   ).toHaveValue(/\/s\?v=1&o=k3a\.ryf&m=f$/);
