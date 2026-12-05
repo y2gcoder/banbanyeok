@@ -266,6 +266,28 @@ describe("수화 전 결과 화면 탭 재생", () => {
       expect(finished).toHaveBeenCalledTimes(1);
     });
 
+    it("버려진 공유도 큐를 끝낸다: 그 뒤에 누른 탭은 재생하지 않는다", async () => {
+      earlyTap("빨리 만나기");
+      earlyTap("공유");
+      earlyTap("자세히");
+      await finishHydration();
+      expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("닫힘");
+    });
+
+    it("같은 키의 공유 버튼이 둘이면 어느 쪽도 재생하지 않고 큐는 이어진다", async () => {
+      const twin = document.createElement("button");
+      twin.type = "button";
+      twin.textContent = "공유 쌍둥이";
+      twin.setAttribute("data-early-result-click", "share");
+      twin.setAttribute("data-early-result-final", "");
+      screen.getByRole("main").append(twin);
+      earlyTap("공유", twin);
+      earlyTap("자세히");
+      await finishHydration();
+      expect(shares()).toHaveTextContent("0");
+      expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
+    });
+
     it("버려진 공유는 응답이 나중에 도착해도 실행되지 않고, 캡처를 걷어 이후의 탭을 가로채지 않는다", async () => {
       earlyTap("빨리 만나기");
       earlyTap("공유");
