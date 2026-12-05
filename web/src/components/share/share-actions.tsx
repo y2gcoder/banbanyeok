@@ -126,14 +126,11 @@ export function ShareActions({
   };
 
   // 시트가 열려 있는 동안 다시 부르면 브라우저가 거절한다(InvalidStateError). 그 사이 카카오가 준비돼도 같은 탭이 다시 보내지 않도록 시스템 공유와 카카오 전송이 같은 진행 표시를 본다.
-  // 진행 표시는 결과 화면의 탭 큐도 본다: 시트가 닫히거나 링크 대화상자가 열릴 때까지 큐의 다음 탭을 재생하지 않는다.
   const sharing = useRef(false);
-  const [systemSharing, setSystemSharing] = useState(false);
   const systemShare = async () => {
     track("share_clicked", { channel: "system", link_type: linkType, ...roomProperty });
     if (typeof navigator.share === "function") {
       sharing.current = true;
-      setSystemSharing(true);
       try {
         await navigator.share({ title, text, url: absolute(path) });
         return;
@@ -141,7 +138,6 @@ export function ShareActions({
         if (error instanceof DOMException && error.name === "AbortError") return; // 사용자가 닫음
       } finally {
         sharing.current = false;
-        setSystemSharing(false);
       }
     }
     setFallbackUrl(absolute(path));
@@ -165,9 +161,7 @@ export function ShareActions({
         type="button"
         onClick={shareToKakao}
         data-early-result-click={earlyClickKey}
-        data-early-result-once={earlyClickKey ? "" : undefined}
-        data-early-result-fresh={earlyClickKey ? "" : undefined}
-        data-early-result-hold={systemSharing ? "" : undefined}
+        data-early-result-final={earlyClickKey ? "" : undefined}
         aria-busy={opening || undefined}
         className="h-14 rounded-xl bg-kakao text-[17px] font-bold text-kakao-ink transition-transform hover:bg-[color-mix(in_oklch,var(--kakao),black_6%)] active:scale-[0.98] active:bg-[color-mix(in_oklch,var(--kakao),black_10%)]"
       >

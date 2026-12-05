@@ -197,7 +197,12 @@ const SHARE_LINK = /\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/;
 async function tapBeforeHydration(
   page: Page,
   baseURL: string,
-  options: { expired: boolean; earlyTaps: (page: Page) => Promise<void>; fetchDelayMs?: number },
+  options: {
+    expired: boolean;
+    earlyTaps: (page: Page) => Promise<void>;
+    fetchDelayMs?: number;
+    afterRelease?: (page: Page) => Promise<void>;
+  },
 ) {
   await stubSystemShare(page);
   const scripts = await holdAppScripts(page, baseURL);
@@ -217,6 +222,7 @@ async function tapBeforeHydration(
   } finally {
     scripts.release();
   }
+  await options.afterRelease?.(page);
   await page.waitForFunction(() => (window as unknown as ShareWindow).earlyReplayed.done);
 }
 
@@ -269,6 +275,47 @@ test("#310 수화 전에 모드를 바꾸고 공유하면 새 결과가 온 뒤�
   const after = await topStation();
   expect(call?.title, "공유 문구는 새 결과의 1위 역이어야 한다").toContain(after.replace(/역$/, ""));
   expect(call?.title).not.toContain(before.replace(/역$/, ""));
+});
+
+const hydrated = (page: Page) => page.waitForFunction(() => !window.bbyFinishResultHydration);
+
+test("#310 새 결과를 기다리는 공유는 그사이 '다시 입력'으로 화면을 떠나면 실행되지 않는다", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await tapBeforeHydration(page, baseURL, {
+    expired: false,
+    fetchDelayMs: 1500,
+    earlyTaps: async (p) => {
+      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
+      await tapShare(p);
+    },
+    afterRelease: async (p) => {
+      await hydrated(p);
+      await p.getByRole("link", { name: "다시 입력" }).tap();
+    },
+  });
+  await expect(page).toHaveURL(/\/(\?|$)/);
+  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toEqual([]);
+});
+
+test("#310 새 결과를 기다리는 사이 공유를 다시 눌러도 시스템 공유는 한 번만 실행된다", async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+  await tapBeforeHydration(page, baseURL, {
+    expired: false,
+    fetchDelayMs: 600,
+    earlyTaps: async (p) => {
+      await p.getByRole("tab", { name: "빨리 만나기" }).tap();
+      await tapShare(p);
+    },
+    afterRelease: async (p) => {
+      await hydrated(p);
+      await tapShare(p);
+    },
+  });
+  expect(await page.evaluate(() => (window as unknown as ShareWindow).shareCalls)).toHaveLength(1);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("#310 활성화 만료로 링크 대화상자가 열릴 때 그 뒤에 눌러 둔 모드 탭은 재생되지 않아 대화상자의 주소가 화면과 같다", async ({

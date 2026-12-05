@@ -17,7 +17,7 @@ function Result() {
       <button
         type="button"
         data-early-result-click="share"
-        data-early-result-fresh
+        data-early-result-final
         onClick={() => setShared((n) => n + 1)}
       >
         공유
@@ -220,86 +220,115 @@ describe("수화 전 결과 화면 탭 재생", () => {
     expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
   });
 
-  it("hold 표시가 있는 동안은 다음 탭을 기다리고, 표시가 사라지면 이어서 재생한다", async () => {
-    const main = screen.getByRole("main");
-    main.setAttribute("data-early-result-hold", "");
-    earlyTap("자세히");
-    earlyTap("빨리 만나기");
-    await startReplay();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
-    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
-    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+  describe("마지막 탭(공유)", () => {
+    const shares = () => screen.getByLabelText("공유 횟수");
+    const stale = () => screen.getByRole("main");
 
-    main.removeAttribute("data-early-result-hold");
-    await drain();
-    expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
-  });
+    it("새 결과가 올 때까지 기다리고, 그 앞의 탭은 바로 재생한다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("빨리 만나기");
+      earlyTap("공유");
+      await startReplay();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
+      expect(shares()).toHaveTextContent("0");
 
-  it("hold 표시가 끝나지 않아도 8초 뒤에는 다음 탭을 재생하고 마친다", async () => {
-    screen.getByRole("main").setAttribute("data-early-result-hold", "");
-    const finished = vi.fn();
-    window.addEventListener("bby:early-clicks-replayed", finished, { once: true });
-    earlyTap("자세히");
-    earlyTap("빨리 만나기");
-    await startReplay();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(7000);
+      stale().removeAttribute("data-early-result-stale");
+      await drain();
+      expect(shares()).toHaveTextContent("1");
     });
-    expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10000);
-    });
-    expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
-    expect(finished).toHaveBeenCalledTimes(1);
-  });
 
-  it("새 결과를 기다리는 동안 공유만 기다리고 다른 탭은 바로 재생한다", async () => {
-    const main = screen.getByRole("main");
-    main.setAttribute("data-early-result-stale", "");
-    earlyTap("빨리 만나기");
-    earlyTap("공유");
-    earlyTap("자세히");
-    await startReplay();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
+    it("새 결과가 오기 전에는 시간이 지나도 재생하지 않는다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("공유");
+      await startReplay();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(shares()).toHaveTextContent("0");
     });
-    expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
-    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("0");
-    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("닫힘");
 
-    main.removeAttribute("data-early-result-stale");
-    await drain();
-    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("1");
-    expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
-  });
-
-  it("새 결과가 끝내 오지 않아도 공유는 8초 뒤에 재생한다", async () => {
-    screen.getByRole("main").setAttribute("data-early-result-stale", "");
-    earlyTap("공유");
-    await startReplay();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(7000);
+    it("재생한 뒤에는 큐를 끝낸다: 그 뒤에 누른 탭은 재생하지 않고 완료 이벤트를 보낸다", async () => {
+      const finished = vi.fn();
+      window.addEventListener("bby:early-clicks-replayed", finished, { once: true });
+      earlyTap("자세히");
+      earlyTap("공유");
+      earlyTap("빨리 만나기");
+      await finishHydration();
+      expect(screen.getByLabelText("자세히 상태")).toHaveTextContent("열림");
+      expect(shares()).toHaveTextContent("1");
+      expect(screen.getByLabelText("모드")).toHaveTextContent("fair");
+      expect(finished).toHaveBeenCalledTimes(1);
     });
-    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("0");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000);
-    });
-    expect(screen.getByLabelText("공유 횟수")).toHaveTextContent("1");
-  });
 
-  it("공유가 새 결과를 기다리는 동안 화면을 떠나면 공유하지 않는다", async () => {
-    document.body.innerHTML = "";
-    const { unmount } = render(<Result />);
-    const onShare = vi.fn();
-    screen.getByRole("button", { name: "공유" }).addEventListener("click", onShare);
-    screen.getByRole("main").setAttribute("data-early-result-stale", "");
-    earlyTap("공유");
-    await startReplay();
-    unmount();
-    await drain();
-    expect(onShare).not.toHaveBeenCalled();
+    it("기다리는 동안 같은 탭에서 열리는 링크를 누르면 결과가 와도 재생하지 않는다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("빨리 만나기");
+      earlyTap("공유");
+      await startReplay();
+      earlyTap("다시 입력", screen.getByRole("link", { name: "다시 입력" }));
+      stale().removeAttribute("data-early-result-stale");
+      await drain();
+      expect(shares()).toHaveTextContent("0");
+    });
+
+    it("기다리는 동안 화면을 떠나면 재생하지 않는다", async () => {
+      document.body.innerHTML = "";
+      const { unmount } = render(<Result />);
+      const onShare = vi.fn();
+      screen.getByRole("button", { name: "공유" }).addEventListener("click", onShare);
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("공유");
+      await startReplay();
+      unmount();
+      await drain();
+      expect(onShare).not.toHaveBeenCalled();
+    });
+
+    it("기다리는 동안 다시 누른 공유는 삼키고, 공유는 한 번만 한다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("공유");
+      await startReplay();
+      expect(earlyTap("공유").defaultPrevented).toBe(true);
+      stale().removeAttribute("data-early-result-stale");
+      await drain();
+      expect(shares()).toHaveTextContent("1");
+    });
+
+    it("두 번 눌러 둬도 한 번만 재생한다", async () => {
+      earlyTap("공유");
+      earlyTap("공유");
+      await finishHydration();
+      expect(shares()).toHaveTextContent("1");
+    });
+
+    it("기다리는 동안 다른 버튼의 실제 탭은 가로채지 않고 바로 처리한다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("공유");
+      await startReplay();
+      let intercepted = true;
+      await act(async () => {
+        intercepted = earlyTap("빨리 만나기").defaultPrevented;
+      });
+      expect(intercepted).toBe(false);
+      expect(screen.getByLabelText("모드")).toHaveTextContent("fast");
+
+      stale().removeAttribute("data-early-result-stale");
+      await drain();
+      expect(shares()).toHaveTextContent("1");
+    });
+
+    it("기다리는 동안 모달이 열리면 재생하지 않는다", async () => {
+      stale().setAttribute("data-early-result-stale", "");
+      earlyTap("공유");
+      await startReplay();
+      screen.getByRole("button", { name: "사다리" }).click();
+      stale().removeAttribute("data-early-result-stale");
+      await drain();
+      expect(shares()).toHaveTextContent("0");
+    });
   });
 
   it("큐는 대기 중인 탭을 64개까지만 받고 그 뒤 탭은 가로채지 않는다", () => {
