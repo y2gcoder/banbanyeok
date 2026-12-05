@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RoomPreview, TimeBasis } from "@/lib/api/types";
 import { ROOM_OG_IMAGE_VERSION, ROOM_SHARE_POLICY_VERSION, SITE_OG_IMAGE_PATH } from "@/lib/copy/og-text";
 import { kakaoFeedSettings } from "@/lib/share/kakao";
+import { meetingWhenText } from "@/lib/when/dates";
 import {
   INVITE_COPY,
   ROOM_PREVIEW_LAST_TRAIN,
@@ -69,15 +70,13 @@ const decided = (over: Partial<Extract<RoomPreview, { stage: "decided" }>> = {})
 });
 
 describe("방 공유 문구", () => {
-  it("모으는 중이면 지금의 초대 문구 그대로이고 그림은 사이트 기본 그림이다", () => {
-    const copy = roomShareCopy({ stage: "collecting", room: room({ participantCount: 1 }) });
-    expect(copy).toBe(INVITE_COPY);
-    expect(copy.preview.title).toBe("같이 만날 역 정해요");
+  it("미리보기를 못 받았을 때의 초대 문구는 방 내용이 없다", () => {
+    expect(INVITE_COPY.preview.title).toBe("같이 만날 역 정해요");
     // 출발역 숨기기는 새로 쓸 수 없으므로(ADR-0007) 초대 문구에 넣지 않는다.
-    expect(copy.message.text).toBe("각자 출발역을 넣으면 모두에게 공평한 만날 역을 계산해 줘요.");
-    expect(copy.preview.description).not.toMatch(/숨/);
-    expect(copy.message.button).toBe("카톡으로 보내기");
-    expect(copy.card).toBeNull();
+    expect(INVITE_COPY.message.text).toBe("각자 출발역을 넣으면 모두에게 공평한 만날 역을 계산해 줘요.");
+    expect(INVITE_COPY.preview.description).not.toMatch(/숨/);
+    expect(INVITE_COPY.message.button).toBe("카톡으로 보내기");
+    expect(INVITE_COPY.card).toBeNull();
   });
 
   it("결과가 있고 더 들어올 수 있으면 지금 1위와 각자 시간, 아직 안 넣은 사람에게 한 마디", () => {
@@ -481,25 +480,34 @@ describe("카카오톡 공유 메시지", () => {
     expect(done.buttons).toEqual([{ title: "방 보기", link: roomLink }]);
   });
 
-  it("모으는 중이나 미리보기가 없으면 초대 문구와 사이트 기본 그림, 미리보기가 없으면 번호 없는 링크", () => {
+  it("모으는 중이면 그 방의 초대 문구와 초대 그림, 미리보기가 없으면 기본 초대 문구·그림과 번호 없는 링크", () => {
     const collecting = sent({ stage: "collecting", room: room({ participantCount: 1 }) });
     expect(collecting.content).toMatchObject({
-      title: INVITE_COPY.message.title,
-      description: INVITE_COPY.message.text,
-      imageUrl: `https://banbanyeok.app${SITE_OG_IMAGE_PATH}`,
+      title: "같이 만날 역 정해요",
+      description: "1명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 계산해 줘요.",
+      imageUrl: `https://banbanyeok.app/r/qt7yvmsht3/og?sv=5&dv=invite&pv=${ROOM_SHARE_POLICY_VERSION}&iv=${ROOM_OG_IMAGE_VERSION}`,
       link: roomLink,
     });
     expect(collecting.buttons).toEqual([{ title: "내 출발역 넣기", link: roomLink }]);
 
     const unknown = sent(undefined);
     const bare = "https://banbanyeok.app/r/qt7yvmsht3";
+    expect(unknown.content).toMatchObject({ title: INVITE_COPY.message.title, description: INVITE_COPY.message.text });
     expect(unknown.content.link).toEqual({ webUrl: bare, mobileWebUrl: bare });
     expect(unknown.content.imageUrl).toBe(`https://banbanyeok.app${SITE_OG_IMAGE_PATH}`);
     expect(unknown.buttons).toEqual([{ title: "내 출발역 넣기", link: { webUrl: bare, mobileWebUrl: bare } }]);
   });
 
+  it("모으는 중인데 들어올 수 없으면(잠김·정원) 출발역을 넣으라고 하지 않고 '방 보기'", () => {
+    const locked = sent({ stage: "collecting", room: room({ participantCount: 2, canJoin: false }) });
+    expect(locked.buttons).toEqual([{ title: "방 보기", link: roomLink }]);
+    expect(locked.content.description).toBe("2명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.");
+    expect(JSON.stringify(locked)).not.toContain("넣어 주세요");
+  });
+
   it("모든 링크와 그림은 이 사이트의 출처이고 버튼은 카카오 한도(2개) 안이다", () => {
-    for (const preview of [undefined, result(), result({ room: room({ canJoin: false }) }), decided()]) {
+    const collecting: RoomPreview = { stage: "collecting", room: room({ participantCount: 2 }) };
+    for (const preview of [undefined, collecting, result(), result({ room: room({ canJoin: false }) }), decided()]) {
       const settings = sent(preview);
       const urls = [settings.content.imageUrl, settings.content.link.webUrl, settings.content.link.mobileWebUrl];
       for (const button of settings.buttons) urls.push(button.link.webUrl, button.link.mobileWebUrl);
@@ -535,21 +543,24 @@ describe("후보 비교 방의 미리보기와 공유 문구(#286)", () => {
   it("모으는 중에도 후보 이름을 초대 문구와 그림에 싣는다", () => {
     const copy = roomShareCopy(collecting);
     expect(copy.preview.title).toBe("강남·홍대입구·성수 중 어디가 공평할까요?");
-    expect(copy.preview.description).toContain("후보 3곳 중 모두에게 공평한 역");
+    expect(copy.preview.description).toContain("후보 3곳 중 공평한 역");
+    expect(copy.message.text).toContain("후보 3곳");
     expect(copy.message).toMatchObject({ title: copy.preview.title, button: "카톡으로 보내기" });
     expect(copy.card).toBeNull();
-    expect(copy.invite).toEqual({ names: ["강남", "홍대입구", "성수"] });
+    expect(copy.invite).toEqual({ candidates: ["강남", "홍대입구", "성수"], when: null, entered: 1, canJoin: true });
     expect(roomPreviewImagePath("qt7yvmsht3", collecting)).toBe(
       `/r/qt7yvmsht3/og?sv=5&dv=invite&pv=${ROOM_SHARE_POLICY_VERSION}&iv=${ROOM_OG_IMAGE_VERSION}`,
     );
     expect(roomKakaoMessage("qt7yvmsht3", collecting).imagePath).toBe(roomPreviewImagePath("qt7yvmsht3", collecting));
   });
 
-  it("후보가 없는 방의 모으는 중은 지금처럼 방 내용 없는 초대 문구와 기본 그림이다", () => {
+  it("후보가 없는 방의 모으는 중도 초대 그림 주소(dv=invite)이고 메타데이터와 카카오 메시지가 같은 주소를 쓴다", () => {
     const plain: RoomPreview = { stage: "collecting", room: room({ participantCount: 1 }) };
-    expect(roomShareCopy(plain)).toBe(INVITE_COPY);
-    expect(roomPreviewImagePath("qt7yvmsht3", plain)).toBeNull();
-    expect(roomKakaoMessage("qt7yvmsht3", plain).imagePath).toBe(SITE_OG_IMAGE_PATH);
+    expect(roomShareCopy(plain).invite).toEqual({ candidates: null, when: null, entered: 1, canJoin: true });
+    expect(roomPreviewImagePath("qt7yvmsht3", plain)).toBe(
+      `/r/qt7yvmsht3/og?sv=5&dv=invite&pv=${ROOM_SHARE_POLICY_VERSION}&iv=${ROOM_OG_IMAGE_VERSION}`,
+    );
+    expect(roomKakaoMessage("qt7yvmsht3", plain).imagePath).toBe(roomPreviewImagePath("qt7yvmsht3", plain));
   });
 
   it("결과 단계는 1위 문구에 '후보 3곳 중'을 붙이고, 지도 한가운데·후보 밖 비교는 싣지 않는다", () => {
@@ -574,5 +585,169 @@ describe("후보 비교 방의 미리보기와 공유 문구(#286)", () => {
     const closed = roomShareCopy({ ...result, room: room({ candidates, canJoin: false }) });
     expect(closed.preview.description).toContain("후보 3곳 중 공평하게 고름");
     expect(closed.preview.title).toBe("후보 3곳 중 홍대입구에서 볼까?");
+  });
+});
+
+describe("모으는 중의 초대(#292): 미리보기 응답에 있는 약속·인원·들어올 수 있는지만 쓴다", () => {
+  const candidates = [
+    { stationCode: "k3a", stationName: "강남" },
+    { stationCode: "ryf", stationName: "홍대입구" },
+    { stationCode: "bvq", stationName: "성수" },
+  ];
+  const DATE_BAND = { meetingDate: "2026-12-13", meetingBand: "evening" as const };
+  type Case = { name: string; room: Partial<Room>; title: string; description: string; text: string; button: string };
+  /** 경우별 문구 표(PR 본문의 표와 같다). 제목은 og:title과 카카오 메시지 제목이 같다. */
+  const CASES: Case[] = [
+    {
+      name: "약속 없음, 0명",
+      room: { participantCount: 0 },
+      title: "같이 만날 역 정해요",
+      description: "각자 출발역을 넣으면 모두에게 공평한 만날 역을 지하철 시간으로 계산해요.",
+      text: "각자 출발역을 넣으면 모두에게 공평한 만날 역을 계산해 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "약속 없음, 1명",
+      room: { participantCount: 1 },
+      title: "같이 만날 역 정해요",
+      description: "1명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 지하철 시간으로 계산해요.",
+      text: "1명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 계산해 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "날짜·시간대, 0명",
+      room: { ...DATE_BAND, participantCount: 0 },
+      title: "12월 13일 (일) 저녁, 어디서 만날까요?",
+      description: "각자 출발역을 넣으면 모두에게 공평한 만날 역을 지하철 시간으로 계산해요.",
+      text: "각자 출발역을 넣으면 모두에게 공평한 만날 역을 계산해 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "날짜·시각, 3명",
+      room: { meetingDate: "2026-12-31", meetingTime: "23:30", participantCount: 3 },
+      title: "12월 31일 (목) 23:30, 어디서 만날까요?",
+      description: "3명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 지하철 시간으로 계산해요.",
+      text: "3명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 계산해 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "날짜·시간대, 2명, 잠김",
+      room: { ...DATE_BAND, participantCount: 2, canJoin: false },
+      title: "12월 13일 (일) 저녁, 어디서 만날까요?",
+      description: "2명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.",
+      text: "2명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.",
+      button: "방 보기",
+    },
+    {
+      name: "날짜 없이 시간대만, 1명",
+      room: { meetingBand: "evening", participantCount: 1 },
+      title: "같이 만날 역 정해요",
+      description: "1명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 지하철 시간으로 계산해요.",
+      text: "1명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 계산해 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "날짜 없이 시각만, 후보 비교, 1명",
+      room: { meetingTime: "19:00", participantCount: 1, candidates },
+      title: "강남·홍대입구·성수 중 어디가 공평할까요?",
+      description: "1명이 출발역을 넣었어요. 내 출발역도 넣으면 후보 3곳 중 공평한 역을 지하철 시간으로 찾아요.",
+      text: "1명이 출발역을 넣었어요. 내 출발역도 넣으면 후보 3곳 중 공평한 역을 찾아 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "약속 없음, 0명, 잠김",
+      room: { participantCount: 0, canJoin: false },
+      title: "같이 만날 역 정해요",
+      description: "지금은 새로 들어올 수 없어요.",
+      text: "지금은 새로 들어올 수 없어요.",
+      button: "방 보기",
+    },
+    {
+      name: "후보 비교, 약속 없음, 0명",
+      room: { participantCount: 0, candidates },
+      title: "강남·홍대입구·성수 중 어디가 공평할까요?",
+      description: "각자 출발역을 넣으면 후보 3곳 중 모두에게 공평한 역을 지하철 시간으로 찾아요.",
+      text: "각자 출발역을 넣으면 후보 3곳 중 모두에게 공평한 역을 찾아 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "후보 비교, 날짜·시간대, 3명",
+      room: { ...DATE_BAND, participantCount: 3, candidates },
+      title: "강남·홍대입구·성수 중 어디가 공평할까요?",
+      description:
+        "12월 13일 (일) 저녁 약속 · 3명이 출발역을 넣었어요. 내 출발역도 넣으면 후보 3곳 중 공평한 역을 지하철 시간으로 찾아요.",
+      text: "12월 13일 (일) 저녁 약속 · 3명이 출발역을 넣었어요. 내 출발역도 넣으면 후보 3곳 중 공평한 역을 찾아 줘요.",
+      button: "내 출발역 넣기",
+    },
+    {
+      name: "후보 비교, 2명, 잠김",
+      room: { participantCount: 2, canJoin: false, candidates },
+      title: "강남·홍대입구·성수 중 어디가 공평할까요?",
+      description: "2명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.",
+      text: "2명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.",
+      button: "방 보기",
+    },
+  ];
+
+  it.each(CASES)("$name", ({ room: over, title, description, text, button }) => {
+    const preview: RoomPreview = { stage: "collecting", room: room(over) };
+    const copy = roomShareCopy(preview);
+    expect(copy.preview).toEqual({ title, description });
+    expect(copy.message).toEqual({ title, text, button: "카톡으로 보내기" });
+    const kakao = roomKakaoMessage("qt7yvmsht3", preview);
+    expect(kakao).toMatchObject({ title, description: text, imagePath: roomPreviewImagePath("qt7yvmsht3", preview) });
+    expect(kakao.buttons.map((b) => b.title)).toEqual([button]);
+  });
+
+  it("아무도 안 넣었고 약속이 없으면 지금까지의 초대 문구와 같다", () => {
+    const copy = roomShareCopy({ stage: "collecting", room: room({ participantCount: 0 }) });
+    expect(copy.preview).toEqual(INVITE_COPY.preview);
+    expect(copy.message).toEqual(INVITE_COPY.message);
+  });
+
+  it("약속 표기는 방 화면의 약속 요약(meetingWhenText)과 같다", () => {
+    const copy = roomShareCopy({ stage: "collecting", room: room({ ...DATE_BAND, participantCount: 1 }) });
+    expect(copy.invite?.when).toBe(meetingWhenText("2026-12-13", null, "evening"));
+  });
+
+  it("사람의 이름·출발역·시간은 모으는 중의 미리보기 응답에 없으므로 어디에도 나올 수 없다", () => {
+    for (const { room: over } of CASES) {
+      const preview: RoomPreview = { stage: "collecting", room: room(over) };
+      const text = JSON.stringify([roomShareCopy(preview), roomKakaoMessage("qt7yvmsht3", preview)]);
+      expect(text).not.toMatch(/민수|참가자|\d+분/);
+    }
+  });
+});
+
+describe("방장이 대신 넣은 칸이 남은 방이 다시 모으는 중이 되면(#292)", () => {
+  // 방장이 자기 칸을 지워 한 명만 남으면 enteredByHost=true와 collecting을 함께 받는다(대신 넣은 칸은 잠긴 채 남는다).
+  const preview: RoomPreview = {
+    stage: "collecting",
+    room: room({
+      participantCount: 1,
+      canJoin: false,
+      enteredByHost: true,
+      meetingDate: "2026-12-13",
+      meetingBand: "evening",
+    }),
+  };
+
+  it("다른 모으는 중 방과 같은 초대 문구(약속·인원·닫힘)와 '방 보기' 버튼이고, 이름·출발역·시간은 없다", () => {
+    const copy = roomShareCopy(preview);
+    expect(copy.preview).toEqual({
+      title: "12월 13일 (일) 저녁, 어디서 만날까요?",
+      description: "1명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.",
+    });
+    expect(copy.message.text).toBe("1명이 출발역을 넣었어요. 지금은 새로 들어올 수 없어요.");
+    const kakao = roomKakaoMessage("qt7yvmsht3", preview);
+    expect(kakao.buttons.map((b) => b.title)).toEqual(["방 보기"]);
+    expect(kakao.imagePath).toContain("dv=invite");
+    expect(JSON.stringify([copy, kakao])).not.toMatch(/민수|참가자|강남|\d+분/);
+  });
+
+  it("결과·정한 역 단계로 돌아가면 지금처럼 방장 입력 방의 문구다(이름·각자 시간 없음)", () => {
+    const back = roomShareCopy(result({ room: room({ enteredByHost: true, canJoin: false }) }));
+    expect(back.stage).toBe("result");
+    expect(JSON.stringify(back)).not.toMatch(/민수|\d+분/);
   });
 });

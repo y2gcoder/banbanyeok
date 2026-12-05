@@ -130,13 +130,17 @@ test("방 공유: 단계마다 링크 번호와 미리보기가 바뀌고, 오�
     });
   await shots(page, "1-collecting-host");
 
+  // 모으는 중(#292): 약속이 없는 방이라 제목은 기본 초대 그대로이고, 설명과 그림에 넣은 인원이 담긴다.
   const collecting = await scrape(request, `/r/${roomId}?sv=${collectingVersion}`);
   expect(collecting.title).toBe(INVITE_TITLE);
-  expect(collecting.image).toMatch(/\/opengraph-image\?v=[0-9a-f]{8}$/);
+  expect(collecting.description).toMatch(/^1명이 출발역을 넣었어요\. /);
+  expect(collecting.image).toContain(`/r/${roomId}/og?sv=${collectingVersion}&dv=invite&`);
   expect(collecting.noindex).toBe(true);
+  expect(await fetchImage(request, collecting.image, "collecting")).toBe("public, max-age=86400, s-maxage=86400");
   const plain = await scrape(request, `/r/${roomId}`);
   expect(plain.title).toBe(INVITE_TITLE);
-  expect(plain.description).toBe(collecting.description);
+  expect(plain.description).not.toContain("명이 출발역을 넣었어요");
+  expect(plain.image).toMatch(/\/opengraph-image\?v=[0-9a-f]{8}$/);
 
   // 친구는 받은 링크(번호 포함)로 이름 없이 참여한다(숨기기 칸은 없다, ADR-0007). 세 번째 사람(지연·신촌)은 API로 넣는다.
   const friend = await newFriend(browser, testInfo);

@@ -14,3 +14,25 @@ export async function gotoHydrated(page, path) {
 export const ROOM_URL = /\/r\/([0-9a-hjkmnp-tv-z]{10})$/;
 export const roomIdOf = (page) => new URL(page.url()).pathname.split("/").pop();
 export const ROOM_PREVIEW_URL = /\/api\/v1\/rooms\/[0-9a-hjkmnp-tv-z]{10}\/preview(?:\?.*)?$/;
+
+/** 링크 HTML의 OG 메타 값(엔터티를 푼 값). */
+export function ogMeta(html, property) {
+  const raw = new RegExp(`property="${property}" content="([^"]*)"`).exec(html)?.[1];
+  return raw === undefined
+    ? null
+    : raw
+        .replaceAll("&quot;", '"')
+        .replaceAll("&#x27;", "'")
+        .replaceAll("&#39;", "'")
+        .replaceAll("&lt;", "<")
+        .replaceAll("&gt;", ">")
+        .replaceAll("&amp;", "&");
+}
+
+/** og:image는 사이트 주소(설정의 origin)를 쓰므로 경로와 쿼리만 꺼내 이 실행의 웹에서 연다. */
+export function ogImagePath(html) {
+  const raw = ogMeta(html, "og:image");
+  if (!raw) return null;
+  const url = new URL(raw);
+  return `${url.pathname}${url.search}`;
+}

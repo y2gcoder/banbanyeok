@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RoomPreview } from "@/lib/api/types";
+import { roomPreviewImagePath } from "@/lib/room/share-copy";
 
 const getRoom = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api/rooms", () => ({ getRoom }));
@@ -64,6 +65,11 @@ const DAY = "public, max-age=86400, s-maxage=86400";
 const get = (search: string, roomId = ROOM) =>
   GET(new Request(`https://banbanyeok.app/r/${roomId}/og${search}`), { params: Promise.resolve({ roomId }) });
 
+/** 지금 방의 정규 그림 주소(링크 메타데이터·카톡 메시지가 쓰는 주소)의 쿼리. */
+const canonical = (preview: RoomPreview) =>
+  new URL(roomPreviewImagePath(ROOM, preview), "https://banbanyeok.app").search;
+const SHORT = "public, max-age=60, s-maxage=60";
+
 afterEach(() => {
   vi.useRealTimers();
   loadRoomPreview.mockReset();
@@ -74,7 +80,7 @@ afterEach(() => {
 describe("/r/[roomId]/og", () => {
   it("번호와 데이터 버전이 지금 값과 같으면 방 카드(PNG)를 하루 캐시로 준다", async () => {
     loadRoomPreview.mockResolvedValue(DECIDED);
-    const response = await get("?sv=9&dv=20261115.8");
+    const response = await get(canonical(DECIDED));
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(response.headers.get("cache-control")).toBe("public, max-age=86400, s-maxage=86400");
@@ -89,19 +95,32 @@ describe("/r/[roomId]/og", () => {
     ];
     for (const preview of pending) {
       loadRoomPreview.mockResolvedValue(preview);
-      const response = await get("?sv=9&dv=20261115.8");
+      const response = await get(canonical(preview));
       expect(response.headers.get("content-type"), preview.stage).toBe("image/png");
       expect(response.headers.get("cache-control"), preview.stage).toBe("public, max-age=60, s-maxage=60");
     }
   });
 
-  it("그림 버전(iv)은 캐시를 비켜 가는 값일 뿐이다: 있든 없든, 옛 값이든 지금 방 카드를 준다", async () => {
+  it("그림 버전(iv)은 캐시를 비켜 가는 값일 뿐이다: 있든 없든, 옛 값이든 지금 방 카드를 주고, 하루 캐시는 정규 주소만 한다", async () => {
     loadRoomPreview.mockResolvedValue(DECIDED);
-    // 배포 전에 열어 둔 화면은 옛 iv(또는 iv 없는) 주소로 공유한다. 그 메시지도 기본 그림이 아니라 방 카드를 받는다.
-    for (const search of ["?sv=9&dv=20261115.8&iv=0a1b2c3d", "?sv=9&dv=20261115.8&iv=", "?sv=9&dv=20261115.8"]) {
+    expect((await get(canonical(DECIDED))).headers.get("cache-control")).toBe(DAY);
+    // 배포 전에 열어 둔 화면은 옛 iv·pv(또는 iv 없는) 주소로 공유한다. 그 메시지도 기본 그림이 아니라 방 카드를 받되, 주소마다 하루
+    // 캐시 항목이 늘지 않게 1분만 둔다(#292).
+    for (const search of [
+      "?sv=9&dv=20261115.8&iv=0a1b2c3d",
+      "?sv=9&dv=20261115.8&iv=",
+      "?sv=9&dv=20261115.8",
+      `${canonical(DECIDED)}&x=1`,
+      canonical(DECIDED).replace(/pv=\d+/, "pv=4"),
+    ]) {
+      drawn.length = 0;
       const response = await get(search);
-      expect(response.headers.get("cache-control"), search).toBe("public, max-age=86400, s-maxage=86400");
+      expect(response.headers.get("content-type"), search).toBe("image/png");
+      expect(response.headers.get("cache-control"), search).toBe(SHORT);
+      expect(drawn, search).toHaveLength(1);
     }
+    // 대문자 방 ID도 같은 방이지만 정규 주소가 아니다.
+    expect((await get(canonical(DECIDED), ROOM.toUpperCase())).headers.get("cache-control")).toBe(SHORT);
   });
 
   it("번호나 데이터 버전이 지금과 다르면 그 주소에 방 카드를 남기지 않고 기본 그림(짧은 캐시)", async () => {
@@ -118,15 +137,25 @@ describe("/r/[roomId]/og", () => {
       { stationCode: "k3a", stationName: "강남" },
       { stationCode: "ryf", stationName: "홍대입구" },
     ];
-    loadRoomPreview.mockResolvedValue({ stage: "collecting", room: { ...DECIDED.room, candidates } });
-    const invite = await get("?sv=9&dv=invite");
+    const collecting: RoomPreview = { stage: "collecting", room: { ...DECIDED.room, candidates } };
+    loadRoomPreview.mockResolvedValue(collecting);
+    const invite = await get(canonical(collecting));
     expect(invite.headers.get("content-type")).toBe("image/png");
     expect(invite.headers.get("cache-control")).toBe(DAY);
     expect((await get("?sv=8&dv=invite")).headers.get("cache-control")).toBe("public, max-age=60");
     expect((await get("?sv=9&dv=20261115.8")).headers.get("cache-control")).toBe("public, max-age=60");
   });
 
-  it("모으는 중·서버 실패도 기본 그림이고, 잘못된 주소는 서버를 부르지 않는다", async () => {
+  it("후보 없는 방(#292)도 모으는 중이면 dv=invite 주소에만 초대 그림을 하루 캐시로 주고, 번호가 다르면 기본 그림이다", async () => {
+    const collecting: RoomPreview = { stage: "collecting", room: { ...DECIDED.room, participantCount: 1 } };
+    loadRoomPreview.mockResolvedValue(collecting);
+    const invite = await get(canonical(collecting));
+    expect(invite.headers.get("content-type")).toBe("image/png");
+    expect(invite.headers.get("cache-control")).toBe(DAY);
+    expect((await get("?sv=8&dv=invite")).headers.get("cache-control")).toBe("public, max-age=60");
+  });
+
+  it("모으는 중의 데이터 버전 주소·서버 실패는 기본 그림이고, 잘못된 주소는 서버를 부르지 않는다", async () => {
     loadRoomPreview.mockResolvedValue({ stage: "collecting", room: DECIDED.room });
     expect((await get("?sv=9&dv=20261115.8")).headers.get("cache-control")).toBe("public, max-age=60");
     loadRoomPreview.mockResolvedValue(null);
@@ -170,14 +199,15 @@ describe("/r/[roomId]/og", () => {
     [[3000, 5640], "가장 오래 걸리는 사람 1시간 34분"],
   ])("정상 방의 %j 시간으로 추가 방 조회 없이 반반지수를 그린다", async (seconds, text) => {
     const { room, dataVersion, station } = DECIDED as Extract<RoomPreview, { stage: "decided" }>;
-    loadRoomPreview.mockResolvedValue({
+    const result: RoomPreview = {
       stage: "result",
       room: { ...room, participantCount: 2 },
       dataVersion,
       basis: { mode: "fair", favorLabel: null },
       station: { ...station, times: seconds.map((s, index) => ({ label: `참가자 ${index + 1}`, seconds: s })) },
-    });
-    const response = await get("?sv=9&dv=20261115.8");
+    };
+    loadRoomPreview.mockResolvedValue(result);
+    const response = await get(canonical(result));
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(response.headers.get("cache-control")).toBe(DAY);
     expect(drawn).toEqual([expect.objectContaining({ text })]);

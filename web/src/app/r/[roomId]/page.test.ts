@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api/client";
 import type { RoomPreview } from "@/lib/api/types";
-import { ROOM_OG_IMAGE_VERSION, ROOM_SHARE_POLICY_VERSION, SITE_OG_IMAGE_PATH } from "@/lib/copy/og-text";
+import { ROOM_OG_IMAGE_VERSION, ROOM_SHARE_POLICY_VERSION } from "@/lib/copy/og-text";
 import { roomLinkMetadata } from "@/lib/seo/metadata";
 
 const getRoomPreview = vi.fn<(roomId: string) => Promise<RoomPreview>>();
@@ -94,11 +94,16 @@ describe("방 링크 미리보기(/r/[roomId])", () => {
     expect(m.description).toBe("민수가 정했어요 · 11월 21일 (토) 저녁 · 민수 22분 · 참가자 2 19분");
   });
 
-  it("모으는 중이면 초대 문구와 사이트 기본 그림", async () => {
+  it("모으는 중이면 약속·인원을 담은 초대 문구와, 지금 번호가 붙은 초대 그림(#292)", async () => {
     getRoomPreview.mockResolvedValue({ stage: "collecting", room: { ...ROOM_PART, participantCount: 1 } });
     const m = await meta(ROOM, { sv: "6" });
-    expect(m.title).toBe("같이 만날 역 정해요");
-    expect(og(m)).toMatchObject({ images: [{ url: SITE_OG_IMAGE_PATH }] });
+    expect(m.title).toBe("11월 21일 (토) 저녁, 어디서 만날까요?");
+    expect(m.description).toBe(
+      "1명이 출발역을 넣었어요. 내 출발역도 넣으면 공평한 만날 역을 지하철 시간으로 계산해요.",
+    );
+    expect(og(m)).toMatchObject({
+      images: [{ url: `/r/${ROOM}/og?sv=6&dv=invite&pv=${ROOM_SHARE_POLICY_VERSION}&iv=${ROOM_OG_IMAGE_VERSION}` }],
+    });
   });
 
   it("번호가 지금보다 크거나 서버가 실패하면 기본 초대 문구", async () => {

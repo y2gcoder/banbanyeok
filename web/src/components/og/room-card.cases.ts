@@ -293,3 +293,46 @@ export const ROOM_CANDIDATE_RESULT: RoomPreview = {
   basis: { mode: "fair", favorLabel: null },
   station: STATION,
 };
+
+const NO_MEETING = { meetingDate: null, meetingTime: null, meetingBand: null } as const;
+const collecting = (room: Partial<Result["room"]>): RoomPreview => ({
+  stage: "collecting",
+  room: { ...ROOM, ...room },
+});
+
+/**
+ * 모으는 중의 초대 그림(#292): 약속 없음·시간대만·시각까지, 넣은 인원 0·1·3, 들어올 수 없는 방(잠김·정원), 후보 비교 방의 긴 후보 이름과
+ * 약속·인원. `invite-*`는 PR 캡처의 파일 이름이다.
+ */
+export const ROOM_INVITE_CASES: { id: string; preview: RoomPreview }[] = [
+  { id: "invite-empty", preview: collecting({ ...NO_MEETING, participantCount: 0 }) },
+  { id: "invite-one-no-date", preview: collecting({ ...NO_MEETING, participantCount: 1 }) },
+  { id: "invite-band-no-date", preview: collecting({ ...NO_MEETING, meetingBand: "evening", participantCount: 1 }) },
+  {
+    id: "invite-one-band",
+    preview: collecting({ meetingDate: "2026-12-13", meetingTime: null, meetingBand: "evening", participantCount: 1 }),
+  },
+  {
+    id: "invite-three-long-date",
+    preview: collecting({ meetingDate: "2026-12-31", meetingTime: "23:30", meetingBand: null, participantCount: 3 }),
+  },
+  { id: "invite-locked", preview: collecting({ participantCount: 2, canJoin: false }) },
+  { id: "invite-full", preview: collecting({ ...NO_MEETING, participantCount: 4, canJoin: false }) },
+  { id: "invite-locked-empty", preview: collecting({ ...NO_MEETING, participantCount: 0, canJoin: false }) },
+  { id: "invite-candidate-no-date", preview: collecting({ ...NO_MEETING, participantCount: 0, candidates: PICKED }) },
+  {
+    id: "invite-candidate-three-long-date",
+    preview: collecting({
+      meetingDate: "2026-12-31",
+      meetingTime: "23:30",
+      meetingBand: null,
+      participantCount: 3,
+      candidates: PICKED,
+    }),
+  },
+  { id: "invite-candidate-locked", preview: collecting({ participantCount: 2, canJoin: false, candidates: PICKED }) },
+  {
+    id: "invite-candidate-locked-empty",
+    preview: collecting({ ...NO_MEETING, participantCount: 0, canJoin: false, candidates: PICKED }),
+  },
+];
