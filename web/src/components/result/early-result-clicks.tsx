@@ -1,9 +1,10 @@
 // The server can paint result controls before the router installs React's
-// event listeners. Keep the latest early intent for reversible result actions.
+// event listeners. Queue those early clicks and replay them in order once the
+// result screen hydrates, so the final state matches what the user tapped.
 // Each key must be unique on the page. An ambiguous key replays nothing rather than the wrong card.
-const captureEarlyResultClick = `(() => {
+export const captureEarlyResultClick = `(() => {
   const initialUrl = location.href;
-  let pending;
+  const pending = [];
   function capture(event) {
     if (location.href !== initialUrl) return;
     const button = event.target instanceof Element
@@ -11,17 +12,20 @@ const captureEarlyResultClick = `(() => {
       : null;
     if (!button || button.disabled || !event.isTrusted || event.defaultPrevented) return;
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    pending = button.dataset.earlyResultClick;
+    pending.push(button.dataset.earlyResultClick);
     event.preventDefault();
     event.stopImmediatePropagation();
   }
   window.addEventListener('click', capture, true);
-  window.bbyFinishResultHydration = (main) => {
+  window.bbyFinishResultHydration = async (main) => {
     window.removeEventListener('click', capture, true);
     delete window.bbyFinishResultHydration;
-    if (!pending || location.href !== initialUrl) return;
-    const buttons = main.querySelectorAll('button[data-early-result-click="' + CSS.escape(pending) + '"]');
-    if (buttons.length === 1) buttons[0].click();
+    if (location.href !== initialUrl) return;
+    for (const key of pending) {
+      const buttons = main.querySelectorAll('button[data-early-result-click="' + CSS.escape(key) + '"]');
+      if (buttons.length === 1) buttons[0].click();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
   };
 })();`;
 
