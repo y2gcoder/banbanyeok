@@ -174,8 +174,8 @@ export function MeetingWhenFields({
             <label
               className={cn(
                 chipClass(picked !== null),
-                // 넓은 폼(2열)에서 글자가 칩 가장자리에 붙지 않게 안쪽 여백을 더 둔다.
-                "px-3",
+                // 날짜 힌트가 없는 첫 화면에도 1px 테두리 안의 실제 date 입력이 44px 이상이다.
+                "min-h-[46px] px-3",
                 "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ink",
               )}
             >

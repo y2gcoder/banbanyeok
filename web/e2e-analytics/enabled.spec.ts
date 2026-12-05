@@ -2,7 +2,8 @@ import { gunzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { submitFilledRoom } from "../e2e/support/room-fixture";
-import { LOCAL_ORIGIN, test } from "./analytics-fixture";
+import { LOCAL_ORIGIN } from "../playwright.mock";
+import { test } from "./analytics-fixture";
 
 // 통계 키를 박아 빌드한 앱(playwright.analytics.config.ts)에서의 동의(옵트인)와 실제 전송 내용.
 // 동의 전·거부·철회 뒤에는 PostHog로 가는 요청이 0건이고, 동의한 뒤에는 수집 주소(`/e/`) 하나로만, 계약의 이벤트만, 출발역·이름·쿼리

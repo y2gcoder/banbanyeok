@@ -31,6 +31,20 @@ async function openForm(page: Page) {
 
 const whenGroup = (page: Page) => page.getByRole("group", { name: "언제 만나요? (선택)" });
 
+test.describe("수화 전 날짜 선택", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("서버 HTML의 날짜 입력을 44px 이상 영역에서 탭할 수 있다", async ({ page }) => {
+    await page.goto("/r/new");
+    const date = page.getByLabel("날짜 선택", { exact: true });
+    const box = await date.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    await date.tap();
+    await expect(date).toBeFocused();
+  });
+});
+
 for (const size of SIZES) {
   test.describe(`방 만들기 ${size.id}`, () => {
     test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
