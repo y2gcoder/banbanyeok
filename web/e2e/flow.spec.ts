@@ -282,6 +282,41 @@ const tapModeThenShare = async (p: Page) => {
 
 const staleMain = (page: Page) => page.locator("main[data-early-result-stale]");
 
+test("#312 수화 후 모드를 바꾸면 새 추천을 받기 전까지 공유할 수 없다", async ({ page }) => {
+  await stubSystemShare(page);
+  await page.goto("/result?v=2&o=k3a.ryf&m=f&t=weekday-day");
+  await hydrated(page);
+  const share = page.getByRole("button", { name: "카톡으로 보내기" });
+  const copy = page.getByRole("button", { name: "링크 복사" });
+  const top = page.getByRole("article").first().getByRole("heading").first();
+  await expect(share).toBeEnabled();
+  const previousStation = await top.innerText();
+  const gate = await holdRecommend(page);
+  try {
+    await page.getByRole("tab", { name: "빨리 만나기" }).tap();
+    await gate.requested;
+    await share.tap({ force: true });
+    expect(await shareCalls(page), "새 링크에 이전 결과의 문구가 나가면 안 된다").toEqual([]);
+    await expect(share).toBeDisabled();
+    await expect(copy).toBeDisabled();
+    await expect(top).toHaveText(previousStation);
+  } finally {
+    gate.release();
+  }
+
+  await expect(top).not.toHaveText(previousStation);
+  await expect(copy).toBeEnabled();
+  expect(await shareCalls(page)).toEqual([]);
+  await tapShare(page);
+  expect(await shareCalls(page)).toEqual([
+    {
+      active: true,
+      url: expect.stringMatching(/[?&]m=q&/),
+      title: expect.stringContaining((await top.innerText()).replace(/역$/, "")),
+    },
+  ]);
+});
+
 test("#310 수화 전에 모드를 바꾼 뒤의 공유는 새 결과를 기다려야 하므로 버리고, 다시 누르면 새 결과 문구로 공유한다", async ({
   page,
   baseURL,
