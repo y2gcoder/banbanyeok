@@ -250,6 +250,7 @@ export function ResultScreen({
             <ShareActions
               path={sharePath(state)}
               {...message}
+              disabled={isPlaceholder}
               kakao={soloKakaoMessage(state, message, view.dataVersion)}
               earlyClickKey="share"
             />

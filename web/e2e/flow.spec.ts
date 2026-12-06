@@ -290,7 +290,8 @@ test("#312 수화 후 모드를 바꾸면 새 추천을 받기 전까지 공유�
   const copy = page.getByRole("button", { name: "링크 복사" });
   const top = page.getByRole("article").first().getByRole("heading").first();
   await expect(share).toBeEnabled();
-  const previousStation = await top.innerText();
+  const topStation = async () => ((await top.textContent()) ?? "").trim();
+  const previousStation = await topStation();
   const gate = await holdRecommend(page);
   try {
     await page.getByRole("tab", { name: "빨리 만나기" }).tap();
@@ -312,7 +313,7 @@ test("#312 수화 후 모드를 바꾸면 새 추천을 받기 전까지 공유�
     {
       active: true,
       url: expect.stringMatching(/[?&]m=q&/),
-      title: expect.stringContaining((await top.innerText()).replace(/역$/, "")),
+      title: expect.stringContaining((await topStation()).replace(/역$/, "")),
     },
   ]);
 });
@@ -352,7 +353,7 @@ test("#310 수화 전에 모드를 바꾼 뒤의 공유는 새 결과를 기다�
   expect(call?.title).not.toContain(before.replace(/역$/, ""));
 });
 
-test("#310 버려진 공유는 응답이 늦게 와도 실행되지 않는다: 그사이 직접 누른 '링크 복사'가 공유를 부르지 않는다", async ({
+test("#310 버려진 공유는 응답이 늦게 와도 실행되지 않고 링크 복사는 새 응답 뒤에 동작한다", async ({
   page,
   baseURL,
 }) => {
@@ -368,7 +369,7 @@ test("#310 버려진 공유는 응답이 늦게 와도 실행되지 않는다: �
     await gate.requested;
     await hydrated(page);
     await expect(staleMain(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "링크 복사" }).tap();
+    await expect(page.getByRole("button", { name: "링크 복사" })).toBeDisabled();
     expect(await shareCalls(page)).toEqual([]);
     await expect(staleMain(page), "응답은 아직 붙잡혀 있어야 한다").toHaveCount(1);
   } finally {
@@ -376,11 +377,12 @@ test("#310 버려진 공유는 응답이 늦게 와도 실행되지 않는다: �
   }
   await expect(staleMain(page)).toHaveCount(0);
   expect(await shareCalls(page)).toEqual([]);
-  await tapShare(page);
-  expect(await shareCalls(page)).toHaveLength(1);
+  await page.getByRole("button", { name: "링크 복사" }).tap();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/[?&]m=q&/);
+  expect(await shareCalls(page)).toEqual([]);
 });
 
-test("#310 버려진 공유는 큐도 캡처도 남기지 않는다: 응답이 오기 전에 직접 누른 '자세히'와 공유가 그 자리에서 동작한다", async ({
+test("#310 버려진 공유는 큐도 캡처도 남기지 않는다: 응답이 오기 전에 직접 누른 '자세히'가 동작한다", async ({
   page,
   baseURL,
 }) => {
@@ -399,8 +401,6 @@ test("#310 버려진 공유는 큐도 캡처도 남기지 않는다: 응답이 �
     await details.tap();
     await expect(details).toHaveAttribute("aria-expanded", "true");
     expect(await shareCalls(page)).toEqual([]);
-    await tapShare(page);
-    await expect.poll(() => shareCalls(page)).toHaveLength(1);
     await details.tap();
     await expect(details).toHaveAttribute("aria-expanded", "false");
     await expect(staleMain(page), "응답은 아직 붙잡혀 있어야 한다").toHaveCount(1);
@@ -408,7 +408,7 @@ test("#310 버려진 공유는 큐도 캡처도 남기지 않는다: 응답이 �
     gate.release();
   }
   await expect(staleMain(page)).toHaveCount(0);
-  expect(await shareCalls(page)).toHaveLength(1);
+  expect(await shareCalls(page)).toEqual([]);
   await expect(details).toHaveAttribute("aria-expanded", "false");
 });
 

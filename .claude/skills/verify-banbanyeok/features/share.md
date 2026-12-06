@@ -24,6 +24,7 @@ Preconditions:
 
 - **기존 결과 열기.** `/result?v=2&o=k3a.ryf&m=f&t=weekday-day`를 연다. 1위 `article`과 `button "카톡으로 보내기"`가 보인다.
 - **링크 복사.** `button "링크 복사"`를 누르고 클립보드를 읽는다. `/s?v=2&o=k3a.ryf&m=f&t=…` 꼴이다(`shared-link.txt`).
+- **추천 기준을 바꾼 뒤 공유.** 추천 응답을 잠시 보류한 상태에서 `tab "빨리 만나기"`를 누른다. 이전 추천이 보이는 동안 `button "카톡으로 보내기"`와 `button "링크 복사"`는 비활성이다. 응답을 풀면 두 버튼을 다시 쓸 수 있고, 공유하면 새 1위 역과 `m=q` 링크가 함께 전달된다. 응답 보류는 `web/e2e/flow.spec.ts`의 #312 검사에서 확인한다.
 - **받은 링크 열기.** `newPerson()`의 화면으로 링크를 연다. `heading "친구가 보낸 만날 역 후보"`가 보인다.
 - **나 고르기.** `group "나는 누구?"` 안의 `button "홍대입구"`(exact)를 누른다. 주소에 `me=1`이 붙고 1위 카드에 `홍대입구(나)`가 보인다.
 - **증거.** `db-rooms-before.tsv`와 `db-rooms-after.tsv`의 방 수가 같다. `03-friend-picks-self.png`에 `(나)` 표시가 있다.

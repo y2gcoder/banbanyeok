@@ -18,6 +18,7 @@ type Props = {
   path: string;
   title: string;
   text: string;
+  disabled?: boolean;
   /** 공유 버튼 이름. 기본 "카톡으로 보내기". */
   button?: string;
   linkType?: "url_state" | "room";
@@ -56,6 +57,7 @@ export function ShareActions({
   path,
   title,
   text,
+  disabled,
   button = "카톡으로 보내기",
   linkType = "url_state",
   room,
@@ -159,6 +161,7 @@ export function ShareActions({
     <div ref={area} className="flex flex-col gap-2">
       <Button
         type="button"
+        disabled={disabled}
         onClick={shareToKakao}
         data-early-result-click={earlyClickKey}
         data-early-result-final={earlyClickKey ? "" : undefined}
@@ -172,7 +175,13 @@ export function ShareActions({
         )}
         {opening ? "카카오톡 여는 중…" : button}
       </Button>
-      <Button type="button" variant="ghost" onClick={() => void copyLink()} className="h-11 text-[15px] font-semibold">
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled}
+        onClick={() => void copyLink()}
+        className="h-11 text-[15px] font-semibold"
+      >
         {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
         {copied ? "링크 복사됨" : "링크 복사"}
       </Button>
