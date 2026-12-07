@@ -47,7 +47,7 @@ case "$*" in
       rm -f "$state/split"
       jq -er '.versions[0].version_id' <<<"$7" > "$state/current"
     fi
-    printf '%s\n' "$7" ;;
+    echo '{"id":"44444444-4444-4444-8444-444444444444"}' ;;
   *) echo "unexpected: $*" >&2; exit 9 ;;
 esac
 FAKE
@@ -126,6 +126,7 @@ if [ -f "$tmp/state/split" ]; then fail_split="split"; else fail_split="$(cat "$
 expect "분할 → 단독 100%" "$fail_split" "$OLD"
 reset "$NEW"; printf '%s:60\n%s:40\n' "$OLD" "$NEW" > "$tmp/state/split"; touch "$tmp/state/NOOP_ROLLBACK"
 run "rollback: 사후 확인에서 분할이 남아 있으면 실패" 1 "" "단독 100%가 아닙니다" -- rollback "$OLD"
+expect "먼저 조회만 재시도하고 rollback을 반복하지 않는다" "$(calls 'workers deployments create')" 1
 reset "$NEW"; echo 3 > "$tmp/state/STATUS_FAILS"
 run "rollback: 첫 상태 조회가 끝내 실패해도 되돌리기를 시도" 0 '*' "시도합니다" -- rollback "$OLD"
 expect "조회 실패 → rollback 호출 1회" "$(calls 'workers deployments create')" 1
@@ -192,10 +193,14 @@ real_run "rollback: 분할(대상 60%) → 100%로" 0 '*' "" -- rollback "$OLD"
 expect "[실제] 분할 rollback 뒤 모드" "$(cat "$api_state/mode")" "single"
 
 api_mode single "$OLD"
-real_run "deploy: 직전 100%, 후보 0%" 0 "" "" -- deploy "$OLD" "verify a2f2249" "$NEW"
+touch "$api_state/list_stale_once"
+real_run "deploy: 생성 응답에 비율이 없고 첫 목록은 이전 상태" 0 "" "" -- deploy "$OLD" "verify a2f2249" "$NEW"
 expect "[실제] 0% 배포 뒤 API 모드" "$(cat "$api_state/mode")" staged
 real_run "deploy: 후보 100%" 0 "" "" -- deploy "$NEW" a2f2249
 real_run "current-single: 후보 100% 확인" 0 "$NEW" "" -- current-single
+api_mode ignore-create "$OLD"
+real_run "deploy: 목록에서 0% 후보가 빠져 있으면 실패" 1 "" "요청한 버전과 트래픽 비율" -- deploy "$OLD" "verify a2f2249" "$NEW"
+real_run "deploy: 생성 요청이 성공해도 목록이 이전 상태면 승격 실패" 1 "" "요청한 버전과 트래픽 비율" -- deploy "$NEW" a2f2249
 api_mode changed-secret "$NEW"
 real_run "rollback: 시크릿 변경(10220)에만 force를 써서 복원" 0 '*' "" -- rollback "$OLD"
 expect "[실제] 시크릿 변경 뒤 복원 버전" "$(cat "$api_state/current")" "$OLD"

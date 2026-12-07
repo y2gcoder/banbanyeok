@@ -84,6 +84,10 @@ class Handler(BaseHTTPRequestHandler):
         if m.group(1) == "deployments":
             if mode == "empty":
                 return self.reply(200, {"deployments": []})
+            stale = os.path.join(STATE, "list_stale_once")
+            if mode == "staged" and os.path.exists(stale):
+                os.unlink(stale)
+                return self.reply(200, {"deployments": [deployment([{"version_id": current, "percentage": 100}])]})
             if mode == "staged":
                 versions = [{"version_id": current, "percentage": 100}, {"version_id": CANDIDATE, "percentage": 0}]
             elif mode == "split":
@@ -137,9 +141,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, errors=[{"code": 10220, "message": "The following secrets have changed"}])
         if len(versions) == 2 and versions[1].get("version_id") != CANDIDATE:
             return self.reply(400, errors=[{"code": 10021, "message": "Expected the new version at 0%"}])
-        write("current", versions[0]["version_id"])
-        write("mode", "staged" if len(versions) == 2 else "single")
-        return self.reply(200, deployment(versions))
+        if read("mode") != "ignore-create":
+            write("current", versions[0]["version_id"])
+            write("mode", "staged" if len(versions) == 2 else "single")
+        return self.reply(200, {"id": "44444444-4444-4444-8444-444444444444"})
 
 
 server = HTTPServer(("127.0.0.1", 0), Handler)

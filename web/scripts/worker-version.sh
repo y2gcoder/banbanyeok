@@ -58,13 +58,19 @@ read_status_once() {
   STATUS_JSON="$json"
 }
 
-# 재시도하며 읽는다. none/ok면 바로, error면 RETRIES번까지.
+# 조회 오류나 배포 상태가 아직 요청과 다르면 RETRIES번까지 다시 읽는다.
 read_status() {
-  local attempt=1
+  local expected="${1:-}" attempt=1
   while :; do
     read_status_once
-    [ "$STATUS_KIND" != error ] && return
-    [ "$attempt" -ge "$RETRIES" ] && return
+    if [ -z "$expected" ]; then
+      [ "$STATUS_KIND" != error ] && return 0
+    elif [ "$STATUS_KIND" = ok ] && jq -e --argjson expected "$expected" '
+      (.versions | map({version_id, percentage}) | sort_by(.version_id)) == ($expected | sort_by(.version_id))
+    ' <<<"$STATUS_JSON" >/dev/null; then
+      return 0
+    fi
+    [ "$attempt" -ge "$RETRIES" ] && return 1
     echo "  다시 시도합니다($attempt/$RETRIES)" >&2
     attempt=$((attempt + 1))
     sleep "$RETRY_SLEEP"
@@ -76,25 +82,21 @@ sole_version() { jq -r 'if (.versions | length) == 1 and .versions[0].percentage
 # 가장 큰 비중의 버전 id
 top_version() { jq -r '.versions | max_by(.percentage) | .version_id' <<<"$STATUS_JSON"; }
 
-# The API returns the applied percentages. Check them before probing or accepting promotion.
+deployment_versions() {
+  jq -cn --arg target "$1" --arg candidate "$2" '
+    [{version_id: $target, percentage: 100}]
+    + if $candidate == "" then [] else [{version_id: $candidate, percentage: 0}] end
+  '
+}
+
 create_deployment() {
-  local target="$1" message="$2" candidate="$3" body result
-  shift 3
-  body="$(jq -cn --arg target "$target" --arg candidate "$candidate" --arg message "$message" '
-    {
-      strategy: "percentage",
-      versions: ([{version_id: $target, percentage: 100}]
-        + if $candidate == "" then [] else [{version_id: $candidate, percentage: 0}] end),
-      annotations: {"workers/message": $message}
-    }')" || return 1
-  if ! result="$("$CF_BIN" workers deployments create --worker "$worker" --body "$body" "$@" 2>"$err_file")"; then
+  local versions="$1" message="$2" body
+  shift 2
+  body="$(jq -cn --argjson versions "$versions" --arg message "$message" '
+    {strategy: "percentage", versions: $versions, annotations: {"workers/message": $message}}
+  ')" || return 1
+  if ! "$CF_BIN" workers deployments create --worker "$worker" --body "$body" "$@" >/dev/null 2>"$err_file"; then
     echo "cf에서 Worker 배포를 생성하지 못했습니다." >&2
-    return 1
-  fi
-  if ! jq -e --argjson body "$body" '
-      (.versions | map({version_id, percentage}) | sort_by(.version_id)) == ($body.versions | sort_by(.version_id))
-    ' <<<"$result" >/dev/null 2>&1; then
-    echo "cf 배포 응답의 버전과 트래픽 비율이 요청과 다릅니다." >&2
     return 1
   fi
 }
@@ -140,7 +142,12 @@ case "$cmd" in
       echo "배포할 버전 UUID와 메시지가 필요합니다." >&2
       exit 2
     fi
-    create_deployment "$target" "$message" "$candidate"
+    versions="$(deployment_versions "$target" "$candidate")" || exit 1
+    create_deployment "$versions" "$message" || exit 1
+    if ! read_status "$versions"; then
+      echo "FAIL 현재 Worker 배포 목록에서 요청한 버전과 트래픽 비율을 확인하지 못했습니다." >&2
+      exit 1
+    fi
     ;;
   rollback)
     target="${2:-}"
@@ -153,12 +160,13 @@ case "$cmd" in
     if [ "$STATUS_KIND" != ok ]; then
       echo "::warning::현재 배포 상태를 확인하지 못했지만, 되돌릴 버전($target)을 알고 있으므로 되돌리기를 시도합니다." >&2
     fi
+    versions="$(deployment_versions "$target" "")" || exit 1
     attempt=1
     while :; do
-      if create_deployment "$target" "$ROLLBACK_MESSAGE" ""; then break; fi
+      if create_deployment "$versions" "$ROLLBACK_MESSAGE"; then break; fi
       # Cloudflare blocks restoring a version with changed secrets unless forced (10220).
       if grep -Fq '[10220]' "$err_file" &&
-          create_deployment "$target" "$ROLLBACK_MESSAGE" "" --bypass-deployment-checks; then break; fi
+          create_deployment "$versions" "$ROLLBACK_MESSAGE" --bypass-deployment-checks; then break; fi
       echo "되돌리기 실패($attempt/$RETRIES)" >&2
       if [ "$attempt" -ge "$RETRIES" ]; then
         echo "FAIL 자동 되돌리기에 실패했습니다. 직접 확인하세요(web/ 에서): bash scripts/worker-version.sh rollback $target" >&2
@@ -167,8 +175,7 @@ case "$cmd" in
       attempt=$((attempt + 1))
       sleep "$RETRY_SLEEP"
     done
-    read_status
-    if [ "$STATUS_KIND" = ok ] && [ "$(sole_version)" = "$target" ]; then
+    if read_status "$versions"; then
       echo "ok   Worker가 버전 $target (100%) 으로 되돌려졌습니다"
       exit 0
     fi
