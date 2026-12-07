@@ -67,7 +67,7 @@
     "@vitejs/plugin-rsc": "0.5.39",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
-    "cf": "1.0.0-rc.2",
+    "cf": "1.0.0-rc.6",
     "dependency-cruiser": "18.9.0",
     "eslint": "10.15.0",
     "jsdom": "31.0.1",

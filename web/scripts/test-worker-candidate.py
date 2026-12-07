@@ -1,4 +1,5 @@
 """Exercise upload, 0% staging, HTTP checks, promotion and rollback without Cloudflare."""
+import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -28,37 +29,64 @@ SITEMAP = (
 IMAGE = b"fake static asset fixture"
 SCRIPT = b"console.log('chunk')"
 PNG = b"\x89PNG\r\n\x1a\nfake dynamic card"
-FAKE_WRANGLER = r'''#!/usr/bin/env bash
-set -euo pipefail
-case "$1 $2" in
-  "versions upload")
-    [[ "$PWD" != "$FAKE_BUILD_ROOT" && ! -e .cloudflare/output ]]
-    [[ "${@: -2}" == "--config wrangler.json" ]]
-    jq -e '.name == "example" and .main == "bundle/index.js" and .base_dir == "bundle" and
-      .no_bundle and .assets.directory == "assets" and .version_metadata.binding == "CF_VERSION_METADATA"' wrangler.json >/dev/null
-    cmp bundle/index.js "$FAKE_BUILD_ROOT/.cloudflare/output/v1/workers/default/bundle/index.js"
-    cmp assets/sitemap.xml "$FAKE_BUILD_ROOT/.cloudflare/output/v1/workers/default/assets/sitemap.xml"
-    cmp assets/_headers "$FAKE_BUILD_ROOT/.cloudflare/output/v1/workers/default/assets/_headers"
-    [[ "$3" == "--secrets-file" && "$(cat "$4")" == 'PROXY_SHARED_SECRET=${PROXY_SHARED_SECRET}' ]]
-    printf '{"type":"version-upload","version_id":"%s"}\n' "$FAKE_NEW" > "$WRANGLER_OUTPUT_FILE_PATH"
-    ;;
-  "versions deploy")
-    [[ "$PWD" != "$FAKE_BUILD_ROOT" && ! -e .cloudflare/output ]]
-    [[ "${@: -2}" == "--config wrangler.json" ]]
-    printf '%s %s\n' "$3" "$4" >> "$FAKE_LOG"
-    if [[ "$4" == "$FAKE_NEW@0" ]]; then
-      printf '{"versions":[{"version_id":"%s","percentage":100},{"version_id":"%s","percentage":0}]}' "$FAKE_OLD" "$FAKE_NEW" > "$FAKE_STATE"
-    else
-      printf '{"versions":[{"version_id":"%s","percentage":100}]}' "$FAKE_NEW" > "$FAKE_STATE"
-    fi
-    ;;
-  "deployments status") cat "$FAKE_STATE";;
-  "rollback "*)
-    printf '{"versions":[{"version_id":"%s","percentage":100}]}' "$2" > "$FAKE_STATE"
-    ;;
-  *) exit 2;;
-esac
-'''
+SHA = "1234567890abcdef1234567890abcdef12345678"
+BUILD_OUTPUT = Path(".cloudflare/output/v1")
+WORKER_OUTPUT = BUILD_OUTPUT / "workers/default"
+
+
+def version(version_id, percentage):
+    return {"version_id": version_id, "percentage": percentage}
+
+
+def fake_cf(argv):
+    command = tuple(argv[:3])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--worker", required=True, choices=["example"])
+    if command == ("workers", "versions", "create"):
+        parser.add_argument("--prebuilt", action="store_true", required=True)
+        parser.add_argument("--secrets-file", type=Path, required=True)
+        parser.add_argument("--message", required=True)
+        parser.add_argument("--tag", required=True)
+        args = parser.parse_args(argv[3:])
+        assert Path.cwd().samefile(os.environ["FAKE_BUILD_ROOT"])
+        config = json.loads((WORKER_OUTPUT / "worker.config.json").read_text())
+        assert config["name"] == args.worker
+        assert config["manifest"]["mainModule"] == "index.js"
+        assert (WORKER_OUTPUT / "bundle/index.js").read_text() == "export default {};"
+        assets = WORKER_OUTPUT / "assets"
+        assert (assets / "sitemap.xml").read_bytes() == SITEMAP.replace(SITE.encode(), os.environ["FAKE_SITE"].encode())
+        assert (assets / "opengraph-image.png").read_bytes() == IMAGE
+        assert (assets / CHUNK.lstrip("/")).read_bytes() == SCRIPT
+        assert (assets / "meet" / SLUG / "opengraph-image.png").read_bytes() == IMAGE
+        assert (assets / "_headers").read_text() == "/hello\n  Cache-Control: no-cache\n"
+        assert args.secrets_file.read_text().strip() == 'PROXY_SHARED_SECRET=${PROXY_SHARED_SECRET}'
+        assert args.message == args.tag == SHA[:7]
+        Path(os.environ["FAKE_UPLOAD"]).touch()
+        event = {"type": "version-upload", "worker_name": args.worker, "version_id": os.environ["FAKE_UPLOAD_ID"]}
+        with Path(os.environ["WRANGLER_OUTPUT_FILE_PATH"]).open("a") as output:
+            output.write(json.dumps(event) + "\n")
+        return
+
+    state = Path(os.environ["FAKE_STATE"])
+    deployments = json.loads(state.read_text())
+    if command == ("workers", "deployments", "list"):
+        parser.parse_args(argv[3:])
+        print(json.dumps({"deployments": deployments}))
+        return
+
+    assert command == ("workers", "deployments", "create"), argv
+    parser.add_argument("--body", type=json.loads, required=True)
+    parser.add_argument("--bypass-deployment-checks", action="store_true")
+    args = parser.parse_args(argv[3:])
+    assert args.body["strategy"] == "percentage"
+    assert args.body["annotations"]["workers/message"]
+    versions = args.body["versions"]
+    if args.bypass_deployment_checks:
+        assert versions == [version(OLD, 100)]
+    deployment = {"versions": versions}
+    deployments.insert(0, deployment)
+    state.write_text(json.dumps(deployments))
+    print(json.dumps(deployment))
 
 
 class CandidateCheck(unittest.TestCase):
@@ -67,20 +95,28 @@ class CandidateCheck(unittest.TestCase):
         request_headers = []
         statuses = {}
         noindex = scenario not in ("normal", "html-header-noindex")
-        api_connected = scenario != "no-api"
+        smoke_fails = scenario == "post-promotion-smoke-fails"
+        api_connected = scenario != "no-api" and not smoke_fails
         site = SITE if api_connected else "http://localhost:3000"
         sitemap = SITEMAP.replace(SITE.encode(), site.encode())
+        initial = {"versions": [version(OLD, 100)]}
+        staged = {"versions": [version(OLD, 100), version(NEW, 0)]}
+        promoted_deployment = {"versions": [version(NEW, 100)]}
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
                 pass
 
             def do_GET(self):
+                if smoke_fails and self.headers.get("Cloudflare-Workers-Version-Overrides") is None:
+                    return self.do_smoke_get()
                 calls.append(self.path)
                 request_headers.append((
                     self.headers.get("User-Agent"),
                     self.headers.get("Cloudflare-Workers-Version-Overrides"),
                 ))
+                if json.loads(state.read_text())[0] != staged:
+                    return self.finish_probe(409)
                 if scenario == "redirect":
                     return self.finish_probe(301, location="/should-never-follow")
                 if scenario == "persistent" or (scenario == "recovers" and len(calls) in (2, 3)):
@@ -145,8 +181,34 @@ class CandidateCheck(unittest.TestCase):
                 return self.finish_probe(200, body.encode(), mime, version=version,
                                          noindex_header=self.path == PAIR and scenario == "html-header-noindex")
 
+            def do_smoke_get(self):
+                if self.path == "/privacy":
+                    status = 503 if json.loads(state.read_text())[0] == promoted_deployment else 409
+                    return self.finish_probe(status)
+                if self.path == "/sitemap.xml":
+                    return self.finish_probe(200, sitemap, "application/xml")
+                if self.path == "/robots.txt":
+                    return self.finish_probe(200, b"User-agent: *\nDisallow: /\n")
+                if self.path == "/api/healthz":
+                    return self.finish_probe(503, b'{"code":"UPSTREAM_NOT_CONFIGURED"}', "application/problem+json")
+                if self.path == "/favicon.ico":
+                    return self.finish_probe(200, IMAGE, "image/x-icon")
+                if self.path == "/manifest.webmanifest":
+                    manifest = {"display": "standalone", "start_url": "/", "icons": [{"src": "/apple.png"}]}
+                    return self.finish_probe(200, json.dumps(manifest).encode(), "application/manifest+json")
+                if self.path == "/apple.png" or "opengraph-image" in self.path:
+                    return self.finish_probe(200, IMAGE, "image/png")
+                og = f"{PAIR}/opengraph-image" if self.path == PAIR else "/opengraph-image"
+                body = (
+                    '<html lang="ko"><h1>만날</h1><meta name="robots" content="noindex">'
+                    f'<meta property="og:image" content="https://example.invalid{og}?v=1234abcd">'
+                    f'<meta name="naver-site-verification" content="{"a" * 40}">'
+                    '<link rel="apple-touch-icon" href="/apple.png">'
+                )
+                return self.finish_probe(200, body.encode(), "text/html", smoke=True)
+
             def finish_probe(self, status, body=b"", mime="text/plain", version=NEW, location=None, noindex_header=False,
-                             cache=None):
+                             cache=None, smoke=False):
                 statuses.setdefault(self.path, []).append(status)
                 self.send_response(status)
                 self.send_header("Content-Type", mime)
@@ -157,15 +219,19 @@ class CandidateCheck(unittest.TestCase):
                     self.send_header("X-Robots-Tag", "noindex")
                 if location is not None:
                     self.send_header("Location", location)
+                if smoke:
+                    self.send_header("Content-Security-Policy", "default-src 'self'")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Referrer-Policy", "same-origin")
+                    self.send_header("X-Frame-Options", "DENY")
                 self.end_headers()
                 self.wfile.write(body)
 
         with tempfile.TemporaryDirectory() as temporary, ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             root = Path(temporary)
             (root / "scripts").symlink_to(SCRIPTS, target_is_directory=True)
-            output = Path(".cloudflare/output/v1/workers/default")
-            bundle = output / "bundle"
-            assets = output / "assets"
+            bundle = WORKER_OUTPUT / "bundle"
+            assets = WORKER_OUTPUT / "assets"
             (root / bundle).mkdir(parents=True)
             (root / bundle / "index.js").write_text("export default {};")
             (root / assets / "meet" / SLUG).mkdir(parents=True)
@@ -175,38 +241,39 @@ class CandidateCheck(unittest.TestCase):
             (root / assets / CHUNK.lstrip("/")).write_bytes(SCRIPT)
             (root / assets / "meet" / SLUG / "opengraph-image.png").write_bytes(IMAGE)
             (root / assets / "_headers").write_text("/hello\n  Cache-Control: no-cache\n")
-            (root / "wrangler.json").write_text(json.dumps({
-                "name": "example",
-                "main": str(bundle / "index.js"),
-                "base_dir": str(bundle),
-                "no_bundle": True,
-                "assets": {"directory": str(assets)},
-                "version_metadata": {"binding": "CF_VERSION_METADATA"},
+            (root / BUILD_OUTPUT / "config.json").write_text(json.dumps({
+                "producer": {"name": "@cloudflare/vite-plugin", "version": "2.0.0-rc.3"},
+                "buildContext": {"isPreview": False, "mode": "production"},
             }))
-            script = root / "fake-wrangler"
-            script.write_text(FAKE_WRANGLER)
+            (root / WORKER_OUTPUT / "worker.config.json").write_text(json.dumps({
+                "name": "example",
+                "manifest": {"type": "partial", "mainModule": "index.js", "modules": {}},
+            }))
+            (root / "wrangler.json").write_text('{"name": "example"}')
+            script = root / "fake-cf"
+            script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).resolve()}" --fake-cf "$@"\n')
             script.chmod(0o700)
             python = root / "python3"
             python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@" --interval .05 --max-wait .5\n')
             python.chmod(0o700)
             state = root / "state"
-            log = root / "deploy.log"
+            state.write_text(json.dumps([initial]))
+            upload = root / "upload"
             env = {
                 "PATH": str(root) + os.pathsep + os.environ["PATH"],
-                "WRANGLER_BIN": str(script),
-                "WRANGLER": str(script),
+                "CF_BIN": str(script),
                 "PREVIOUS_VERSION": OLD,
                 "PROXY_SHARED_SECRET": "synthetic",
-                "GITHUB_SHA": "1234567",
+                "GITHUB_SHA": SHA,
                 "SITE_URL": site if api_connected else "",
                 "SITE_NOINDEX": "1" if noindex else "",
                 "SERVER_ORIGIN": SITE if api_connected else "",
                 "BASE_URL": f"http://127.0.0.1:{server.server_port}",
                 "FAKE_BUILD_ROOT": str(root),
-                "FAKE_OLD": OLD,
-                "FAKE_NEW": NEW,
+                "FAKE_SITE": site,
                 "FAKE_STATE": str(state),
-                "FAKE_LOG": str(log),
+                "FAKE_UPLOAD": str(upload),
+                "FAKE_UPLOAD_ID": "not-a-uuid" if scenario == "invalid-upload-id" else NEW,
                 "RETRY_SLEEP": "0",
             }
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -216,20 +283,24 @@ class CandidateCheck(unittest.TestCase):
                     ["bash", str(SCRIPTS / "deploy-worker-candidate.sh")], cwd=root, env=env,
                     capture_output=True, text=True, timeout=6,
                 )
+                self.assertTrue(upload.exists(), result.stdout + result.stderr)
+                self.assertEqual(result.returncode == 0, promoted, result.stdout + result.stderr)
+                if scenario == "invalid-upload-id":
+                    self.assertEqual(calls, [])
+                    self.assertEqual(json.loads(state.read_text()), [initial])
+                    return
                 self.assertTrue(request_headers, result.stdout + result.stderr)
                 self.assertEqual(set(request_headers), {(USER_AGENT, f'example="{NEW}"')})
-                self.assertEqual(result.returncode == 0, promoted, result.stdout + result.stderr)
-                stages = log.read_text().splitlines()
-                self.assertEqual(stages[0], f"{OLD}@100 {NEW}@0")
+                stages = json.loads(state.read_text())
                 if promoted:
-                    self.assertEqual(stages[1].split()[0], f"{NEW}@100")
+                    self.assertEqual(stages, [promoted_deployment, staged, initial])
                     self.assertTrue(set((*ASSETS_AND_API, "/", PAIR)).issubset(calls))
                     self.assertEqual(set(RENDERED).issubset(calls), api_connected)
                     if scenario == "recovers":
                         self.assertGreaterEqual(calls.count("/sitemap.xml"), 5)
                         self.assertGreaterEqual(calls.count(PAIR), 2)
                 else:
-                    self.assertEqual(len(stages), 1)
+                    self.assertEqual(stages, [staged, initial])
                     self.assertNotIn("/should-never-follow", calls)
                     culprit = {"bad-recommend": RENDERED[0], "og-fallback": RENDERED[1], "chunk-revalidate": CHUNK}
                     if scenario in culprit:
@@ -238,12 +309,24 @@ class CandidateCheck(unittest.TestCase):
                     if scenario.startswith("html-"):
                         self.assertTrue(all(200 in statuses.get(path, []) for path in ASSETS_AND_API))
                         self.assertIn("/" if scenario == "html-home-empty" else PAIR, calls)
+                if smoke_fails:
+                    smoke = subprocess.run(
+                        ["bash", str(SCRIPTS / "smoke-deploy.sh")],
+                        cwd=root, env=env, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(smoke.returncode, 1, smoke.stdout + smoke.stderr)
+                    self.assertEqual([line for line in smoke.stdout.splitlines() if line.startswith("FAIL")],
+                                     ["FAIL /privacy status=503"], smoke.stdout)
+                if not promoted or smoke_fails:
+                    rollback_root = root / "rollback"
+                    rollback_root.mkdir()
+                    (rollback_root / "wrangler.json").symlink_to(root / "wrangler.json")
                     restore = subprocess.run(
-                        ["bash", str(SCRIPTS / "worker-version.sh"), "rollback", OLD],
-                        cwd=root, env=env, capture_output=True, text=True, timeout=5,
+                        ["bash", str(SCRIPTS / "worker-version.sh"), "rollback", env["PREVIOUS_VERSION"]],
+                        cwd=rollback_root, env=env, capture_output=True, text=True, timeout=5,
                     )
                     self.assertEqual(restore.returncode, 0, restore.stdout + restore.stderr)
-                    self.assertEqual(json.loads(state.read_text())["versions"], [{"version_id": OLD, "percentage": 100}])
+                    self.assertEqual(json.loads(state.read_text()), [initial, *stages])
             finally:
                 server.shutdown()
                 thread.join()
@@ -256,6 +339,12 @@ class CandidateCheck(unittest.TestCase):
 
     def test_noindex_without_site_url_or_api_still_promotes(self):
         self.rollout("no-api", True)
+
+    def test_failed_post_promotion_smoke_restores_previous_version(self):
+        self.rollout("post-promotion-smoke-fails", True)
+
+    def test_invalid_upload_id_leaves_previous_version_active(self):
+        self.rollout("invalid-upload-id", False)
 
     def test_bad_html_does_not_promote_even_when_assets_and_api_are_healthy(self):
         for scenario in ("html-500", "html-old", "html-empty", "html-home-empty", "html-title", "html-canonical",
@@ -278,4 +367,7 @@ class CandidateCheck(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    if sys.argv[1:2] == ["--fake-cf"]:
+        fake_cf(sys.argv[2:])
+    else:
+        unittest.main(verbosity=2)

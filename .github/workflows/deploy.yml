@@ -87,7 +87,7 @@ jobs:
           else
             echo "::warning::운영 서버 커밋을 읽지 못했습니다. 서버를 배포 대상으로 봅니다."
           fi
-      # ── 운영 웹 커밋: Worker 버전 tag(wrangler, web/의 고정 버전). 읽지 못하면 웹을 배포한다 ──
+      # ── 운영 웹 커밋: Worker 버전 tag(cf, web/의 고정 버전). 읽지 못하면 웹을 배포한다 ──
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         id: mise
         if: ${{ env.COMPARE == 'true' }}
@@ -95,7 +95,7 @@ jobs:
         timeout-minutes: 5
         with:
           install_args: node pnpm
-      - name: wrangler 설치
+      - name: cf 설치
         id: install
         if: ${{ steps.mise.outcome == 'success' }}
         continue-on-error: true

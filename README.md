@@ -110,7 +110,7 @@ Postgres 기본값은 17 메이저의 고정 안정판 17.6이며 `POSTGRES_VERS
 
 ### 웹 (Cloudflare Workers + vinext)
 
-`.github/workflows/deploy-web.yml`은 한 번 빌드한 Worker와 Static Assets를 업로드합니다. 기존 버전이 100%인 상태에서 후보를 0%로 등록한 뒤 홈·대표 조합 HTML, 사이트맵·OG, API를 확인합니다. 확인에 성공하면 후보를 100%로 올리고 스모크를 확인합니다. 실패하면 직전 버전을 100%로 복원합니다.
+`.github/workflows/deploy-web.yml`은 한 번 빌드한 Worker와 Static Assets를 `cf workers versions create --prebuilt`로 업로드합니다. 기존 버전이 100%인 상태에서 후보를 0%로 등록한 뒤 홈·대표 조합 HTML, 사이트맵·OG, API를 확인합니다. 확인에 성공하면 후보를 100%로 올리고 스모크를 확인합니다. 실패하면 직전 버전을 100%로 복원합니다.
 main에서 `web/`·`contracts/`·`data/artifacts/`가 바뀌면 자동으로, 그 밖에는 Actions 탭의 **Run workflow**(수동)로 돕니다. 동시 배포는 막습니다(`concurrency`).
 공개 주소는 https://banbanyeok.app 입니다(`www`와 `*.workers.dev`는 이 주소로 301 이동).
 
@@ -132,6 +132,7 @@ main에서 `web/`·`contracts/`·`data/artifacts/`가 바뀌면 자동으로, �
 ```sh
 cd web
 SITE_URL=https://example.com pnpm cf:build
+pnpm exec cf workers versions create --prebuilt --dry-run
 printf 'API_ORIGIN=http://127.0.0.1:8080\nPROXY_SHARED_SECRET=local\n' > .dev.vars   # gitignore됨
 pnpm cf:preview
 ```

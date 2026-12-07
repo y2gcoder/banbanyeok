@@ -20,7 +20,7 @@ push(main) ─▶ plan ─┬─ 기본(서버 먼저):  deploy-server ─▶ de
 | 서비스 | 운영 커밋을 읽는 곳 | 스크립트 |
 |---|---|---|
 | 서버 | Cloud Run에서 **100% 트래픽을 받는 리비전 하나**의 이미지 태그(`…/server:<40자 SHA>`, deploy-server가 붙인다) | `scripts/deployed-server-sha.sh`(plan이 GCP WIF로 인증) |
-| 웹 | **100% 트래픽을 받는 Worker 버전 하나**의 tag(`wrangler deploy --tag <SHA 7자>`) | `web/scripts/worker-version.sh deployed-tag` |
+| 웹 | **100% 트래픽을 받는 Worker 버전 하나**의 tag(`cf workers versions create --prebuilt --tag <SHA 7자>`) | `web/scripts/worker-version.sh deployed-tag` |
 
 - 그래서 ① 대기 중인 실행이 GitHub 대기열에서 취소돼도(대기가 둘 이상이면 앞의 것이 취소된다) 마지막 실행이 밀린 변경을 모두 배포하고, ② 여러 커밋이 한 번에 들어오거나 ③ 앞 배포가 실패·되돌려져도 다음 실행이 다시 배포한다. 재실행해도 같은 기준으로 다시 계산한다.
 - **운영 커밋을 모르면 그 서비스는 배포한다**(안전한 기본값): 조회 실패(인증·권한·네트워크), 트래픽이 나뉘어 있음, 태그가 SHA가 아님(예: `wrangler secret put`이 만든 버전), 저장소에 없거나 짧은 SHA가 모호, HEAD의 조상이 아님(다른 브랜치에서 수동 배포). `plan` 요약과 경고에 이유가 남는다. 조회 단계가 **시간 초과**로 끝나도(`continue-on-error`) 빈 값으로 이어져 같은 결과다(plan 잡 40분은 단계 상한 합 27분보다 크다). 단, **둘 다 배포 대상인데 운영 커밋을 하나라도 모르면** 아래 "순서를 정하지 못할 때"가 적용된다.
@@ -55,14 +55,14 @@ deploy 잡:   빌드 → [직전 단독 100% 기록] → (배포 시작 표시) 
 rollback 잡: deploy 잡이 끝난 뒤 always(). "배포 시작"은 있는데 "확인 완료"가 없으면 → 기록한 버전을 100%로 → 단독 100%인지 재확인
 ```
 
-- **복구 목표는 "직전 버전 100%"**다. 배포 직전에 트래픽을 단독으로 받던 버전을 기록하고, 되돌릴 때 그 버전 하나가 100%가 되게 한다(`wrangler rollback <id>`는 항상 100% 배포를 만든다). "이미 되돌려져 있음"으로 생략하는 것도, 되돌린 뒤 성공으로 보는 것도 **그 버전 단독 100%일 때만**이다. 60/40 같은 분할이 남아 있으면 실패다.
+- **복구 목표는 "직전 버전 100%"**다. 배포 직전에 트래픽을 단독으로 받던 버전을 기록하고, 되돌릴 때 그 버전 하나가 100%가 되게 한다(`cf workers deployments create`에 직전 버전 100%를 요청한다). "이미 되돌려져 있음"으로 생략하는 것도, 되돌린 뒤 성공으로 보는 것도 **그 버전 단독 100%일 때만**이다. 60/40 같은 분할이 남아 있으면 실패다.
 - 기록 단계(`worker-version.sh current-single`)는 기존 Worker의 단독 100% 버전이 있을 때만 통과한다. 첫 배포, 분할 상태, 상태 조회·형식 오류는 배포 시작 전에 중단한다. 새 환경의 최초 연결은 별도의 운영 절차에서 준비한다.
-- 되돌리기(`worker-version.sh rollback <id>`): 상태 조회·`wrangler rollback`·사후 확인 모두 3회까지 재시도한다. **상태 조회가 끝내 실패해도 기록한 대상이 있으면 되돌리기를 시도**한다. 사후 확인을 못 읽거나 단독 100%가 아니면 실패로 남기고 직접 확인할 명령을 출력한다.
+- 되돌리기(`worker-version.sh rollback <id>`): 상태 조회·배포 생성·사후 확인 모두 3회까지 재시도한다. **상태 조회가 끝내 실패해도 기록한 대상이 있으면 되돌리기를 시도**한다. 사후 확인을 못 읽거나 단독 100%가 아니면 실패로 남기고 직접 확인할 명령을 출력한다.
 - 되돌리는 경우: "배포 시작 표시" 뒤에 실패·**단계 시간 초과**·실행 취소로 끝나 "확인 완료"까지 못 간 모든 경우. 배포 단계에서 새 버전이 안 나갔으면 "이미 직전 버전 100%"를 보고 아무것도 하지 않는다. 사람이 실행을 취소해도 배포를 시작한 뒤라면 되돌린다(확인 안 된 버전을 남기지 않는다).
 - 되돌리지 않는 경우: ① 배포 시작 전의 실패·취소 ② 스모크 뒤의 선택 단계(`measure`)가 실패했을 때.
 - **시간 예산**: rollback은 **별도 잡**(20분)이라 deploy 잡이 어떻게 끝나든 자기 시간 안에서 돈다. deploy 잡은 단계마다 timeout(설치 10·빌드 15·기록 3·배포 10·서버 데이터 대기 27·스모크 10분 등)을 두고 잡 제한(100분)을 그 합보다 크게 둬서, 시간 초과가 늘 "단계 실패"로 끝나고 잡 출력(직전 버전 id 등)이 rollback 잡에 넘어가게 했다. 서버 데이터 대기(`wait-data-version.sh`)는 요청 시간까지 포함한 **경과 시간**으로 25분 마감을 계산한다(마지막 요청까지 25분 20초 안).
 - 되돌려도 **서버 쪽은 그대로**다(서버는 자기 워크플로가 되돌린다). 서버 먼저 순서에서 웹이 실패하면 서버는 새 상태·웹은 옛 상태로 남고, 서버가 추가 위주라 옛 웹과 호환되는 것이 전제다(p8a-notes의 changeset 규칙). 웹 먼저 순서에서 웹이 실패하면 서버는 돌지 않는다. 어느 쪽이든 다음 push(또는 `targets=auto` 수동 실행)의 `plan`이 운영 커밋 기준으로 다시 배포한다.
-- Worker 버전은 코드·정적 자산·변수(`API_ORIGIN`·`CANONICAL_HOST`)·시크릿 스냅샷을 담는다. 되돌리면 그 버전의 값으로 돌아간다. 그 사이 `PROXY_SHARED_SECRET`이 바뀌었다면 wrangler가 확인을 요구한다(CI에서는 기본값으로 진행). 비밀을 바꾼 직후의 배포 실패는 사람이 확인한다.
+- Worker 버전은 코드·정적 자산·변수(`API_ORIGIN`·`CANONICAL_HOST`)·시크릿 스냅샷을 담는다. 되돌리면 그 버전의 값으로 돌아간다. Cloudflare가 시크릿 변경 오류(10220)를 반환하면 기록된 직전 버전에 한해 `--bypass-deployment-checks`로 다시 요청한다.
 - 정적 자산과 사전 렌더링 응답은 vinext 빌드에 포함되며 Worker 버전마다 ASSETS로 읽는다. 공유 R2/KV 상태를 갱신하지 않는다.
 
 ### 0% 후보 확인
@@ -77,13 +77,13 @@ apex/www·workers.dev는 기존 트리거를 사용한다. Preview URL 설정과
 
 ```sh
 bash scripts/test-deploy-plan.sh          # 경로 목록 = main, 운영 커밋 → HEAD 비교(임시 git 저장소), 라벨 범위, 수동 실행, 가짜 gcloud
-(cd web && pnpm install) && bash web/scripts/test-worker-version.sh   # 가짜 wrangler + 고정 Wrangler를 루프백 API에
+(cd web && pnpm install) && bash web/scripts/test-worker-version.sh   # 가짜 cf + 고정 cf를 루프백 API에
 python3 -B web/scripts/test-worker-candidate.py  # 0% 확인 및 승격·롤백 모의
 ```
 
 - `test-deploy-plan.sh`: 임시 저장소에 커밋을 쌓고 가짜 `gh`로 PR 라벨을 준다. 이름 바뀜(`server/a → docs/a`), 한글·탭 파일명, 중간 push 취소(서버 변경 B 뒤 문서 C만 돌아도 서버 배포), 운영 커밋 모름·형식 오류·없는 커밋·다른 브랜치, 가장 오래된 커밋에만 라벨, 쉼표 든 한 이름·비슷한 이름·병합 안 된 PR, before가 0일 때 HEAD 조회, 조회 실패·한도 초과, main이 아닌 ref의 서버 포함 수동 실행 거부. 운영 커밋을 하나라도 모르면 순서 결정 실패(종료 6), 여러 페이지 응답과 `--paginate`, 기준 커밋의 트리 객체를 치워 `git diff`를 실패시킨 회귀(변경 없음이 아니라 배포). 가짜 `gcloud`로 100% 리비전·후보 태그·분할·SHA 아닌 태그·조회 실패.
-- `test-worker-version.sh` 1부(가짜 wrangler): 첫 배포 두 종류(빈 목록·10007)와 인증 오류 구분, JSON 아님·빈 versions 실패, 일시 오류 재시도, 분할에서 큰 쪽 기록, 대상이 60%뿐이면 생략하지 않고 100%로, 사후 분할 남음·사후 조회 실패는 실패, 첫 조회가 끝내 실패해도 되돌리기 시도, rollback 재시도, 출력에 배포 JSON의 메일 주소가 나오지 않음.
-- 2부(실제 wrangler): `test-worker-version-api.py`가 127.0.0.1에 Cloudflare API v4 형식으로 답하고 `CLOUDFLARE_API_BASE_URL`로 붙인다. 배포 객체 + `versions[{percentage}]`, 60/40 분할, 빈 목록, 404/10007, 403/10000, `versions view`의 `workers/tag`, 실제 `wrangler rollback`이 보내는 100% 배포 요청까지 본다. CI는 `REQUIRE_REAL_WRANGLER=1`이라 wrangler가 없으면 실패한다.
+- `test-worker-version.sh` 1부(가짜 cf): 첫 배포 두 종류(빈 목록·10007)와 인증 오류 구분, JSON 아님·빈 versions 실패, 일시 오류 재시도, 분할에서 큰 쪽 기록, 대상이 60%뿐이면 생략하지 않고 100%로, 사후 분할 남음·사후 조회 실패는 실패, 첫 조회가 끝내 실패해도 되돌리기 시도, rollback 재시도, 출력에 배포 JSON의 메일 주소가 나오지 않음.
+- 2부(실제 cf): `test-worker-version-api.py`가 127.0.0.1에 Cloudflare API v4 형식으로 답하고 `CLOUDFLARE_API_BASE_URL`로 붙인다. 배포 객체 + `versions[{percentage}]`, 60/40 분할, 빈 목록, 404/10007, 403/10000, `cf workers versions get`의 `workers/tag`, 실제 `cf workers deployments create`가 보내는 100%·0% 및 단독 100% 요청을 본다. 사전 빌드 업로드는 자산과 번들, 시크릿 바인딩, 응답 JSONL을 확인한다. CI는 `REQUIRE_REAL_CF=1`이라 cf가 없으면 실패한다.
 - 워크플로 문법은 `actionlint`로 확인했다. Actions 위의 실제 오케스트레이션·GCP/Cloudflare 조회·되돌리기는 병합 뒤 첫 실행에서 처음 돈다(아래 첫 실행 확인).
 
 ## 4. 한계·알아둘 것
@@ -108,4 +108,4 @@ python3 -B web/scripts/test-worker-candidate.py  # 0% 확인 및 승격·롤백 
 - Rollbacks: https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/ — 최근 **100개** 버전으로 롤백 가능, 연결된 리소스는 되돌리지 않음, 바인딩·DO 클래스 변경이 있으면 막힐 수 있음.
 - Versions & Deployments: https://developers.cloudflare.com/workers/configuration/versions-and-deployments/ — 설정·시크릿 변경도 버전을 만든다, 버전 보관 30일(최근 100개와 현재 배포는 유지).
 - 한도: https://developers.cloudflare.com/workers/platform/limits/ — 버전 한도는 **Free·Paid 구분 없이 모든 Worker에 같다**(30일, 최근 100개). 이 기능에 별도 요금은 없다.
-- 명령: https://developers.cloudflare.com/workers/wrangler/commands/workers/ — `wrangler rollback [<VERSION_ID>]`, `wrangler deployments status --json`. 사용하는 wrangler 4.158.0(`web/package.json`)의 `--help`에서 `rollback --yes --message`, `deployments status --json`을 확인했다.
+- [cf 배포 조회와 생성](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/deployments/)의 JSON을 사용한다. `cf workers deployments list`는 API 응답에서 `result`를 꺼내 반환한다.
