@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 STATE = sys.argv[1]
+PREVIOUS = "11111111-1111-4111-8111-111111111111"
 CANDIDATE = "22222222-2222-4222-8222-222222222222"
 OTHER = "33333333-3333-4333-8333-333333333333"
 SCRIPT = re.compile(r"^/client/v4/accounts/[^/]+/workers/(?:scripts|workers)/[^/]+/(deployments|versions/([0-9a-f-]+))(\?.*)?$")
@@ -84,6 +85,14 @@ class Handler(BaseHTTPRequestHandler):
         if m.group(1) == "deployments":
             if mode == "empty":
                 return self.reply(200, {"deployments": []})
+            if mode == "stale-promotion":
+                write("mode", "single")
+                previous = {"version_id": PREVIOUS, "percentage": 100}
+                return self.reply(200, {"deployments": [deployment([previous])]})
+            stale = os.path.join(STATE, "list_stale_once")
+            if mode == "staged" and os.path.exists(stale):
+                os.unlink(stale)
+                return self.reply(200, {"deployments": [deployment([{"version_id": current, "percentage": 100}])]})
             if mode == "staged":
                 versions = [{"version_id": current, "percentage": 100}, {"version_id": CANDIDATE, "percentage": 0}]
             elif mode == "split":
@@ -137,9 +146,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, errors=[{"code": 10220, "message": "The following secrets have changed"}])
         if len(versions) == 2 and versions[1].get("version_id") != CANDIDATE:
             return self.reply(400, errors=[{"code": 10021, "message": "Expected the new version at 0%"}])
-        write("current", versions[0]["version_id"])
-        write("mode", "staged" if len(versions) == 2 else "single")
-        return self.reply(200, deployment(versions))
+        if read("mode") != "ignore-create":
+            write("current", versions[0]["version_id"])
+            write("mode", "staged" if len(versions) == 2 else "single")
+        return self.reply(200, {"id": "44444444-4444-4444-8444-444444444444"})
 
 
 server = HTTPServer(("127.0.0.1", 0), Handler)
