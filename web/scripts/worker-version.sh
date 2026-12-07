@@ -7,8 +7,8 @@
 #                    트래픽이 나뉘어 있으면 경고하고 가장 큰 비중의 버전을 고른다. 되돌릴 때는 그 버전을 **100%**로 만든다.
 #   deployed-tag     지금 100% 트래픽을 받는 버전 하나의 tag(배포 때 `--tag <커밋 7자>`)를 출력한다. 모르면 1(plan은 웹을 배포한다).
 #   deploy <id> <message> [candidate-id]  <id>를 100%로 배포한다. candidate-id가 있으면 0%로 함께 등록한다.
-#   rollback <id>    <id>를 100% 트래픽으로 되돌린다(cf workers deployments create). 이미 <id> 단독 100%면 아무것도 하지 않는다.
-#                    상태 조회가 계속 실패해도 대상 id를 알고 있으므로 되돌리기를 시도한다.
+#   rollback <id>    <id>를 100% 트래픽으로 되돌린다(cf workers deployments create).
+#                    직전 조회에 승격이 아직 반영되지 않았을 수 있으므로 롤백 요청을 먼저 보낸다.
 #                    끝나고 현재 상태가 정말 <id> 단독 100%인지 다시 읽어 확인한다(재시도). 아니면 실패한다.
 # 환경 변수:
 #   CF_BIN        cf 실행 파일(기본 ./node_modules/.bin/cf)
@@ -152,14 +152,6 @@ case "$cmd" in
   rollback)
     target="${2:-}"
     [[ "$target" =~ $uuid_re ]] || { echo "되돌릴 버전 id가 필요합니다(UUID)" >&2; exit 2; }
-    read_status
-    if [ "$STATUS_KIND" = ok ] && [ "$(sole_version)" = "$target" ]; then
-      echo "현재 버전이 이미 $target (100%) 입니다. 되돌릴 것이 없습니다."
-      exit 0
-    fi
-    if [ "$STATUS_KIND" != ok ]; then
-      echo "::warning::현재 배포 상태를 확인하지 못했지만, 되돌릴 버전($target)을 알고 있으므로 되돌리기를 시도합니다." >&2
-    fi
     versions="$(deployment_versions "$target" "")" || exit 1
     attempt=1
     while :; do
