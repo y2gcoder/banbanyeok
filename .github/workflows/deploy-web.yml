@@ -102,8 +102,8 @@ jobs:
           NEXT_PUBLIC_POSTHOG_KEY: ${{ vars.POSTHOG_PROJECT_KEY }}
           NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
           NEXT_PUBLIC_KAKAO_JS_KEY: ${{ vars.KAKAO_JS_KEY }}
-          API_ORIGIN: ""
         run: |
+          export API_ORIGIN="$SERVER_ORIGIN"
           export NEXT_PUBLIC_APP_VERSION="${GITHUB_SHA::7}"
           pnpm cf:build
 
@@ -143,8 +143,7 @@ jobs:
         id: attempt
         run: echo "attempted=true" >> "$GITHUB_OUTPUT"
 
-      # 같은 빌드 파일을 가져온 별도 Wrangler 프로젝트에서 업로드와 승격을 실행한다.
-      - name: Wrangler 패키지 업로드 및 0% 후보 확인·승격
+      - name: cf 사전 빌드 업로드 및 0% 후보 확인·승격
         id: deploy
         timeout-minutes: 10
         env:

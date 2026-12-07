@@ -94,6 +94,8 @@ jobs:
               - 'web/scripts/*worker-candidate*'
               - 'web/scripts/*worker-preview-urls*'
               - 'web/package.json'
+              - 'web/cloudflare.config.ts'
+              - 'web/wrangler.json'
               - 'pnpm-lock.yaml'
               - '.github/workflows/deploy*.yml'
               - '.github/workflows/ci.yml'
@@ -263,6 +265,7 @@ jobs:
           SITE_NOINDEX: ''
         run: |
           pnpm cf:build
+          pnpm exec cf workers versions create --prebuilt --dry-run
           base_url=http://127.0.0.1:41757
           pnpm cf:preview --ip 127.0.0.1 --port 41757 --inspector-port 0 > "$RUNNER_TEMP/seo-web.log" 2>&1 &
           web_pid=$!
@@ -344,7 +347,7 @@ jobs:
           retention-days: 7
 
   # 배포 스크립트 단위 테스트(실제 배포·Cloudflare·GCP 호출 없음): 서버·웹 배포 계획(임시 git 저장소·가짜 gh·가짜 gcloud),
-  # 웹 스모크(가짜 curl로 색인 회귀·카카오 접속 실패 재시도), 웹 직전 버전 기록·되돌리기(가짜 wrangler + 핀된 실제 wrangler를 루프백 가짜 API에 붙여 JSON·오류 형식 확인).
+  # 웹 스모크(가짜 curl로 색인 회귀·카카오 접속 실패 재시도), 웹 직전 버전 기록·되돌리기(가짜 cf + 핀된 실제 cf를 루프백 가짜 API에 붙여 JSON·오류 형식 확인).
   deploy-scripts:
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
@@ -360,6 +363,7 @@ jobs:
       - run: bash -n web/scripts/smoke-deploy.sh
       - run: shellcheck -S warning web/scripts/smoke-deploy.sh
       - run: python3 -B web/scripts/test-smoke-deploy.py
+      - run: shellcheck -S warning web/scripts/deploy-worker-candidate.sh web/scripts/worker-version.sh web/scripts/test-worker-version.sh
       - run: python3 -B web/scripts/test-worker-candidate.py
       - run: python3 -B web/scripts/test-worker-preview-urls.py
       - run: shellcheck -S warning web/scripts/wait-data-version.sh web/scripts/regional-precheck.sh web/scripts/test-regional-precheck.sh
@@ -375,7 +379,7 @@ jobs:
       - run: bash scripts/test-publish-artifacts.sh
       - run: bash web/scripts/test-worker-version.sh
         env:
-          REQUIRE_REAL_WRANGLER: '1'
+          REQUIRE_REAL_CF: '1'
 
   # 브랜치 보호에서 필수로 지정할 단일 체크. 경로 필터로 건너뛴 잡은 통과로 본다.
   ci-ok:

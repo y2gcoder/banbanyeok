@@ -11,6 +11,7 @@ export default defineConfig({
     compatibilityFlags: config.compatibility_flags,
     workersDev: config.workers_dev,
     previewUrls: config.preview_urls,
+    observability: config.observability,
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
@@ -19,7 +20,7 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       API_ORIGIN: bindings.text(process.env.API_ORIGIN ?? ""),
-      CANONICAL_HOST: bindings.text(""),
+      CANONICAL_HOST: bindings.text(process.env.SITE_DOMAIN ?? ""),
       CF_VERSION_METADATA: bindings.versionMetadata(),
       PROXY_SHARED_SECRET: bindings.secret(),
     },
