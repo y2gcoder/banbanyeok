@@ -14,7 +14,7 @@ testcontainers = "1.21.4"
 konsist = "0.18.1"
 ktlint-plugin = "14.1.0"
 ktlint = "1.8.0"
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 postgres-jdbc = "42.7.14"
 
 # --- P3 서버 (게시일은 Maven Central 디렉토리 목록, 확인일 2026-11-14) ---
