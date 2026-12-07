@@ -114,14 +114,26 @@ def validate(args):
         ("/opengraph-image", args.assets / "opengraph-image.png", "image/png"),
         (f"{pair.path}/opengraph-image", args.assets / f"{pair.path.lstrip('/')}/opengraph-image.png", "image/png"),
     )
-    expected = [(path, file.read_bytes(), mime) for path, file, mime in assets]
+    pending = [(path, file.read_bytes(), mime, None) for path, file, mime in assets]
     chunk = next(iter(sorted((args.assets / "_next" / "static").rglob("*.js"))), None)
     if chunk is None:
         raise Invalid("빌드에 /_next/static 청크가 없습니다")
     chunk_path = "/" + chunk.relative_to(args.assets).as_posix()
     missing_chunk = f"/_next/static/banbanyeok-candidate-missing-{args.version}.js"
     first, second = pair.path.removeprefix("/meet/").split("-")
-    link = f"?v=1&o={first}.{second}&m=f"
+    pending.extend((
+        ("/api/healthz", None, None, None),
+        (chunk_path, chunk.read_bytes(), "text/javascript", "chunk"),
+        (missing_chunk, None, None, "missing"),
+        ("/", None, None, None),
+        (pair.path, None, None, None),
+    ))
+    if args.api_connected:
+        link = f"?v=1&o={first}.{second}&m=f"
+        pending.extend((
+            (f"/result{link}", None, None, "result"),
+            (f"/s/og{link}", None, None, "link-card"),
+        ))
     headers = {
         "User-Agent": "banbanyeok-worker-candidate/1",
         "Cloudflare-Workers-Version-Overrides": f'{args.worker}="{args.version}"',
@@ -144,18 +156,22 @@ def validate(args):
             status = response.code
             version = response.headers.get("X-Banbanyeok-Worker-Version")
             cache = response.headers.get("Cache-Control", "")
+            if kind != "missing":
+                if status in (404, 502, 504):
+                    raise Pending(f"{path}: HTTP {status}")
+                if status not in (200, 503):
+                    raise Invalid(f"{path}: 예상하지 못한 HTTP {status}")
+            if version != args.version:
+                observed = version if re.fullmatch(r"[0-9a-f-]{36}", version or "") else "없음"
+                ray = response.headers.get("CF-Ray", "")
+                edge = f", CF-Ray {ray}" if re.fullmatch(r"[0-9a-fA-F]+-[A-Z0-9]{3,4}", ray) else ""
+                raise Pending(f"{path}: 후보 버전 대기 (HTTP {status}, 응답 버전 {observed}{edge})")
             if kind == "missing":
-                if status != 404 or version != args.version:
+                if status != 404:
                     raise Pending(f"{path}: 후보의 404 아직 확인되지 않음 (HTTP {status})")
                 if "no-store" not in cache or "immutable" in cache:
                     raise Invalid(f"{path}: 없는 청크의 404가 캐시됩니다 ({cache})")
                 return
-            if status in (404, 502, 504):
-                raise Pending(f"{path}: HTTP {status}")
-            if status not in (200, 503):
-                raise Invalid(f"{path}: 예상하지 못한 HTTP {status}")
-            if version != args.version:
-                raise Pending(f"{path}: 후보 버전 아직 확인되지 않음")
             if kind == "chunk":
                 if status != 200 or response.headers.get_content_type() != mime or cache != IMMUTABLE:
                     raise Invalid(f"{path}: 청크가 1년 캐시 JS로 나오지 않습니다 (HTTP {status}, {cache})")
@@ -192,26 +208,23 @@ def validate(args):
             else:
                 raise Invalid(f"{path}: HTML 응답 HTTP {status}")
 
-    while True:
-        try:
-            for path, content, mime in expected:
-                check(path, content, mime)
-            check("/api/healthz")
-            check(chunk_path, chunk.read_bytes(), "text/javascript", kind="chunk")
-            check(missing_chunk, kind="missing")
-            check("/")
-            check(pair.path)
-            if args.api_connected:
-                check(f"/result{link}", kind="result")
-                check(f"/s/og{link}", kind="link-card")
-            rendered = "·결과 화면·공유 OG" if args.api_connected else ""
-            print(f"ok 후보 {args.version}: 사이트맵·기본/조합 OG·청크 캐시·API·홈/조합 HTML{rendered} 확인")
-            return
-        except Pending as error:
+    while pending:
+        remaining = []
+        for probe in pending:
+            try:
+                check(*probe)
+            except Pending as error:
+                remaining.append(probe)
+                print(f"대기 {error}", flush=True)
+        pending = remaining
+        if pending:
             if time.monotonic() + args.interval >= deadline:
-                raise Invalid(f"후보 준비 시간 초과: {error}") from error
-            print(f"대기 {error}", flush=True)
+                paths = ", ".join(path for path, *_ in pending)
+                raise Invalid(f"후보 준비 시간 초과 ({paths})")
             time.sleep(args.interval)
+
+    rendered = "·결과 화면·공유 OG" if args.api_connected else ""
+    print(f"ok 후보 {args.version}: 사이트맵·기본/조합 OG·청크 캐시·API·홈/조합 HTML{rendered} 확인")
 
 
 def exceeded(_signum, _frame):
@@ -228,7 +241,7 @@ def main():
     parser.add_argument("--api-connected", action="store_true")
     parser.add_argument("--noindex", action="store_true")
     parser.add_argument("--interval", type=float, default=3)
-    parser.add_argument("--max-wait", type=float, default=18)
+    parser.add_argument("--max-wait", type=float, default=90)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9-]+", args.worker) or not re.fullmatch(r"[0-9a-f-]{36}", args.version):
         parser.error("Worker 이름과 후보 버전 ID가 필요합니다")

@@ -123,6 +123,10 @@ class CandidateCheck(unittest.TestCase):
                     return self.finish_probe(404)
                 if scenario == "wrong-version" or (scenario == "recovers" and len(calls) == 1):
                     return self.finish_probe(200, version=OLD)
+                if scenario == "interleaved-versions":
+                    if ((self.path == "/sitemap.xml" and calls.count(self.path) > 1)
+                            or (self.path == "/opengraph-image" and calls.count(self.path) == 1)):
+                        return self.finish_probe(200, version=OLD)
                 if self.path == "/sitemap.xml":
                     body = b"wrong" if scenario == "wrong-hash" else sitemap
                     return self.finish_probe(200, body, "application/xml", noindex_header=noindex)
@@ -215,6 +219,7 @@ class CandidateCheck(unittest.TestCase):
                 if cache is not None:
                     self.send_header("Cache-Control", cache)
                 self.send_header("X-Banbanyeok-Worker-Version", version)
+                self.send_header("CF-Ray", "0123456789abcdef-IAD")
                 if noindex_header:
                     self.send_header("X-Robots-Tag", "noindex")
                 if location is not None:
@@ -297,8 +302,12 @@ class CandidateCheck(unittest.TestCase):
                     self.assertTrue(set((*ASSETS_AND_API, "/", PAIR)).issubset(calls))
                     self.assertEqual(set(RENDERED).issubset(calls), api_connected)
                     if scenario == "recovers":
-                        self.assertGreaterEqual(calls.count("/sitemap.xml"), 5)
-                        self.assertGreaterEqual(calls.count(PAIR), 2)
+                        self.assertEqual(calls.count("/sitemap.xml"), 2)
+                        self.assertEqual(calls.count(PAIR), 2)
+                    if scenario == "interleaved-versions":
+                        self.assertEqual(calls.count("/sitemap.xml"), 1)
+                        self.assertEqual(calls.count("/opengraph-image"), 2)
+                        self.assertIn(f"응답 버전 {OLD}, CF-Ray 0123456789abcdef-IAD", result.stdout)
                 else:
                     self.assertEqual(stages, [staged, initial])
                     self.assertNotIn("/should-never-follow", calls)
@@ -351,6 +360,9 @@ class CandidateCheck(unittest.TestCase):
                          "html-svg-title-only", "html-mime", "html-robots", "html-header-noindex", "html-redirect"):
             with self.subTest(scenario=scenario):
                 self.rollout(scenario, False)
+
+    def test_interleaved_version_routing_keeps_completed_checks(self):
+        self.rollout("interleaved-versions", True)
 
     def test_transient_404_and_ignored_override_recover(self):
         self.rollout("recovers", True)
