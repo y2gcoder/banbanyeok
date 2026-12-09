@@ -5,7 +5,7 @@ kotlin = "2.4.21"                  # 2026-10-08 게시. 2.5.0-RC는 안정판이
 kotlinx-serialization = "1.13.0"   # 1.13.0은 2026-11-11 게시라 제외
 kotlinx-coroutines = "1.11.0"
 # 서버는 Ktor로 확정. 실제 프레임워크 연결은 P3에서 구현한다.
-ktor = "3.6.1"                     # 2026-10-29 게시
+ktor = "3.6.2"                     # 2026-10-29 게시
 logback = "1.6.8"
 
 kotest = "6.2.7"
@@ -15,7 +15,7 @@ konsist = "0.18.1"
 ktlint-plugin = "14.1.0"
 ktlint = "1.8.0"
 detekt = "2.0.0-alpha.6"
-postgres-jdbc = "42.7.14"
+postgres-jdbc = "42.7.15"
 
 # --- P3 서버 (게시일은 Maven Central 디렉토리 목록, 확인일 2026-11-14) ---
 exposed = "1.6.1"                  # 2026-11-04
