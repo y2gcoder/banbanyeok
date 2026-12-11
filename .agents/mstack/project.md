@@ -14,7 +14,7 @@ Codex는 기본 커밋 전 diff 검토를 수행한다. 화면 변경의 인터�
 
 ## Shipping and merge
 
-코디네이터가 기본 브랜치의 `AGENTS.md`와 `.agents/skills/issue-to-pr/SKILL.md`의 병합 절차를 따른다. 병합 준비를 보고하기 전에 `ci-ok`, `gitleaks`, 실행 증거, 현재 PR 헤드 SHA에 대한 다른 계열 모델의 독립 리뷰를 확인한다.
+병합 권한은 기본 브랜치의 `AGENTS.md` 중 ‘위임’을 따른다. 병합 절차는 `.agents/skills/issue-to-pr/SKILL.md`를 참고한다. 병합 준비를 보고하기 전에 `ci-ok`, `gitleaks`, 실행 증거, 현재 PR 헤드 SHA에 대한 다른 계열 모델의 독립 리뷰를 확인한다.
 
 ## Plan unit
 
