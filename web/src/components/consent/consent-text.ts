@@ -37,7 +37,7 @@ export const CONSENT_COPY = {
   bothNeeded: "두 가지 모두 체크해야 PostHog 통계를 모아요.",
   collect: {
     label: "PostHog 이용 통계 수집·이용에 동의해요 (선택)",
-    detail: "서비스 개선용 · 첫 방문·초대 링크·기능·오류·속도 기록, 무작위 ID",
+    detail: "개선용 · 첫 방문·초대 링크·이용·오류·속도, 무작위 ID",
   },
   transfer: {
     label: "PostHog 통계의 국외 이전에 동의해요 (선택)",
