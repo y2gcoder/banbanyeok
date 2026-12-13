@@ -127,7 +127,11 @@ describe("속성 검증(실행 시)", () => {
     expect(propertyProblems(EVENT_SPECS.share_clicked, { ...share, room_stage: "full" })).toEqual([
       expect.stringContaining("room_stage: 허용 값이 아닙니다"),
     ]);
-    expect(doc.schemaVersion).toBe(6);
+  });
+
+  it("첫 방문에는 이벤트 전용 속성이 없다", () => {
+    expect(doc.schemaVersion).toBe(7);
+    expect(EVENT_SPECS.first_visit).toEqual({});
   });
 
   it("공유 채널은 카카오톡 공유 API(kakao)·시스템 공유 시트(system)·링크 복사(copy) 셋이다", () => {

@@ -73,6 +73,33 @@ describe("redactCapture(before_send)", () => {
     expect(JSON.stringify(result)).not.toContain("ABC");
   });
 
+  it.each(["first_visit", "link_opened"])("%s 방 유입 계측에는 주소를 보내지 않는다", (event) => {
+    const properties = {
+      $host: "banbanyeok.app",
+      $session_id: "session",
+      distinct_id: "browser",
+      $pathname: "/r/qt7yvmsht3",
+      $referring_domain: "example.com",
+      ...(event === "link_opened" ? { link_type: "room", referrer_kind: "direct" } : {}),
+    };
+    const result = redactCapture(
+      capture(properties, {
+        event,
+        $set_once: { $initial_current_url: SHARE_URL },
+        $set: { $referrer: SHARE_URL },
+      }),
+    );
+    expect(result?.properties).toEqual({
+      $host: "banbanyeok.app",
+      $session_id: "session",
+      distinct_id: "browser",
+      $geoip_disable: true,
+      ...(event === "link_opened" ? { link_type: "room", referrer_kind: "direct" } : {}),
+    });
+    expect(result?.$set_once).toEqual({});
+    expect(result?.$set).toEqual({});
+  });
+
   it("방 링크의 방 ID는 어떤 URL 속성에도 남지 않는다(현재·이전·진입 주소)", () => {
     const room = "https://banbanyeok.example/r/qt7yvmsht3";
     const result = redactCapture(

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "description": "분석 이벤트 정의(tech-stack 7.3)의 단일 원천. 웹 TS 타입·검증표는 web/scripts/build-analytics-events.ts가 여기서 생성한다(pnpm gen:events). Kotlin 상수는 서버·앱이 이벤트를 보내기 시작할 때 같은 방식으로 생성한다. 출발역·별칭·방 ID 원문은 어떤 속성에도 넣지 않는다. SDK가 스스로 만드는 이벤트는 sdkEvents에 적은 것만 허용한다.",
   "privacy": {
     "forbiddenPropertyNames": [
@@ -262,9 +262,15 @@
       ]
     },
     {
+      "name": "first_visit",
+      "source": "client",
+      "description": "통계에 동의한 브라우저에서 처음으로 기록하는 방문. 브라우저와 방문은 통계 도구의 무작위 식별자로 구분한다.",
+      "properties": []
+    },
+    {
       "name": "link_opened",
-      "source": "client_or_server",
-      "description": "공유 링크를 열었다(바이럴 측정). 서버가 방 링크 조회로 보낼 때는 서버만 보낸다.",
+      "source": "client",
+      "description": "공유 결과 링크를 열거나 조회에 성공한 방 초대 링크를 열었다. 방 초대는 방 해시가 있을 때 기록한다.",
       "properties": [
         {
           "name": "link_type",

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIdempotencyKey } from "@/components/common/use-idempotency-key";
+import { useTrackLinkOpened } from "@/components/common/use-track-link-opened";
 import { Button } from "@/components/ui/button";
 import { roomHashProperty, track } from "@/lib/analytics";
 import { getRoom } from "@/lib/api/rooms";
@@ -78,7 +79,7 @@ function modeText(room: Room): string {
  * 방 화면: 링크로 들어온 사람의 첫 화면이자 만든 사람이 돌아오는 화면. 열리자마자 서버를 깨우고(콜드스타트),
  * 이 기기에 저장된 토큰(방별 localStorage)으로 "내 항목"을 찾는다. 토큰은 헤더로만 보내고 화면·주소·통계에 두지 않는다.
  */
-export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
+export function RoomScreen({ roomId: rawRoomId, sharedLink = false }: { roomId: string; sharedLink?: boolean }) {
   const roomId = normalizeRoomId(rawRoomId);
   const keys = useIdempotencyKey();
   // undefined = 아직 기기 저장소를 읽지 않음(서버 렌더링·수화 직후), null = 기록 없음
@@ -124,6 +125,17 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
   // TanStack은 다시 불러오기가 실패해도 이전 data를 유지한다. 방이 없다는 답은 이전 화면을 남기지 않고 곧바로 안내로 바꾼다.
   const notFound = resultGone || (query.isError && isRoomGone(query.error));
   const gone = notFoundVerdict === "gone";
+
+  const invite =
+    record !== undefined &&
+    (sharedLink || !viewerToken) &&
+    !notFound &&
+    query.isSuccess &&
+    !query.isPlaceholderData &&
+    room?.roomId === roomId
+      ? room
+      : undefined;
+  useTrackLinkOpened(invite);
 
   // 방 응답으로 기기 기록을 맞춘다: 내보내졌으면 참여자 토큰 정리. 저장해 둔 시각만 보고 지우지 않는다(서버는 활동마다 만료를 미룬다).
   useEffect(() => {

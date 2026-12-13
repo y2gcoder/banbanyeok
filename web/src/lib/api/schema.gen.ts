@@ -687,6 +687,8 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             roomHash?: components["schemas"]["RoomHash"];
+            /** @description 복구 키로 이미 만든 방을 돌려줬으면 true. 같은 Idempotency-Key로 응답을 재생하면 처음 응답의 값을 유지한다. 이 필드를 모르는 옛 서버에서는 생략한다. */
+            recovered?: boolean;
         };
         /**
          * @description 통계 이벤트의 `room_hash`(contracts/events.json)로 그대로 쓰는 값. 방 ID를 되돌릴 수 없다: 하위 키 roomKey = HMAC-SHA256(서버

@@ -18,12 +18,13 @@ import {
 } from "./consent";
 import type { EventProperties } from "./events.gen";
 import { applyInternalAnalyticsCommand, INTERNAL_ANALYTICS_KEY, isInternalAnalyticsExcluded } from "./internal";
-import { type RoomRef, roomHashProperty } from "./room";
+import { type RoomRef, roomHashOf, roomHashProperty } from "./room";
 import { createTracker, type PostHogClient } from "./tracker";
 import {
   clearAnalyticsStorage,
   deviceSecrets,
   isFirstVisit,
+  markFirstVisit,
   readAnalyticsId,
   referrerKind,
   trackingDeclined,
@@ -45,7 +46,10 @@ const tracker = createTracker({
   declined: () => trackingDeclined() || isInternalAnalyticsExcluded(),
   consented: () => readChoice() === "granted",
   clearStorage: clearAnalyticsStorage,
-  onReady: () => window.dispatchEvent(new Event(READY)),
+  onReady: () => {
+    if (markFirstVisit()) tracker.track("first_visit", {});
+    window.dispatchEvent(new Event(READY));
+  },
   secrets: deviceSecrets,
   // `no-external`: 녹화·설문·원격 스크립트를 내려받지 않는 빌드. 그래서 켜는 두 기능(오류 추적·웹 바이탈)의 확장은 SDK가 PostHog CDN에서
   // 받는 대신 우리 번들에서 같이 불러 둔다(init 전에 `__PosthogExtensions__`에 등록된다). 웹 바이탈은 원인 요소를 끈 기본 판(`web-vitals`).
@@ -115,14 +119,8 @@ export function subscribeAnalytics(onChange: () => void): () => void {
   };
 }
 
-/**
- * 이벤트를 보낸다(꺼져 있으면 아무것도 하지 않는다). 켜져 있으면 이 기기의 "첫 방문" 표시를 이 페이지의 첫 이벤트에서 정해 둔다:
- * 이후 같은 기기의 다른 페이지 로드는 첫 방문이 아니다.
- */
-export const track: typeof tracker.track = (name, properties) => {
-  if (tracker.enabled()) isFirstVisit();
-  tracker.track(name, properties);
-};
+/** 이벤트를 보낸다(꺼져 있으면 아무것도 하지 않는다). */
+export const track = tracker.track;
 
 /** 항목별 동의를 화면 구독용 문자열("00"~"11": 수집·이용, 국외 이전)로 돌려준다. 값이 같으면 같은 문자열이라 구독이 안정적이다. */
 export function currentConsentScopes(): string {
@@ -172,12 +170,18 @@ export function trackResultViewed(input: ResultViewedInput): void {
   track("result_viewed", { ...properties, ...(input.room ? roomHashProperty(input.room) : {}) });
 }
 
-/** 받은 링크 열림. 첫 방문 여부와 유입 경로 분류만 보낸다(리퍼러 원문은 보내지 않는다). */
-export function trackLinkOpened(linkType: EventProperties["link_opened"]["link_type"]): void {
-  if (!tracker.enabled()) return; // 꺼져 있으면 첫 방문 표시도 남기지 않는다.
+type LinkEntry = "url_state" | RoomRef;
+
+/** 받은 링크를 기록했으면 true. 방 초대는 서버가 준 방 해시가 있을 때만 기록한다. */
+export function trackLinkOpened(entry: LinkEntry): boolean {
+  if (!tracker.enabled()) return false;
+  const roomHash = entry === "url_state" ? undefined : roomHashOf(entry);
+  if (entry !== "url_state" && !roomHash) return false;
   track("link_opened", {
-    link_type: linkType,
+    link_type: entry === "url_state" ? "url_state" : "room",
     is_first_visit: isFirstVisit(),
     referrer_kind: referrerKind(document.referrer, navigator.userAgent, window.location.hostname),
+    ...(roomHash ? { room_hash: roomHash } : {}),
   });
+  return true;
 }

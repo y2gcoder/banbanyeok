@@ -171,8 +171,8 @@ export function createTracker(deps: TrackerDeps): Tracker {
         // 이전에 철회해 PostHog가 옵트아웃 표시를 남겼을 수 있다: 이번에는 동의했으므로 풀어 준다(옵트인 이벤트는 보내지 않는다).
         posthog.opt_in_capturing({ captureEventName: false });
         client = posthog;
-        flush();
         deps.onReady?.();
+        flush();
       })
       .catch(() => {
         // 광고 차단기 등으로 불러오지 못해도 화면은 영향이 없다. 이 페이지에서는 더 시도하지 않는다.

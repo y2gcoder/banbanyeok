@@ -229,7 +229,18 @@ class RoomIdempotencyHttpTest :
                 val response = json(HttpMethod.Post, FILLED_ROOMS, body)
                 response.status shouldBe HttpStatusCode.Created
                 val created = response.bodyObject()
-                json(HttpMethod.Post, FILLED_ROOMS, body).bodyObject() shouldBe created
+                created.getValue("recovered").jsonPrimitive.content shouldBe "false"
+                val recovered =
+                    json(HttpMethod.Post, FILLED_ROOMS, body) { headers.append("Idempotency-Key", "filled-recovery") }
+                OpenApiContract.assertValid(HttpMethod.Post, FILLED_ROOMS, recovered)
+                val recoveredRoom = recovered.bodyObject()
+                recoveredRoom.getValue("recovered").jsonPrimitive.content shouldBe "true"
+                (recoveredRoom - "recovered") shouldBe (created - "recovered")
+                json(
+                    HttpMethod.Post,
+                    FILLED_ROOMS,
+                    body,
+                ) { headers.append("Idempotency-Key", "filled-recovery") }.bodyObject() shouldBe recovered.bodyObject()
                 val path = "$ROOMS/${created.getValue("roomId").jsonPrimitive.content}"
                 val before = json(HttpMethod.Get, path).bodyObject()
                 before.getValue("mode").jsonPrimitive.content shouldBe "fast"
@@ -309,10 +320,12 @@ class RoomIdempotencyHttpTest :
                         json(HttpMethod.Post, DRAW_ROOMS, body) { headers.append("Idempotency-Key", "draw-room") }
                     first.status shouldBe HttpStatusCode.Created
                     OpenApiContract.assertValid(HttpMethod.Post, DRAW_ROOMS, first)
+                    val created = first.bodyObject()
+                    created.getValue("recovered").jsonPrimitive.content shouldBe "false"
                     val retried =
                         json(HttpMethod.Post, DRAW_ROOMS, body) { headers.append("Idempotency-Key", "draw-room") }
                     (retried.bodyAsText() == first.bodyAsText()) shouldBe true
-                    val path = "$ROOMS/${first.bodyObject().getValue("roomId").jsonPrimitive.content}"
+                    val path = "$ROOMS/${created.getValue("roomId").jsonPrimitive.content}"
                     val room = json(HttpMethod.Get, path)
                     OpenApiContract.assertValid(HttpMethod.Get, "$ROOMS/{roomId}", room)
                     val roomBody = room.bodyObject()

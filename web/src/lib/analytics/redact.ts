@@ -205,11 +205,14 @@ function redactDeep(value: unknown, secrets: readonly string[], depth = 0): unkn
   return out;
 }
 
-function redactBag(bag: Record<string, unknown> | undefined): void {
+function redactBag(bag: Record<string, unknown> | undefined, omitUrls: boolean): void {
   if (!bag) return;
   for (const [name, value] of Object.entries(bag)) {
     if (isCampaignProperty(name)) delete bag[name];
-    else if (typeof value === "string" && URL_PROPERTY.test(name)) bag[name] = redactUrl(value);
+    else if (URL_PROPERTY.test(name)) {
+      if (omitUrls && name.startsWith("$")) delete bag[name];
+      else if (typeof value === "string") bag[name] = redactUrl(value);
+    } else if (omitUrls && name.includes("referring_domain")) delete bag[name];
   }
 }
 
@@ -255,9 +258,10 @@ export function redactCapture(result: CaptureResult | null, context?: CaptureCon
   if (!result || context?.active?.() === false) return null;
   const event = result.event;
   if (event.startsWith("$") && !SDK_EVENTS.includes(event)) return null;
-  redactBag(result.properties);
-  redactBag(result.$set);
-  redactBag(result.$set_once);
+  const omitUrls = event === "first_visit" || (event === "link_opened" && result.properties.link_type === "room");
+  redactBag(result.properties, omitUrls);
+  redactBag(result.$set, omitUrls);
+  redactBag(result.$set_once, omitUrls);
   if (SDK_EVENTS.includes(event)) {
     const secrets = context?.secrets() ?? [];
     const redacted = redactDeep(result.properties, secrets) as CaptureResult["properties"];
