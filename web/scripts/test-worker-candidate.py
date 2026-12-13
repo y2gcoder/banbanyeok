@@ -65,6 +65,8 @@ def fake_cf(argv):
         event = {"type": "version-upload", "worker_name": args.worker, "version_id": os.environ["FAKE_UPLOAD_ID"]}
         with Path(os.environ["WRANGLER_OUTPUT_FILE_PATH"]).open("a") as output:
             output.write(json.dumps(event) + "\n")
+            if os.environ["FAKE_UPLOAD_AMBIGUOUS"] == "1":
+                output.write(json.dumps({**event, "version_id": OLD}) + "\n")
         return
 
     state = Path(os.environ["FAKE_STATE"])
@@ -91,6 +93,7 @@ def fake_cf(argv):
 
 class CandidateCheck(unittest.TestCase):
     def rollout(self, scenario, promoted):
+        upload_rejected = scenario in ("invalid-upload-id", "previous-upload-id", "ambiguous-upload-id")
         calls = []
         request_headers = []
         statuses = {}
@@ -278,7 +281,8 @@ class CandidateCheck(unittest.TestCase):
                 "FAKE_SITE": site,
                 "FAKE_STATE": str(state),
                 "FAKE_UPLOAD": str(upload),
-                "FAKE_UPLOAD_ID": "not-a-uuid" if scenario == "invalid-upload-id" else NEW,
+                "FAKE_UPLOAD_ID": {"invalid-upload-id": "not-a-uuid", "previous-upload-id": OLD}.get(scenario, NEW),
+                "FAKE_UPLOAD_AMBIGUOUS": str(int(scenario == "ambiguous-upload-id")),
                 "RETRY_SLEEP": "0",
             }
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -290,7 +294,8 @@ class CandidateCheck(unittest.TestCase):
                 )
                 self.assertTrue(upload.exists(), result.stdout + result.stderr)
                 self.assertEqual(result.returncode == 0, promoted, result.stdout + result.stderr)
-                if scenario == "invalid-upload-id":
+                if upload_rejected:
+                    self.assertIn("새 Worker 버전 UUID를 확인하지 못했습니다", result.stderr)
                     self.assertEqual(calls, [])
                     self.assertEqual(json.loads(state.read_text()), [initial])
                     return
@@ -354,6 +359,11 @@ class CandidateCheck(unittest.TestCase):
 
     def test_invalid_upload_id_leaves_previous_version_active(self):
         self.rollout("invalid-upload-id", False)
+
+    def test_previous_or_ambiguous_upload_id_leaves_previous_version_active(self):
+        for scenario in ("previous-upload-id", "ambiguous-upload-id"):
+            with self.subTest(scenario=scenario):
+                self.rollout(scenario, promoted=False)
 
     def test_bad_html_does_not_promote_even_when_assets_and_api_are_healthy(self):
         for scenario in ("html-500", "html-old", "html-empty", "html-home-empty", "html-title", "html-canonical",
