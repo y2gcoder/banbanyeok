@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIdempotencyKey } from "@/components/common/use-idempotency-key";
+import { useTrackLinkOpened } from "@/components/common/use-track-link-opened";
 import { Button } from "@/components/ui/button";
 import { roomHashProperty, track } from "@/lib/analytics";
 import { getRoom } from "@/lib/api/rooms";
@@ -124,6 +125,17 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
   // TanStack은 다시 불러오기가 실패해도 이전 data를 유지한다. 방이 없다는 답은 이전 화면을 남기지 않고 곧바로 안내로 바꾼다.
   const notFound = resultGone || (query.isError && isRoomGone(query.error));
   const gone = notFoundVerdict === "gone";
+
+  const invite =
+    record !== undefined &&
+    !viewerToken &&
+    !notFound &&
+    query.isSuccess &&
+    !query.isPlaceholderData &&
+    room?.roomId === roomId
+      ? room
+      : undefined;
+  useTrackLinkOpened(invite);
 
   // 방 응답으로 기기 기록을 맞춘다: 내보내졌으면 참여자 토큰 정리. 저장해 둔 시각만 보고 지우지 않는다(서버는 활동마다 만료를 미룬다).
   useEffect(() => {

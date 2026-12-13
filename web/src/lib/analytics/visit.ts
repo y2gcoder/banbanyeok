@@ -75,14 +75,24 @@ export function clearAnalyticsStorage(): void {
   }
 }
 
-/** 이 기기의 첫 방문인지. 페이지를 불러온 첫 호출에서 정하고 표시를 남긴다(같은 페이지 안에서는 값이 바뀌지 않는다). */
+/** 이 페이지가 열렸을 때 이 기기의 첫 통계 방문이었는지. */
 export function isFirstVisit(): boolean {
   if (firstVisit !== undefined) return firstVisit;
   try {
-    firstVisit = window.localStorage.getItem(SEEN_KEY) === null;
+    return window.localStorage.getItem(SEEN_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
+/** 통계 도구가 준비된 뒤 첫 방문을 한 번 확정한다. */
+export function markFirstVisit(): boolean {
+  if (firstVisit !== undefined) return false;
+  try {
+    firstVisit = isFirstVisit();
     window.localStorage.setItem(SEEN_KEY, "1");
   } catch {
-    firstVisit = false; // 저장소를 쓸 수 없으면 첫 방문으로 부풀리지 않는다.
+    firstVisit = false;
   }
   return firstVisit;
 }

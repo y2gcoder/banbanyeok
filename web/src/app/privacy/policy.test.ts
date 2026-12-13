@@ -673,16 +673,16 @@ describe("개인정보 처리방침", () => {
 
   it.each([
     {
-      date: "2026-12-01",
-      label: "2026년 12월 1일 개정판",
+      date: "2026-12-05",
+      label: "2026년 12월 5일 개정판",
       previousEnd: "은 같은 날 이 판을 시행하기 전까지 적용했습니다.",
-      previousPeriod: "2026년 12월 1일 하루, 2026년 12월 1일 개정판 시행 전까지 적용했습니다.",
+      previousPeriod: "2026년 12월 5일 하루, 2026년 12월 5일 개정판 시행 전까지 적용했습니다.",
     },
     {
-      date: "2026-12-05",
-      label: "2026년 12월 5일 시행판",
+      date: "2026-12-14",
+      label: "2026년 12월 14일 시행판",
       previousEnd: "은 이 판을 시행한 날 배포 전까지 적용했습니다.",
-      previousPeriod: "2026년 12월 1일부터 2026년 12월 5일 이 판 시행 전까지 적용했습니다.",
+      previousPeriod: "2026년 12월 5일부터 2026년 12월 14일 이 판 시행 전까지 적용했습니다.",
     },
   ])("$date 시행판과 직전 판의 적용 기간을 구별한다", ({ date, ...expected }) => {
     expect(revisionHistory(date)).toEqual(expected);
@@ -692,18 +692,20 @@ describe("개인정보 처리방침", () => {
     const text = textOf(POLICY, "changes");
     expect(lineOf(POLICY, "changes", "변경 이력: 2026년 11월 26일 시행판은")).toContain("자체 합계를 도입");
     const { label, previousPeriod } = revisionHistory(REVISION_DATE);
-    // 이 판(#292 모으는 중의 초대): 고친 항과 화면 안내를 하는 이유, 그대로인 것을 적는다.
     const current = lineOf(POLICY, "changes", `변경 이력: ${label}은`);
-    expect(current).toContain(
+    expect(current).toContain("첫 방문과 방 초대 링크를 연 기록");
+    expect(current).toContain("다시 동의한 경우에만 바뀐 항목을 모읍니다");
+    expect(current).toContain(`2026년 12월 5일 시행판${revisionHistory(REVISION_DATE).previousEnd}`);
+    const dec05 = lineOf(POLICY, "changes", "변경 이력: 2026년 12월 5일 시행판은");
+    expect(dec05).toContain(
       "출발역을 모으는 중인 방의 링크 미리보기(메신저에 보이는 그림과 글)와 카카오톡 공유 메시지(제목, 본문, 그림, 버튼), 기기 공유 창으로 넘기는 제목과 본문에 약속 날짜를 정한 방은 그 날짜(시각을 정했으면 시각을, 시각 없이 시간대를 골랐으면 시간대를 함께 싣고, 둘 다 없으면 날짜만), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣는다고 적었습니다",
     );
-    expect(current).toContain("기기 공유 창은 전처럼 그림을 넘기지 않습니다");
-    expect(current).toContain("번호가 없는 링크이거나 방 정보를 받지 못하면 전처럼 기본 초대입니다");
-    expect(current).toContain("사람의 이름·출발역·소요시간은 모으는 중의 미리보기에 넣지 않고");
-    expect(current).toContain("중요한 변경이라 화면에 알립니다");
-    expect(current).toContain("이용 통계는 그대로입니다");
-    expect(current).toContain(`2026년 12월 1일 시행판${revisionHistory(REVISION_DATE).previousEnd}`);
-    // 직전 판(#286 후보 비교)의 이력은 그 판 이름으로 남는다.
+    expect(dec05).toContain("기기 공유 창은 전처럼 그림을 넘기지 않습니다");
+    expect(dec05).toContain("번호가 없는 링크이거나 방 정보를 받지 못하면 전처럼 기본 초대입니다");
+    expect(dec05).toContain("사람의 이름·출발역·소요시간은 모으는 중의 미리보기에 넣지 않고");
+    expect(dec05).toContain("중요한 변경이라 화면에 알립니다");
+    expect(dec05).toContain("이용 통계는 그대로입니다");
+    expect(dec05).toContain("2026년 12월 1일 시행판은 이 판을 시행한 날 배포 전까지 적용했습니다.");
     const dec01 = lineOf(POLICY, "changes", "변경 이력: 2026년 12월 1일 시행판은");
     expect(dec01).toContain("'후보 비교' 방을 더했습니다");
     expect(dec01).toContain("2항: 방 정보에 방장이 고른 만날 역 후보(2~5곳, 후보 비교 방만)를 더했습니다");
@@ -751,7 +753,7 @@ describe("개인정보 처리방침", () => {
       "11월 29일 시행판](https://github.com/y2gcoder/banbanyeok/blob/9d5b3e88ceacfe0deabf1b4f90a9d348cee0aafd/docs/legal/privacy-policy.md): 2026년 11월 29일부터 2026년 11월 30일 시행판 시행 전까지 적용했습니다.",
     );
     expect(text).toContain(
-      `12월 1일 시행판](https://github.com/y2gcoder/banbanyeok/blob/7283beec05afb78bcebbb055ecfd04eb330f7c62/docs/legal/privacy-policy.md): ${previousPeriod}`,
+      `12월 5일 시행판](https://github.com/y2gcoder/banbanyeok/blob/baf1dc13296b77bbe643b3f26d4e87b1596525fd/docs/legal/privacy-policy.md): ${previousPeriod}`,
     );
     expect(retire).toContain(
       "수집하는 정보, 처리 목적, 보유 기간, 처리 위탁과 국외 이전, 이용 통계는 바뀌지 않았습니다",
@@ -912,7 +914,7 @@ describe("개인정보 처리방침", () => {
       expect(existsSync(resolve(legal, url.split("/docs/legal/")[1] ?? "")), url).toBe(true);
     }
     const versions = text.split("\n").filter((l) => l.startsWith("["));
-    expect(versions).toHaveLength(18);
+    expect(versions).toHaveLength(19);
     expect(text).toContain(
       "11월 30일 시행판](https://github.com/y2gcoder/banbanyeok/blob/48e9175504ec0d0920de5b6efdbee863954ee2e8/docs/legal/privacy-policy.md): 2026년 11월 30일부터 2026년 12월 1일 시행판 시행 전까지 적용했습니다.",
     );
@@ -1009,50 +1011,32 @@ describe("개인정보 처리방침", () => {
     ["2026-12-02", ["12월 1일 시행판", "11월 28일 시행판", "11월 27일 개정판", "11월 27일 시행판", "11월 26일 시행판"]],
     ["2026-12-03", ["12월 1일 시행판", "11월 28일 시행판", "11월 27일 개정판", "11월 27일 시행판"]],
     ["2026-12-04", ["12월 1일 시행판", "11월 28일 시행판"]],
-    ["2026-12-05", ["12월 1일 시행판"]],
-    ["2026-12-07", ["12월 1일 시행판"]],
-    ["2026-12-08", []],
+    ["2026-12-05", ["12월 5일 시행판", "12월 1일 시행판"]],
+    ["2026-12-07", ["12월 5일 시행판", "12월 1일 시행판"]],
+    ["2026-12-08", ["12월 5일 시행판"]],
+    ["2026-12-12", []],
   ])("%s에 시행하면 그날 7일 안내 기간이 남은 앞선 판만 함께 싣는다", (date, labels) => {
     expect(earlierNoticesOn(date).map((e) => e.label.replace("2026년 ", ""))).toEqual(labels);
   });
 
-  it("모으는 중의 초대(#292) 중요 변경 안내는 시행일부터 7일이고, 안내 기간이 남은 앞선 판의 행을 뒤에 싣는다", () => {
+  it("이용 통계 중요 변경 안내는 시행일부터 7일이고, 안내 기간이 남은 앞선 판의 행을 뒤에 싣는다", () => {
     expect(CHANGE_NOTICE).not.toBeNull();
     expect(changeNoticeProblems(CHANGE_NOTICE, CHANGE_NOTICE_DAYS)).toEqual([]);
     expect(CHANGE_NOTICE?.since).toBe(REVISION_DATE);
     expect(CHANGE_NOTICE?.until).toBe(addDays(REVISION_DATE, CHANGE_NOTICE_DAYS - 1));
     expect(CHANGE_NOTICE?.previous).toEqual({
-      label: "2026년 12월 1일 시행판",
-      url: "https://github.com/y2gcoder/banbanyeok/blob/7283beec05afb78bcebbb055ecfd04eb330f7c62/docs/legal/privacy-policy.md",
+      label: "2026년 12월 5일 시행판",
+      url: "https://github.com/y2gcoder/banbanyeok/blob/baf1dc13296b77bbe643b3f26d4e87b1596525fd/docs/legal/privacy-policy.md",
     });
     const rows = CHANGE_NOTICE?.rows ?? [];
     const mine = rows.filter((r) => !r.item.startsWith("["));
-    // 경로마다 넘기는 것이 다르다: 링크 미리보기(그림·글), 카카오톡 메시지(제목·본문·그림·버튼), 기기 공유 창(제목·본문·주소, 그림 없음).
-    expect(mine.map((r) => r.item)).toEqual([
-      "모으는 중의 링크 미리보기 (6항)",
-      "모으는 중의 카카오톡 공유 메시지 (6항)",
-      "모으는 중의 기기 공유 창 (6항)",
-    ]);
-    const [preview, kakao, sheet] = mine;
-    expect(preview?.before).toBe(
-      "방의 내용이 없는 기본 초대 문구와 사이트 기본 그림(후보 비교 방은 제목과 그림에 후보 역 이름, 설명에 후보 개수)",
-    );
-    expect(preview?.after).toContain(
-      "약속 날짜를 정한 방은 그 날짜(시각을 정했으면 시각을, 시각 없이 시간대를 골랐으면 시간대를 함께 싣고, 둘 다 없으면 날짜만), 출발역을 넣은 사람이 있으면 그 인원, 지금 새로 참여할 수 없으면 그렇다는 안내를 넣음",
-    );
-    expect(preview?.after).toContain("사람의 이름·출발역·소요시간은 없음");
-    expect(preview?.after).toContain("번호가 없는 링크이거나 방 정보를 받지 못하면 전과 같은 기본 초대");
-    expect(kakao?.before).toContain("사이트 기본 그림, 버튼 '내 출발역 넣기'");
-    expect(kakao?.after).toContain("새로 참여할 수 없는 방은 버튼이 '방 보기'");
-    expect(sheet?.before).toContain("그림은 넘기지 않음");
-    expect(sheet?.after).toContain("그림은 전처럼 넘기지 않고");
-    expect(sheet?.after).not.toContain("초대 그림");
-    expect(CHANGE_NOTICE?.summary).toContain(
-      "출발역을 모으는 중인 방의 링크 미리보기와 카카오톡 공유 메시지, 기기 공유 창으로 넘기는 글에 약속 날짜(정한 방만), 출발역을 넣은 인원, 새로 참여할 수 없다는 안내가 담길 수 있습니다",
-    );
+    expect(mine).toHaveLength(1);
+    expect(mine[0]?.after).toContain("다시 동의한 경우에만 수집");
+    expect(CHANGE_NOTICE?.summary).toContain("첫 방문과 방 초대 링크를 연 기록을 통계에 추가합니다");
     expect(CHANGE_NOTICE?.summary).not.toMatch(/\d+일까지/);
     // 앞선 판 중 이 판 시행일에 7일 안내 기간이 남은 판만, 새 판부터 머리말을 붙여 뒤에 싣는다(15항의 7일 약속을 끊지 않는다).
     const earlier = [
+      { prefix: "[12월 5일 시행판] ", label: "2026년 12월 5일 시행판", since: "2026-12-05", count: 3 },
       { prefix: "[12월 1일 시행판] ", label: "2026년 12월 1일 시행판", since: "2026-12-01", count: 3 },
       { prefix: "[11월 28일 시행판] ", label: "2026년 11월 28일 시행판", since: "2026-11-28", count: 2 },
       { prefix: "[11월 27일 개정판] ", label: "2026년 11월 27일 개정판", since: "2026-11-27", count: 2 },

@@ -109,6 +109,7 @@ private suspend fun ApplicationCall.createRoom(
             created.participantToken,
             created.expiresAt.toString(),
             created.roomHash,
+            created.recovered,
         )
     }
 }

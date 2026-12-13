@@ -109,7 +109,13 @@ ${specTable(doc.commonProperties)}
 
 /** 웹이 보내는 이벤트별 속성(서버 전용 이벤트는 없다). */
 export interface EventProperties {
-${events.map((event) => `${event.name}: {\n${interfaceBody(event.properties)}\n};`).join("\n")}
+${events
+  .map((event) =>
+    event.properties.length === 0
+      ? `${event.name}: Record<string, never>;`
+      : `${event.name}: {\n${interfaceBody(event.properties)}\n};`,
+  )
+  .join("\n")}
 }
 
 export type EventName = keyof EventProperties;

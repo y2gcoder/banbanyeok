@@ -41,10 +41,6 @@ export function useRecoverableRoom(kind: "draw" | "filled", onEntered?: (input: 
     endDrawRoomAttempt(attemptId);
     saveRoomSettings(created.roomId, { kind: "filled", mode: input.mode ?? "fair", band: input.meetingBand ?? null });
     onEntered?.(input);
-    track("room_created", {
-      hidden_used: false,
-      ...roomHashProperty({ roomId: created.roomId, roomHash: created.roomHash }),
-    });
     router.push(roomPath(created.roomId));
   };
 
@@ -55,6 +51,9 @@ export function useRecoverableRoom(kind: "draw" | "filled", onEntered?: (input: 
         kind === "filled"
           ? await createFilledRoom({ ...body, mode: input.mode ?? "fair" }, attempt.idempotencyKey)
           : await createDrawRoom(body, attempt.idempotencyKey);
+      if (!created.recovered) {
+        track("room_created", { hidden_used: false, ...roomHashProperty(created) });
+      }
       const creation = { created, input, attemptId: attempt.id };
       return { creation, saved: persist(creation) };
     },

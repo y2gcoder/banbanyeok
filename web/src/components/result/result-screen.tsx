@@ -5,11 +5,12 @@ import { ArrowLeftIcon, DicesIcon, RotateCwIcon } from "lucide-react";
 import Link from "next/link";
 import { parseAsInteger, parseAsString, useQueryStates } from "nuqs";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTrackLinkOpened } from "@/components/common/use-track-link-opened";
 import { Wordmark } from "@/components/common/wordmark";
 import { ShareActions } from "@/components/share/share-actions";
 import { Button } from "@/components/ui/button";
 import { TimeBasisNote } from "@/components/when/time-basis";
-import { track, trackLinkOpened, trackResultViewed } from "@/lib/analytics";
+import { track, trackResultViewed } from "@/lib/analytics";
 import { resultErrorMessage } from "@/lib/api/errors";
 import { recommendQueryOptions, takeResponseMillis } from "@/lib/api/queries";
 import type { Mode } from "@/lib/api/types";
@@ -128,13 +129,7 @@ export function ResultScreen({
     });
   }, [data, view, isPlaceholder, count, state.mode]);
 
-  // 통계: 받은 링크가 열렸다(한 번).
-  const linkReported = useRef(false);
-  useEffect(() => {
-    if (variant !== "received" || linkReported.current) return;
-    linkReported.current = true;
-    trackLinkOpened("url_state");
-  }, [variant]);
+  useTrackLinkOpened(variant === "received" ? "url_state" : undefined);
 
   const choice: ChoiceContext = { mode: state.mode, participantCount: count, variant };
 

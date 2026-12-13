@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { submitFilledRoom } from "../e2e/support/room-fixture";
 import { LOCAL_ORIGIN } from "../playwright.mock";
+import { CONSENT_VERSION } from "../src/lib/analytics/consent";
 import { test } from "./analytics-fixture";
 
 // 통계 키를 박아 빌드한 앱(playwright.analytics.config.ts)에서의 동의(옵트인)와 실제 전송 내용.
@@ -123,9 +124,9 @@ test("키와 기존 동의가 있어도 로컬 호스트에서는 PostHog를 시
   baseURL,
 }) => {
   const probe = await attachProbe(context, baseURL ?? "");
-  await page.addInitScript(() => {
-    localStorage.setItem("bby.analytics.consent", JSON.stringify({ v: 4, collect: true, transfer: true }));
-  });
+  await page.addInitScript((v) => {
+    localStorage.setItem("bby.analytics.consent", JSON.stringify({ v, collect: true, transfer: true }));
+  }, CONSENT_VERSION);
   await page.goto(`${LOCAL_ORIGIN}/privacy`);
   await expect(page.getByText("이 서비스는 지금 PostHog 이용 통계를 모으지 않아요.")).toBeVisible();
   await expect(await analyticsKeys(page)).toEqual([]);
@@ -205,7 +206,7 @@ test("거부: 배너가 사라지고 요청 0건, 새로 고쳐도 다시 묻지
   expect(probe.outside).toEqual([]);
   expect(await analyticsKeys(page)).toEqual([]);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("bby.analytics.consent") ?? "{}"))).toMatchObject({
-    v: 4,
+    v: CONSENT_VERSION,
     collect: false,
     transfer: false,
   });
@@ -253,6 +254,7 @@ test("동의: 그때부터 수집 주소로만, 계약의 이벤트만, 출발�
   const ours = probe.events.filter((e) => !e.event.startsWith("$"));
   expect(new Set(ours.map((e) => e.event))).toEqual(
     new Set([
+      "first_visit",
       "analytics_consent_changed",
       "input_completed",
       "room_created",
@@ -264,7 +266,12 @@ test("동의: 그때부터 수집 주소로만, 계약의 이벤트만, 출발�
       "seo_to_input_clicked",
     ]),
   ); // $pageview·$autocapture 등 자동 이벤트 없음
-  expect(ours[0]?.event).toBe("analytics_consent_changed"); // 동의한 순간이 첫 이벤트다(그 전 이벤트는 없다)
+  expect(ours.map((e) => e.event).slice(0, 2)).toEqual(["first_visit", "analytics_consent_changed"]);
+  expect(ours.filter((e) => e.event === "first_visit")).toHaveLength(1);
+  expect(ours.find((e) => e.event === "link_opened")?.properties).toMatchObject({
+    link_type: "url_state",
+    is_first_visit: false,
+  });
 
   for (const { event, properties } of probe.events) {
     expect(
@@ -407,13 +414,16 @@ test("다른 탭에서 철회해도 이 탭의 수집이 멈춘다", async ({ pa
 
 for (const signal of ["doNotTrack", "globalPrivacyControl"] as const) {
   test(`${signal}가 켜져 있으면 묻지 않고, 이미 동의했어도 수집하지 않는다`, async ({ page, context, baseURL }) => {
-    await context.addInitScript((name) => {
-      Object.defineProperty(navigator, name, { get: () => (name === "doNotTrack" ? "1" : true) });
-      localStorage.setItem(
-        "bby.analytics.consent",
-        JSON.stringify({ v: 4, collect: true, transfer: true, at: "2026-11-14T00:00:00Z" }),
-      );
-    }, signal);
+    await context.addInitScript(
+      ({ name, v }) => {
+        Object.defineProperty(navigator, name, { get: () => (name === "doNotTrack" ? "1" : true) });
+        localStorage.setItem(
+          "bby.analytics.consent",
+          JSON.stringify({ v, collect: true, transfer: true, at: "2026-11-14T00:00:00Z" }),
+        );
+      },
+      { name: signal, v: CONSENT_VERSION },
+    );
     const probe = await attachProbe(context, baseURL ?? "");
     await useApp(page);
     await expect(banner(page)).toHaveCount(0);
@@ -672,6 +682,30 @@ async function fakeRoomApi(page: Page) {
   });
 }
 
+test("v4 재동의 뒤 유효한 초대에서 첫 방문과 링크 열림을 한 번씩 기록한다", async ({ page, context, baseURL }) => {
+  const probe = await attachProbe(context, baseURL ?? "");
+  await fakeRoomApi(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("bby.analytics.consent", JSON.stringify({ v: 4, collect: true, transfer: true }));
+    localStorage.setItem("bby.analytics.seen", "1");
+  });
+  await page.goto(`/r/${FAKE_ROOM}`);
+  await expect(page.getByRole("form", { name: "나도 출발역 넣기" })).toBeVisible();
+  await expect(banner(page)).toBeVisible();
+  expect(probe.outside).toEqual([]);
+  expect(await analyticsKeys(page)).toEqual([]);
+
+  await acceptAll(page);
+  const opened = () => probe.events.filter((event) => event.event === "link_opened");
+  await expect.poll(() => opened().length).toBe(1);
+  expect(opened()[0]?.properties).toMatchObject({
+    link_type: "room",
+    room_hash: FAKE_ROOM_HASH,
+    is_first_visit: true,
+  });
+  expect(probe.events.filter((event) => event.event === "first_visit")).toHaveLength(1);
+});
+
 test("방: 만들기·참여·만났나 이벤트는 동의한 뒤에만, 방 ID·토큰·출발역 없이 나간다", async ({
   page,
   context,
@@ -701,6 +735,8 @@ test("방: 만들기·참여·만났나 이벤트는 동의한 뒤에만, 방 ID
   await expect(page).toHaveURL(new RegExp(`/r/${FAKE_ROOM}$`));
   await page.getByRole("button", { name: "링크 복사" }).click(); // share_clicked(room)
   await page.waitForTimeout(BATCH_WAIT_MS);
+  await page.goto(`/r/${FAKE_ROOM}?sv=1`);
+  await expect(page.getByRole("heading", { name: "내가 만든 방" })).toBeVisible();
   await page.evaluate((id) => localStorage.removeItem(`bby.room.${id}`), FAKE_ROOM);
   await page.reload();
   await pickStation(page, "내 출발역", "ㅎㄷㅇㄱ", /^홍대입구\s?2호선/);
@@ -719,6 +755,28 @@ test("방: 만들기·참여·만났나 이벤트는 동의한 뒤에만, 방 ID
   expect(probe.events.map((e) => e.event)).toContain("room_created");
   expect(byName("room_created")).toHaveLength(1);
   expect(byName("room_created")[0]?.properties).toMatchObject({ hidden_used: false });
+  expect(byName("first_visit")).toHaveLength(1);
+  expect(byName("link_opened")).toHaveLength(1);
+  expect(byName("link_opened")[0]?.properties).toMatchObject({
+    link_type: "room",
+    room_hash: FAKE_ROOM_HASH,
+    is_first_visit: false,
+  });
+  const first = byName("first_visit")[0]?.properties;
+  expect(first).toMatchObject({ distinct_id: expect.any(String), $session_id: expect.any(String) });
+  for (const name of ["room_created", "link_opened", "participant_joined"]) {
+    expect(byName(name)[0]?.properties, name).toMatchObject({
+      distinct_id: first?.distinct_id,
+      $session_id: first?.$session_id,
+    });
+  }
+  for (const name of ["first_visit", "link_opened"]) {
+    const properties = byName(name)[0]?.properties ?? {};
+    expect(Object.keys(properties).filter((key) => /url|href|referrer|pathname/i.test(key))).toEqual(
+      name === "link_opened" ? ["referrer_kind"] : [],
+    );
+    expect(JSON.stringify(properties)).not.toMatch(/https?:\/\//);
+  }
   // 통계 항목은 그대로 두고(바꾸면 다시 동의), 새로 숨길 수 없으므로 값은 늘 false다(ADR-0007).
   expect(byName("participant_joined")[0]?.properties).toMatchObject({ hidden: false });
   expect(byName("outcome_answered")[0]?.properties).toMatchObject({ outcome: "top1", meeting_station_code: "1qs" });
@@ -867,7 +925,9 @@ test("유입 태그·평문 오류(#116 검토 재현): 공유 링크에 utm_ter
   await page.waitForTimeout(BATCH_WAIT_MS);
 
   const names = new Set(probe.events.map((e) => e.event));
-  for (const event of ["analytics_consent_changed", "link_opened", "$exception", "$web_vitals"]) {
+  const opens = probe.events.filter((e) => e.event === "link_opened");
+  expect(opens.map((event) => event.properties.is_first_visit)).toEqual([true, false]);
+  for (const event of ["first_visit", "analytics_consent_changed", "link_opened", "$exception", "$web_vitals"]) {
     expect(names, event).toContain(event);
   }
   for (const { event, properties } of probe.events) {

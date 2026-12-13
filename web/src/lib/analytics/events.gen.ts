@@ -1,5 +1,5 @@
 // 생성 파일: contracts/events.json에서 만든다(pnpm gen:events). 직접 고치지 않는다.
-export const EVENTS_SCHEMA_VERSION = 6;
+export const EVENTS_SCHEMA_VERSION = 7;
 
 export type PropertySpec =
   | { readonly type: "string"; readonly required: boolean }
@@ -73,6 +73,7 @@ export interface EventProperties {
     room_hash?: string;
     room_stage?: "collecting" | "result" | "decided";
   };
+  first_visit: Record<string, never>;
   link_opened: {
     link_type: "url_state" | "room";
     is_first_visit: boolean;
@@ -156,6 +157,7 @@ export const EVENT_SPECS = {
     room_hash: { type: "string", required: false },
     room_stage: { type: "enum", required: false, values: ["collecting", "result", "decided"] },
   },
+  first_visit: {},
   link_opened: {
     link_type: { type: "enum", required: true, values: ["url_state", "room"] },
     is_first_visit: { type: "boolean", required: true },

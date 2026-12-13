@@ -27,5 +27,6 @@ export default async function Page({ params }: Pick<Props, "params">) {
   const { roomId } = await params;
   // 형식이 틀린 주소는 서버에 묻지 않고 바로 "없는 방"으로 안내한다.
   if (!isRoomId(roomId)) return <RoomGone />;
-  return <RoomScreen roomId={roomId} />;
+  const normalized = normalizeRoomId(roomId);
+  return <RoomScreen key={normalized} roomId={normalized} />;
 }

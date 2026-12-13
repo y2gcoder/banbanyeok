@@ -102,6 +102,7 @@ data class RoomCreatedDto(
     val expiresAt: String,
     /** 통계용 방 해시(contracts/events.json `room_hash`). 방 ID를 되돌릴 수 없는 값이다. */
     val roomHash: String,
+    val recovered: Boolean,
 )
 
 @Serializable
