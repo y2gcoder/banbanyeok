@@ -735,6 +735,8 @@ test("방: 만들기·참여·만났나 이벤트는 동의한 뒤에만, 방 ID
   await expect(page).toHaveURL(new RegExp(`/r/${FAKE_ROOM}$`));
   await page.getByRole("button", { name: "링크 복사" }).click(); // share_clicked(room)
   await page.waitForTimeout(BATCH_WAIT_MS);
+  await page.goto(`/r/${FAKE_ROOM}?sv=1`);
+  await expect(page.getByRole("heading", { name: "내가 만든 방" })).toBeVisible();
   await page.evaluate((id) => localStorage.removeItem(`bby.room.${id}`), FAKE_ROOM);
   await page.reload();
   await pickStation(page, "내 출발역", "ㅎㄷㅇㄱ", /^홍대입구\s?2호선/);

@@ -79,7 +79,7 @@ function modeText(room: Room): string {
  * 방 화면: 링크로 들어온 사람의 첫 화면이자 만든 사람이 돌아오는 화면. 열리자마자 서버를 깨우고(콜드스타트),
  * 이 기기에 저장된 토큰(방별 localStorage)으로 "내 항목"을 찾는다. 토큰은 헤더로만 보내고 화면·주소·통계에 두지 않는다.
  */
-export function RoomScreen({ roomId: rawRoomId, sharedLink = false }: { roomId: string; sharedLink?: boolean }) {
+export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
   const roomId = normalizeRoomId(rawRoomId);
   const keys = useIdempotencyKey();
   // undefined = 아직 기기 저장소를 읽지 않음(서버 렌더링·수화 직후), null = 기록 없음
@@ -128,7 +128,7 @@ export function RoomScreen({ roomId: rawRoomId, sharedLink = false }: { roomId: 
 
   const invite =
     record !== undefined &&
-    (sharedLink || !viewerToken) &&
+    !viewerToken &&
     !notFound &&
     query.isSuccess &&
     !query.isPlaceholderData &&

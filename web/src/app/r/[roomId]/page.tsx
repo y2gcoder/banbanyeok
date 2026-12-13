@@ -23,11 +23,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return roomShareMetadata(normalizeRoomId(roomId), sv);
 }
 
-export default async function Page({ params, searchParams }: Props) {
+export default async function Page({ params }: Pick<Props, "params">) {
   const { roomId } = await params;
   // 형식이 틀린 주소는 서버에 묻지 않고 바로 "없는 방"으로 안내한다.
   if (!isRoomId(roomId)) return <RoomGone />;
   const normalized = normalizeRoomId(roomId);
-  const sharedLink = parseShareVersion((await searchParams)[SHARE_VERSION_PARAM]) !== null;
-  return <RoomScreen key={normalized} roomId={normalized} sharedLink={sharedLink} />;
+  return <RoomScreen key={normalized} roomId={normalized} />;
 }
