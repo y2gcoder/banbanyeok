@@ -12,7 +12,7 @@ export PROXY_SHARED_SECRET
 
 output=".cloudflare/output/v1/workers/default"
 assets="$output/assets"
-worker="$(jq -er '.name | strings' wrangler.json)"
+worker="$(bash scripts/worker-version.sh name)"
 main="$(jq -er --arg worker "$worker" 'select(.name == $worker) | .manifest.mainModule | strings' "$output/worker.config.json")"
 uuid_re='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 if ! [[ "$previous" =~ $uuid_re && -f "$output/bundle/$main" && -d "$assets" ]]; then
@@ -23,16 +23,13 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -r "$tmp"' EXIT
 printf '%s\n' 'PROXY_SHARED_SECRET=${PROXY_SHARED_SECRET}' > "$tmp/secrets.env"
-# cf releases the prebuilt version ID via the Workers upload JSONL output hook.
-if ! WRANGLER_OUTPUT_FILE_PATH="$tmp/output.jsonl" "${CF_BIN:-./node_modules/.bin/cf}" workers versions create \
-  --prebuilt --worker "$worker" --secrets-file "$tmp/secrets.env" --message "$tag" --tag "$tag" > "$tmp/upload.log" 2>&1; then
+message="$tag $(node --input-type=module -e 'import { randomUUID } from "node:crypto"; console.log(randomUUID())')"
+if ! "${CF_BIN:-./node_modules/.bin/cf}" workers versions create \
+  --prebuilt --worker "$worker" --secrets-file "$tmp/secrets.env" --message "$message" --tag "$tag" > "$tmp/upload.log" 2>&1; then
   echo "cf에서 Worker 사전 빌드 버전을 업로드하지 못했습니다." >&2
   exit 1
 fi
-if ! candidate="$(jq -ers --arg worker "$worker" --arg re "$uuid_re" '
-    [.[] | select(.type == "version-upload" and .worker_name == $worker)]
-    | select(length == 1) | .[0].version_id | strings | select(test($re))
-  ' "$tmp/output.jsonl" 2>/dev/null)" || [ "$candidate" = "$previous" ]; then
+if ! candidate="$(bash scripts/worker-version.sh uploaded-id "$tag" "$message")" || [ "$candidate" = "$previous" ]; then
   echo "cf 업로드 응답에서 새 Worker 버전 UUID를 확인하지 못했습니다." >&2
   exit 1
 fi

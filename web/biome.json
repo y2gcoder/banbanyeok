@@ -10,7 +10,6 @@
       "**",
       "!**/.next",
       "!**/.open-next",
-      "!**/.wrangler",
       "!src/lib/api/schema.gen.ts",
       "!src/lib/stations/index.gen.json",
       "!src/lib/stations/regional.fixture.gen.json",

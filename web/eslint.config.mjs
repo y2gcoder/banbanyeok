@@ -9,7 +9,6 @@ export default tseslint.config(
       ".vinext/**",
       "dist/**",
       ".open-next/**",
-      ".wrangler/**",
       "node_modules/**",
       "playwright-report/**",
       "test-results/**",

@@ -15,7 +15,7 @@ export function mockWebServers(siteUrl: string, publicEnv: Record<string, string
     },
     {
       // 서버 렌더링과 Worker의 /api 프록시가 같은 모의 API를 사용한다.
-      command: `pnpm cf:build && pnpm cf:preview --ip 127.0.0.1 --port ${webPort} --inspector-port 0 --var API_ORIGIN:${apiOrigin}`,
+      command: `pnpm cf:build && pnpm cf:preview --port ${webPort}`,
       env: {
         API_ORIGIN: apiOrigin,
         SITE_URL: siteUrl,

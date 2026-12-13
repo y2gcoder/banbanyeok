@@ -60,17 +60,29 @@ def fake_cf(argv):
         assert (assets / "meet" / SLUG / "opengraph-image.png").read_bytes() == IMAGE
         assert (assets / "_headers").read_text() == "/hello\n  Cache-Control: no-cache\n"
         assert args.secrets_file.read_text().strip() == 'PROXY_SHARED_SECRET=${PROXY_SHARED_SECRET}'
-        assert args.message == args.tag == SHA[:7]
-        Path(os.environ["FAKE_UPLOAD"]).touch()
-        event = {"type": "version-upload", "worker_name": args.worker, "version_id": os.environ["FAKE_UPLOAD_ID"]}
-        with Path(os.environ["WRANGLER_OUTPUT_FILE_PATH"]).open("a") as output:
-            output.write(json.dumps(event) + "\n")
-            if os.environ["FAKE_UPLOAD_AMBIGUOUS"] == "1":
-                output.write(json.dumps({**event, "version_id": OLD}) + "\n")
+        assert args.tag == SHA[:7]
+        assert args.message.startswith(f"{args.tag} ") and args.message != args.tag
+        upload = Path(os.environ["FAKE_UPLOAD"])
+        def version_record(version_id, tag, message):
+            return {"id": version_id, "annotations": {"workers/tag": tag, "workers/message": message}}
+
+        versions = [
+            version_record(OLD, args.tag, "Earlier attempt for the same commit"),
+            version_record(os.environ["FAKE_UPLOAD_ID"], args.tag, args.message),
+        ]
+        if os.environ["FAKE_UPLOAD_AMBIGUOUS"] == "1":
+            versions.append(version_record(OLD, args.tag, args.message))
+        upload.write_text(json.dumps(versions))
         return
 
     state = Path(os.environ["FAKE_STATE"])
     deployments = json.loads(state.read_text())
+    if command == ("workers", "versions", "list"):
+        parser.add_argument("--per-page", required=True, type=int, choices=[100])
+        parser.parse_args(argv[3:])
+        print(Path(os.environ["FAKE_UPLOAD"]).read_text())
+        return
+
     if command == ("workers", "deployments", "list"):
         parser.parse_args(argv[3:])
         print(json.dumps({"deployments": deployments}))
@@ -257,7 +269,7 @@ class CandidateCheck(unittest.TestCase):
                 "name": "example",
                 "manifest": {"type": "partial", "mainModule": "index.js", "modules": {}},
             }))
-            (root / "wrangler.json").write_text('{"name": "example"}')
+            (root / "cloudflare.config.ts").write_text('export default {worker: {name: "example"}};')
             script = root / "fake-cf"
             script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).resolve()}" --fake-cf "$@"\n')
             script.chmod(0o700)
@@ -334,7 +346,7 @@ class CandidateCheck(unittest.TestCase):
                 if not promoted or smoke_fails:
                     rollback_root = root / "rollback"
                     rollback_root.mkdir()
-                    (rollback_root / "wrangler.json").symlink_to(root / "wrangler.json")
+                    (rollback_root / "cloudflare.config.ts").symlink_to(root / "cloudflare.config.ts")
                     restore = subprocess.run(
                         ["bash", str(SCRIPTS / "worker-version.sh"), "rollback", env["PREVIOUS_VERSION"]],
                         cwd=rollback_root, env=env, capture_output=True, text=True, timeout=5,

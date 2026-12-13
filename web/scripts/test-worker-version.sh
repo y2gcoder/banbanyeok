@@ -208,11 +208,12 @@ api_mode changed-secret "$NEW"
 real_run "rollback: 시크릿 변경(10220)에만 force를 써서 복원" 0 '*' "" -- rollback "$OLD"
 expect "[실제] 시크릿 변경 뒤 복원 버전" "$(cat "$api_state/current")" "$OLD"
 
-# Exercise the installed CLI's prebuilt upload and JSONL hook without a Cloudflare account.
+# Exercise the installed CLI's prebuilt upload and JSON version lookup without a Cloudflare account.
 fixture="$tmp/prebuilt"
 output="$fixture/.cloudflare/output/v1"
 worker="$output/workers/default"
 mkdir -p "$worker/bundle" "$worker/assets"
+printf '%s\n' 'export default {worker: {name: "banbanyeok-web"}};' > "$fixture/cloudflare.config.ts"
 printf '%s\n' '{"producer":{"name":"test","version":"1"},"buildContext":{"isPreview":false,"mode":"production"}}' > "$output/config.json"
 cat > "$worker/worker.config.json" <<'JSON'
 {
@@ -226,12 +227,14 @@ JSON
 printf '%s\n' 'export default {fetch: () => new Response("prebuilt-fixture")};' > "$worker/bundle/index.js"
 printf '%s\n' 'fixture asset' > "$worker/assets/fixture.txt"
 printf '%s\n' 'PROXY_SHARED_SECRET=${PROXY_SHARED_SECRET}' > "$tmp/secrets.env"
-if (cd "$fixture" && CLOUDFLARE_API_BASE_URL="http://127.0.0.1:$port/client/v4" \
-    CLOUDFLARE_API_TOKEN=test-token CLOUDFLARE_ACCOUNT_ID=test-account PROXY_SHARED_SECRET=test-secret \
-    CI=true WRANGLER_OUTPUT_FILE_PATH="$tmp/upload.jsonl" "$real" workers versions create \
-    --prebuilt --worker banbanyeok-web --tag a2f2249 --secrets-file "$tmp/secrets.env") > "$tmp/upload.log" 2>&1; then
-  expect "[실제] prebuilt 업로드의 JSONL 후보 UUID" \
-    "$(jq -rs '[.[] | select(.type == "version-upload" and .worker_name == "banbanyeok-web")] | last | .version_id' "$tmp/upload.jsonl")" "$NEW"
+if (cd "$fixture" &&
+    export CLOUDFLARE_API_BASE_URL="http://127.0.0.1:$port/client/v4" \
+      CLOUDFLARE_API_TOKEN=test-token CLOUDFLARE_ACCOUNT_ID=test-account PROXY_SHARED_SECRET=test-secret \
+      CI=true CF_BIN="$real" RETRY_SLEEP=0 &&
+    "$real" workers versions create --prebuilt --worker banbanyeok-web --tag a2f2249 \
+      --message "fixture upload" --secrets-file "$tmp/secrets.env" > "$tmp/upload.log" 2>&1 &&
+    [ "$(bash "$script" uploaded-id a2f2249 "fixture upload")" = "$NEW" ]); then
+  echo "ok   [실제] prebuilt 업로드 뒤 JSON 목록에서 태그와 메시지로 후보 UUID 확인"
 else
   echo "FAIL [실제] cf 사전 빌드 업로드"
   cat "$tmp/api.log"

@@ -6,7 +6,7 @@ packages:
 minimumReleaseAge: 10080
 
 # 설치 스크립트를 허용하는 패키지(나머지는 pnpm 기본값대로 막는다).
-# esbuild: vitest/wrangler의 번들러 바이너리, workerd: wrangler 로컬 Workers 런타임.
+# esbuild: 번들러 바이너리, workerd: Cloudflare Vite 플러그인의 로컬 Workers 런타임.
 allowBuilds:
   esbuild: true
   workerd: true
