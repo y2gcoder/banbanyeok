@@ -17,12 +17,13 @@
 ```sh
 mise install                       # JDK 25(앱·detekt), node 24, pnpm 12, gitleaks, lefthook를 mise.toml 버전대로 설치
 cp mise.local.toml.example mise.local.toml   # 선택: 비밀값이 필요하면 개인 1Password 계정 고정
-mise run hooks:install             # 커밋 전 gitleaks 검사 훅 설치(한 번만)
+mise run hooks:install             # 커밋 전 gitleaks·ktlint, push 전 웹 린트 훅 설치(한 번만)
 mise run doctor                    # JDK·node·pnpm·Docker 및 선택 1Password 확인
 
 ./gradlew build                    # 전체 빌드와 테스트(shared 모듈의 commonTest는 jvm으로 실행)
 python3 -B -m unittest discover -s prototype -v   # Python 오라클 테스트
 mise run test                      # 위 둘을 함께
+mise run verify                    # PR 전 전체 확인(위 + 골든 확인 + 웹 typecheck·lint·test·check:contracts)
 ```
 
 저장소 구조(발췌):

@@ -1,4 +1,10 @@
 # 설치: mise run hooks:install  (또는 lefthook install). 이유는 docs/setup/s0a-notes.md 참고.
+# pre-push: 웹 린트(biome·eslint·knip·depcruise)는 CI web 작업에서야 실패했다. 웹 파일이 든 push만 여기서 먼저 막는다.
+pre-push:
+  commands:
+    web-lint:
+      glob: "web/**"
+      run: pnpm --filter web lint
 pre-commit:
   commands:
     gitleaks:
