@@ -100,7 +100,7 @@ test("입력 → 결과 → 모드 바꾸기 → 링크 복사 → 받은 링크
   await expect(friend).toHaveURL(/\/$/);
 });
 
-// 이 검사는 수화 뒤 공유 수단의 대체 경로를 확인한다. 수화 전 공유 탭은 아래 #310 검사가 본다.
+// 이 검사는 수화 뒤 공유 수단의 대체 경로를 확인한다. 수화 전 한 번 탭은 prehydration.spec.ts가, 활성화·새 결과와 얽힌 경우는 아래 #310 검사가 본다.
 async function shareResult(page: Page, path: string) {
   await page.goto(path);
   const share = page.getByRole("button", { name: "카톡으로 보내기" });
@@ -124,27 +124,6 @@ test("카톡으로 보내기: 공유 시트가 없으면 링크 대화상자를 
   await expect(
     page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
   ).toHaveValue(/\/s\?v=1&o=k3a\.ryf&m=f$/);
-});
-
-test("#310 수화 전에 공유를 한 번 탭하면 공유 시트가 없는 기기에서 링크 대화상자가 열린다", async ({
-  page,
-  baseURL,
-}) => {
-  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "share", { value: undefined });
-  });
-  const scripts = await holdAppScripts(page, baseURL);
-  try {
-    await page.goto("/result?v=2&o=k3a.ryf&m=f&t=weekday-day", { waitUntil: "commit" });
-    await scripts.held;
-    await page.getByRole("button", { name: "카톡으로 보내기" }).tap();
-  } finally {
-    scripts.release();
-  }
-  await expect(
-    page.getByRole("dialog", { name: "링크를 보내 주세요" }).getByRole("textbox", { name: "링크" }),
-  ).toHaveValue(/\/s\?v=2&o=k3a\.ryf&m=f&t=weekday-day$/);
 });
 
 // 시스템 공유(navigator.share)는 탭 뒤 일시적 사용자 활성화(Chromium 약 5초)가 있을 때만 열리고, 아니면 NotAllowedError로 거절된다(실제 Chrome에서 확인).
