@@ -7,7 +7,7 @@ updates:
       interval: weekly
       day: monday
       timezone: Asia/Seoul
-    # 게시 후 7일 이상 지난 버전만 쓴다는 저장소 규칙에 맞춘다.
+    # AGENTS.md의 게시 후 7일 규칙을 모든 업데이트 대상에 적용한다.
     cooldown:
       default-days: 7
     groups:
