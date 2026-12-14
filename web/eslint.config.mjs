@@ -46,6 +46,20 @@ export default tseslint.config(
     },
   },
   {
+    // 수화 전 입력 감지(value·checked를 기본값과 비교)는 src/lib/hydration에만 둔다. 화면마다 따로 쓰면 빠뜨린 칸이 생긴다(#268, #275).
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/hydration/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[property.name=/^default(Value|Checked)$/]",
+          message: "수화 전 입력은 @/lib/hydration/initial-input의 changedBeforeHydration으로 확인한다.",
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.tsx"],
     ignores: ["src/**/*.test.tsx"],
     plugins: { banbanyeok },

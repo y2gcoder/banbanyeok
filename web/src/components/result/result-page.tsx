@@ -1,7 +1,7 @@
 import { Suspense } from "react";
+import { EarlyResultClicks } from "@/lib/hydration/early-result-clicks";
 import { decodeShareQuery } from "@/lib/link/codec";
 import { toQueryString } from "@/lib/result/share-url";
-import { EarlyResultClicks } from "./early-result-clicks";
 import { InvalidLink } from "./invalid-link";
 import { LoadingCard, PANEL, RESULT_GRID, SIDE } from "./parts/candidates";
 import { ResultLoader } from "./result-loader";

@@ -15,6 +15,7 @@ import { createCandidateRoom, createRoom } from "@/lib/api/rooms";
 import type { CandidateRoomCreateRequest, Mode, RoomCreated, RoomCreateRequest } from "@/lib/api/types";
 import { withJosa } from "@/lib/display/korean";
 import { loadRememberedMe, saveRememberedMe } from "@/lib/form/remember";
+import { changedBeforeHydration } from "@/lib/hydration/initial-input";
 import { MIN_CANDIDATES } from "@/lib/room/candidates";
 import { isCandidateRoomUnsupported, roomErrorMessage } from "@/lib/room/errors";
 import { roomPath } from "@/lib/room/id";
@@ -106,7 +107,7 @@ export function CreateRoomForm({
   // 수화 전에 브라우저가 받은 입력도 사용자의 입력이다. 홈은 그 뒤에 온 '이 모임 다시 만들기'를 자동으로 적용하지 않는다.
   const readInitialNickname = useCallback(
     (input: HTMLInputElement | null) => {
-      if (!input || input.value === input.defaultValue) return;
+      if (!input || !changedBeforeHydration(input)) return;
       const nickname = input.value;
       hasInitialNickname.current = true;
       markInput();
@@ -114,10 +115,10 @@ export function CreateRoomForm({
     },
     [markInput],
   );
-  // 수화 전에 고른 추천 기준은 화면에 남는다(수화는 사용자가 바꾼 checked를 두고 defaultChecked만 맞춘다). 상태도 그 선택으로 옮긴다.
+  // 수화 전에 고른 추천 기준은 화면에 남는다. 상태도 그 선택으로 옮긴다.
   const readInitialMode = useCallback(
     (input: HTMLInputElement | null) => {
-      if (!input?.checked || input.defaultChecked) return;
+      if (!input?.checked || !changedBeforeHydration(input)) return;
       markInput();
       setMode(input.value as Mode);
     },

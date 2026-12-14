@@ -13,6 +13,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import { withJosa } from "@/lib/display/korean";
+import { changedBeforeHydration } from "@/lib/hydration/initial-input";
 import { DEFAULT_REGION, type RegionId, regionName, type Station } from "@/lib/stations";
 import {
   blockedReason,
@@ -58,7 +59,7 @@ export function StationField({
     (input: HTMLInputElement | null) => {
       if (!input || !onInitialSearch || inputAttached.current) return;
       inputAttached.current = true;
-      if (input.value === input.defaultValue) return;
+      if (!changedBeforeHydration(input)) return;
       onInitialSearch();
       setQuery(input.value);
       if (input === input.ownerDocument.activeElement && input.value.trim()) setOpen(true);
