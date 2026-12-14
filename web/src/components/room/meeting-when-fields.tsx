@@ -3,6 +3,7 @@
 import { ClockIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ChipText, ChoiceChips, chipClass } from "@/components/when/when-picker";
+import { changedBeforeHydration } from "@/lib/hydration/initial-input";
 import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import {
@@ -134,9 +135,26 @@ export function MeetingWhenFields({
       band: next,
       time: current.time !== "" && bandOfTime(current.time) !== next ? "" : current.time,
     }));
+  // 수화 전에 고른 날짜 칩·달력 날짜·시간대는 칸에 남지만 상태는 비어 있어 다음 그리기가 선택을 지운다. 첫 수화에서 상태로 옮긴다.
+  // 정확한 시각 칸은 수화 전에는 닫혀 있어 넣을 수 없다.
+  const initialRead = useRef(false);
+  const readInitialChoice = (root: HTMLFieldSetElement | null) => {
+    if (!root || initialRead.current) return;
+    initialRead.current = true;
+    for (const input of root.querySelectorAll("input")) {
+      if (!changedBeforeHydration(input)) continue;
+      const preset = PRESETS.find((p) => p.id === input.value);
+      const nextBand = BANDS.find((b) => b.id === input.value);
+      if (input.type === "date" && input.value) {
+        const picked = input.value;
+        onChange((current) => ({ ...current, day: { choice: "pick", date: picked } }));
+      } else if (input.checked && input.name === `${id}-day` && preset) selectPreset(preset.id);
+      else if (input.checked && input.name === `${id}-band` && nextBand) selectBand(nextBand.id);
+    }
+  };
 
   return (
-    <fieldset className="@container flex flex-col gap-3" aria-describedby={`${id}-basis`}>
+    <fieldset ref={readInitialChoice} className="@container flex flex-col gap-3" aria-describedby={`${id}-basis`}>
       <legend className="mb-1 text-[15px] font-bold text-ink">{parenSafe("언제 만나요? (선택)")}</legend>
       <div className="flex flex-col gap-3 @sm:flex-row @sm:gap-4">
         <fieldset className="flex min-w-0 flex-col gap-1.5 @sm:flex-1">
