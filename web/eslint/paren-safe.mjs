@@ -9,8 +9,8 @@ const MESSAGE =
 const isJsxChild = (node) => node.parent?.type === "JSXElement" || node.parent?.type === "JSXFragment";
 
 /**
- * 문자열 자식의 글자: `{"(선택)"}`, `{`(${n}명)`}`, `{a ? "(나)" : null}`, `{b && "(선택)"}`.
- * parenSafe(…) 같은 호출은 문자열이 아니므로 걸리지 않는다.
+ * 문자열 자식이 화면에 낼 수 있는 글자: `{"(선택)"}`, `{`(${n}명)`}`, `{a ? "(나)" : null}`, `{"(선택)" || b}`, `{label + " (선택)"}`.
+ * 화면에 나올 수 있는 갈래를 모두 모은다. parenSafe(…) 같은 호출은 문자열이 아니므로 걸리지 않는다.
  */
 function stringChildText(expression) {
   switch (expression.type) {
@@ -21,7 +21,17 @@ function stringChildText(expression) {
     case "ConditionalExpression":
       return stringChildText(expression.consequent) + stringChildText(expression.alternate);
     case "LogicalExpression":
-      return stringChildText(expression.right);
+      return stringChildText(expression.left) + stringChildText(expression.right);
+    case "BinaryExpression":
+      return expression.operator === "+" ? stringChildText(expression.left) + stringChildText(expression.right) : "";
+    case "ArrayExpression":
+      return expression.elements.map((element) => (element ? stringChildText(element) : "")).join("");
+    case "SequenceExpression":
+      return stringChildText(expression.expressions.at(-1));
+    case "TSAsExpression":
+    case "TSSatisfiesExpression":
+    case "TSNonNullExpression":
+      return stringChildText(expression.expression);
     default:
       return "";
   }
