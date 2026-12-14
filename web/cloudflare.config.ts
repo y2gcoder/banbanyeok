@@ -1,21 +1,18 @@
-import { createRequire } from "node:module";
 import { bindings, defineConfig, defineWorker } from "cf/config";
-
-const config: typeof import("./wrangler.json") = createRequire(import.meta.url)("./wrangler.json");
 
 export default defineConfig({
   worker: defineWorker({
-    name: config.name,
+    name: "banbanyeok-web",
     entrypoint: "./worker.ts",
-    compatibilityDate: config.compatibility_date,
-    compatibilityFlags: config.compatibility_flags,
-    workersDev: config.workers_dev,
-    previewUrls: config.preview_urls,
-    observability: config.observability,
+    compatibilityDate: "2026-11-01",
+    compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+    workersDev: true,
+    previewUrls: false,
+    observability: { enabled: true },
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
-      runWorkerFirst: config.assets.run_worker_first,
+      runWorkerFirst: ["/*"],
     },
     env: {
       ASSETS: bindings.assets(),

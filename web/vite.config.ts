@@ -10,6 +10,7 @@ const seoModule = "virtual:banbanyeok-seo";
 
 // /meet/<없는 조합>의 404도 같은 원본 SEO 목록을 쓴다. Worker는 빌드 머신의 파일을 읽지 않는다.
 export default defineConfig({
+  preview: { port: 8787 },
   publicDir: ".vinext/seo-public",
   resolve: {
     alias: {

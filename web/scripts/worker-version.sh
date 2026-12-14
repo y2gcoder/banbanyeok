@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Worker 버전 기록·되돌리기·배포된 커밋 읽기(.github/workflows/deploy-web.yml·deploy.yml이 부른다. web/ 에서 실행한다).
 #
+#   name             빌드 없이 cloudflare.config.ts에서 Worker 이름을 읽는다.
+#   uploaded-id <tag> <message>  해당 태그와 업로드 메시지에 일치하는 버전 UUID를 읽는다.
 #   current          배포 직전에 부른다. 되돌릴 버전 id(트래픽을 가장 많이 받는 버전)를 한 줄로 출력한다.
 #                    배포 기록이 **확실히 없을 때만**(배포 목록이 비었거나 Worker가 아직 없음: 10007) 빈 출력·0으로 끝난다.
 #                    그 밖에 읽지 못하면(인증·권한·네트워크·형식 오류) 재시도 뒤 1 → 워크플로는 배포 전에 멈춘다.
@@ -25,7 +27,12 @@ ROLLBACK_MESSAGE="${ROLLBACK_MESSAGE:-auto-rollback: post-deploy check failed ($
 ROLLBACK_MESSAGE="${ROLLBACK_MESSAGE:0:120}"
 uuid_re='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
-worker="$(jq -er '.name | strings | select(test("^[a-z0-9-]+$"))' wrangler.json)" || exit 1
+worker="$(node --input-type=module -e '
+  import config from "./cloudflare.config.ts";
+  const name = config.worker?.name;
+  if (typeof name !== "string" || !/^[a-z0-9-]+$/.test(name)) throw new Error("Worker 이름이 필요합니다.");
+  console.log(name);
+')" || exit 1
 err_file="$(mktemp)" || exit 1
 trap 'rm -f "$err_file"' EXIT
 
@@ -103,6 +110,26 @@ create_deployment() {
 
 cmd="${1:-}"
 case "$cmd" in
+  name)
+    echo "$worker"
+    ;;
+  uploaded-id)
+    tag="${2:?업로드 태그가 필요합니다}"
+    message="${3:?업로드 메시지가 필요합니다}"
+    for ((attempt = 1; attempt <= RETRIES; attempt++)); do
+      if version="$("$CF_BIN" workers versions list --worker "$worker" --per-page 100 2>"$err_file" |
+        jq -er --arg tag "$tag" --arg message "$message" --arg re "$uuid_re" '
+          select(type == "array")
+          | map(select(.annotations["workers/tag"] == $tag and .annotations["workers/message"] == $message))
+          | select(length == 1) | .[0].id | strings | select(test($re))
+        ' 2>/dev/null)"; then
+        echo "$version"
+        exit 0
+      fi
+      if [ "$attempt" -lt "$RETRIES" ]; then sleep "$RETRY_SLEEP"; fi
+    done
+    exit 1
+    ;;
   current)
     read_status
     case "$STATUS_KIND" in
@@ -179,7 +206,7 @@ case "$cmd" in
     exit 1
     ;;
   *)
-    echo "사용법: worker-version.sh current | current-single | deployed-tag | deploy <version-id> <message> [candidate-id] | rollback <version-id>" >&2
+    echo "사용법: worker-version.sh name | uploaded-id <tag> <message> | current | current-single | deployed-tag | deploy <version-id> <message> [candidate-id] | rollback <version-id>" >&2
     exit 2
     ;;
 esac

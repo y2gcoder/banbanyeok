@@ -118,7 +118,7 @@ main에서 `web/`·`contracts/`·`data/artifacts/`가 바뀌면 자동으로, �
 
 | 종류 | 이름 | 용도 |
 |---|---|---|
-| secret | `CLOUDFLARE_API_TOKEN` | Workers 버전 업로드·전환과 계정 workers.dev 이름 조회 |
+| secret | `CLOUDFLARE_API_TOKEN` | Workers 버전 업로드·전환과 계정 workers.dev 이름 조회. 선택 CPU 측정은 Workers Metadata Read-Only 권한으로 실시간 로그를 읽음 |
 | secret | `PROXY_SHARED_SECRET` | 서버와 같은 값. Worker secret으로 주입돼 `/api/*` 프록시가 서버에 `X-Banbanyeok-Proxy-Secret`로 보냄 |
 | variable | `CLOUDFLARE_ACCOUNT_ID` | 배포 계정 |
 | variable | `POSTHOG_PROJECT_KEY`, `POSTHOG_HOST` | 빌드 때 번들에 박히는 공개 통계 키·수집 호스트(동의 전에는 로드하지 않음) |
@@ -131,11 +131,15 @@ main에서 `web/`·`contracts/`·`data/artifacts/`가 바뀌면 자동으로, �
 
 ```sh
 cd web
-SITE_URL=https://example.com pnpm cf:build
+SITE_URL=https://example.com API_ORIGIN=http://127.0.0.1:8080 pnpm cf:build
 pnpm exec cf workers versions create --prebuilt --dry-run
-printf 'API_ORIGIN=http://127.0.0.1:8080\nPROXY_SHARED_SECRET=local\n' > .dev.vars   # gitignore됨
+printf 'PROXY_SHARED_SECRET=local\n' > .dev.vars   # gitignore됨
 pnpm cf:preview
 ```
+
+Cloudflare Vite 플러그인이 `pnpm cf:preview`에서 배포용 빌드 결과를 `http://127.0.0.1:8787`에 서빙합니다. Worker 설정은 `web/cloudflare.config.ts`에서 관리합니다.
+
+수동 배포의 `measure` 옵션은 Workers Logs의 호출 이벤트에서 경로별 CPU·벽시계 시간을 집계합니다. 선택 계정 집계에는 Account Analytics Read 권한도 필요합니다. [실시간 로그 권한](https://developers.cloudflare.com/api/observability/telemetry/methods/live-tail/) · [계정 분석 권한](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/)
 
 기존 Worker의 단일 100% 버전과 도메인 연결이 필요합니다. 첫 배포 또는 분할 배포 중에는 이 워크플로가 전환을 시작하지 않습니다. 승격 확인과 복구 절차는 [ADR-0015](docs/adr/0015-vinext-worker-rollout.md)를 참고하세요.
 

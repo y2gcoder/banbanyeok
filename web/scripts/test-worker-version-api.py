@@ -21,7 +21,7 @@ STATE = sys.argv[1]
 PREVIOUS = "11111111-1111-4111-8111-111111111111"
 CANDIDATE = "22222222-2222-4222-8222-222222222222"
 OTHER = "33333333-3333-4333-8333-333333333333"
-SCRIPT = re.compile(r"^/client/v4/accounts/[^/]+/workers/(?:scripts|workers)/[^/]+/(deployments|versions/([0-9a-f-]+))(\?.*)?$")
+SCRIPT = re.compile(r"^/client/v4/accounts/[^/]+/workers/(?:scripts|workers)/[^/]+/(deployments|versions(?:/([0-9a-f-]+))?)(\?.*)?$")
 
 
 def read(name, default=""):
@@ -100,6 +100,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 versions = [{"version_id": current, "percentage": 100}]
             return self.reply(200, {"deployments": [deployment(versions)]})
+        if m.group(1) == "versions":
+            older = {"id": PREVIOUS, "annotations": {"workers/tag": "a2f2249", "workers/message": "earlier attempt"}}
+            message = read("upload_message")
+            if not message or read("list_before_visibility"):
+                write("list_before_visibility", "")
+                return self.reply(200, [older])
+            uploaded = {"id": CANDIDATE, "annotations": {"workers/tag": "a2f2249", "workers/message": message}}
+            return self.reply(200, [older, uploaded])
         version_id = m.group(2)
         tag = read("tag")
         annotations = {"workers/tag": tag, "workers/message": tag} if tag else {}
@@ -126,11 +134,15 @@ class Handler(BaseHTTPRequestHandler):
                       for part in parts.iter_parts()}
             metadata = json.loads(fields.get("metadata", b"{}"))
             bindings = {binding["name"]: binding for binding in metadata.get("bindings", [])}
-            if (metadata.get("annotations", {}).get("workers/tag") != "a2f2249"
+            annotations = metadata.get("annotations", {})
+            if (annotations.get("workers/tag") != "a2f2249"
+                    or annotations.get("workers/message") != "fixture upload"
                     or metadata.get("assets", {}).get("jwt") != "fixture-completion-token"
                     or bindings.get("PROXY_SHARED_SECRET", {}).get("text") != "test-secret"
                     or b"prebuilt-fixture" not in fields.get("index.js", b"")):
                 return self.reply(400, errors=[{"code": 10021, "message": "Expected prebuilt metadata, binding and bundle"}])
+            write("upload_message", annotations["workers/message"])
+            write("list_before_visibility", "1")
             return self.reply(200, {"id": CANDIDATE, "metadata": {"has_preview": False}, "startup_time_ms": 1})
         m = SCRIPT.match(self.path)
         if not m or m.group(1) != "deployments":

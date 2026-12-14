@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       measure:
-        description: '배포 뒤 경로별 Worker CPU 시간을 실측해 요약에 남긴다(wrangler tail)'
+        description: '배포 뒤 경로별 Worker CPU 시간을 실측해 요약에 남긴다(cf observability tail)'
         type: boolean
         default: false
       wait_server_data:
@@ -117,7 +117,7 @@ jobs:
           set -euo pipefail
           version="$(bash scripts/worker-version.sh current-single)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          worker="$(jq -er .name wrangler.json)"
+          worker="$(bash scripts/worker-version.sh name)"
           # Version URL이 켜져 있으면 0% 후보가 운영 바인딩으로 공개 주소에 열린다(ADR-0015). 끄기 전에는 업로드하지 않는다.
           python3 -B scripts/check-worker-preview-urls.py "$worker"
           subdomain="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" |

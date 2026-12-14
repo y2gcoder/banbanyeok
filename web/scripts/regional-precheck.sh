@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 권역 색인(부산권 공개) 웹 빌드를 Worker로 공개하기 전에 서버가 권역 세대(manifest 5세대)를 실었는지 확인한다(ADR-0008).
-# .github/workflows/deploy-web.yml이 wrangler deploy 전에 순서 옵션과 상관없이 부른다.
+# .github/workflows/deploy-web.yml이 Worker 버전을 업로드하기 전에 순서 옵션과 상관없이 부른다.
 #   수도권 색인(권역 공개 전, 되돌리기 포함): 확인 없이 통과. 어느 세대의 서버와도 맞는다.
 #   권역 색인: SERVER_ORIGIN이 없으면 실패(5세대를 확인할 수 없다), 있으면 <서버>/v1/manifest가 5세대가 될 때까지 기다린다.
 #   INDEX(역 색인 경로, 기본 src/lib/stations/index.gen.json), INTERVAL·MAX_WAIT는 wait-data-version.sh에 넘긴다.

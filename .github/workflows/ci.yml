@@ -94,8 +94,8 @@ jobs:
               - 'web/scripts/*worker-candidate*'
               - 'web/scripts/*worker-preview-urls*'
               - 'web/package.json'
+              - 'web/scripts/*measure-cpu*'
               - 'web/cloudflare.config.ts'
-              - 'web/wrangler.json'
               - 'pnpm-lock.yaml'
               - '.github/workflows/deploy*.yml'
               - '.github/workflows/ci.yml'
@@ -267,7 +267,7 @@ jobs:
           pnpm cf:build
           pnpm exec cf workers versions create --prebuilt --dry-run
           base_url=http://127.0.0.1:41757
-          pnpm cf:preview --ip 127.0.0.1 --port 41757 --inspector-port 0 > "$RUNNER_TEMP/seo-web.log" 2>&1 &
+          pnpm cf:preview --port 41757 > "$RUNNER_TEMP/seo-web.log" 2>&1 &
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
           if ! curl -q --noproxy '*' -fsS --max-time 2 --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null "$base_url/"; then
@@ -277,8 +277,8 @@ jobs:
           # API 미연결 확인 응답(503)에서 로컬 런타임의 버전 ID를 읽고 실제 후보 검사기를 실행한다.
           version="$(curl -q --noproxy '*' -sS --max-time 4 -D - -o /dev/null "$base_url/api/healthz" |
             awk 'tolower($1) == "x-banbanyeok-worker-version:" { sub(/\r$/, "", $2); print $2 }')"
-          worker="$(jq -er .name wrangler.json)"
-          assets="$(jq -er .assets.directory wrangler.json)"
+          worker="$(bash scripts/worker-version.sh name)"
+          assets=".cloudflare/output/v1/workers/default/assets"
           python3 -B scripts/check-worker-candidate.py "$base_url" "$worker" "$version" "$assets" --site-url "$SITE_URL"
           python3 -B scripts/check-sitemap-indexing.py "$base_url" "$SITE_URL" --all
 
@@ -311,7 +311,7 @@ jobs:
           SITE_URL: http://127.0.0.1:3000
         run: |
           pnpm cf:build
-          nohup pnpm cf:preview --ip 127.0.0.1 --port 3000 --inspector-port 0 --var "API_ORIGIN:$API_ORIGIN" > ../web.log 2>&1 &
+          nohup pnpm cf:preview --port 3000 > ../web.log 2>&1 &
       - *playwright-apt-prepare
       - *playwright-apt-restore
       - *playwright-install
@@ -331,8 +331,8 @@ jobs:
           base_url=http://127.0.0.1:3000
           version="$(curl -q --noproxy '*' -sS --max-time 4 -D - -o /dev/null "$base_url/api/healthz" |
             awk 'tolower($1) == "x-banbanyeok-worker-version:" { sub(/\r$/, "", $2); print $2 }')"
-          python3 -B scripts/check-worker-candidate.py "$base_url" "$(jq -er .name wrangler.json)" "$version" \
-            "$(jq -er .assets.directory wrangler.json)" --site-url "$base_url" --api-connected --noindex
+          python3 -B scripts/check-worker-candidate.py "$base_url" "$(bash scripts/worker-version.sh name)" "$version" \
+            .cloudflare/output/v1/workers/default/assets --site-url "$base_url" --api-connected --noindex
       - run: pnpm e2e:real
         working-directory: web
         env:
@@ -366,6 +366,11 @@ jobs:
       - run: shellcheck -S warning web/scripts/deploy-worker-candidate.sh web/scripts/worker-version.sh web/scripts/test-worker-version.sh
       - run: python3 -B web/scripts/test-worker-candidate.py
       - run: python3 -B web/scripts/test-worker-preview-urls.py
+      - name: 웹 Worker 설정과 CLI 의존성 확인
+        run: |
+          test ! -e web/wrangler.json
+          jq -e '((.dependencies // {}) + (.devDependencies // {})) | has("wrangler") | not' web/package.json >/dev/null
+      - run: node --test web/scripts/test-measure-cpu.ts
       - run: shellcheck -S warning web/scripts/wait-data-version.sh web/scripts/regional-precheck.sh web/scripts/test-regional-precheck.sh
       - run: bash web/scripts/test-regional-precheck.sh
       - run: |

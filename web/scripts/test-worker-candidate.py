@@ -60,15 +60,29 @@ def fake_cf(argv):
         assert (assets / "meet" / SLUG / "opengraph-image.png").read_bytes() == IMAGE
         assert (assets / "_headers").read_text() == "/hello\n  Cache-Control: no-cache\n"
         assert args.secrets_file.read_text().strip() == 'PROXY_SHARED_SECRET=${PROXY_SHARED_SECRET}'
-        assert args.message == args.tag == SHA[:7]
-        Path(os.environ["FAKE_UPLOAD"]).touch()
-        event = {"type": "version-upload", "worker_name": args.worker, "version_id": os.environ["FAKE_UPLOAD_ID"]}
-        with Path(os.environ["WRANGLER_OUTPUT_FILE_PATH"]).open("a") as output:
-            output.write(json.dumps(event) + "\n")
+        assert args.tag == SHA[:7]
+        assert args.message.startswith(f"{args.tag} ") and args.message != args.tag
+        upload = Path(os.environ["FAKE_UPLOAD"])
+        def version_record(version_id, tag, message):
+            return {"id": version_id, "annotations": {"workers/tag": tag, "workers/message": message}}
+
+        versions = [
+            version_record(OLD, args.tag, "Earlier attempt for the same commit"),
+            version_record(os.environ["FAKE_UPLOAD_ID"], args.tag, args.message),
+        ]
+        if os.environ["FAKE_UPLOAD_AMBIGUOUS"] == "1":
+            versions.append(version_record(OLD, args.tag, args.message))
+        upload.write_text(json.dumps(versions))
         return
 
     state = Path(os.environ["FAKE_STATE"])
     deployments = json.loads(state.read_text())
+    if command == ("workers", "versions", "list"):
+        parser.add_argument("--per-page", required=True, type=int, choices=[100])
+        parser.parse_args(argv[3:])
+        print(Path(os.environ["FAKE_UPLOAD"]).read_text())
+        return
+
     if command == ("workers", "deployments", "list"):
         parser.parse_args(argv[3:])
         print(json.dumps({"deployments": deployments}))
@@ -91,6 +105,7 @@ def fake_cf(argv):
 
 class CandidateCheck(unittest.TestCase):
     def rollout(self, scenario, promoted):
+        upload_rejected = scenario in ("invalid-upload-id", "previous-upload-id", "ambiguous-upload-id")
         calls = []
         request_headers = []
         statuses = {}
@@ -254,7 +269,7 @@ class CandidateCheck(unittest.TestCase):
                 "name": "example",
                 "manifest": {"type": "partial", "mainModule": "index.js", "modules": {}},
             }))
-            (root / "wrangler.json").write_text('{"name": "example"}')
+            (root / "cloudflare.config.ts").write_text('export default {worker: {name: "example"}};')
             script = root / "fake-cf"
             script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(__file__).resolve()}" --fake-cf "$@"\n')
             script.chmod(0o700)
@@ -278,7 +293,8 @@ class CandidateCheck(unittest.TestCase):
                 "FAKE_SITE": site,
                 "FAKE_STATE": str(state),
                 "FAKE_UPLOAD": str(upload),
-                "FAKE_UPLOAD_ID": "not-a-uuid" if scenario == "invalid-upload-id" else NEW,
+                "FAKE_UPLOAD_ID": {"invalid-upload-id": "not-a-uuid", "previous-upload-id": OLD}.get(scenario, NEW),
+                "FAKE_UPLOAD_AMBIGUOUS": str(int(scenario == "ambiguous-upload-id")),
                 "RETRY_SLEEP": "0",
             }
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -290,7 +306,8 @@ class CandidateCheck(unittest.TestCase):
                 )
                 self.assertTrue(upload.exists(), result.stdout + result.stderr)
                 self.assertEqual(result.returncode == 0, promoted, result.stdout + result.stderr)
-                if scenario == "invalid-upload-id":
+                if upload_rejected:
+                    self.assertIn("새 Worker 버전 UUID를 확인하지 못했습니다", result.stderr)
                     self.assertEqual(calls, [])
                     self.assertEqual(json.loads(state.read_text()), [initial])
                     return
@@ -329,7 +346,7 @@ class CandidateCheck(unittest.TestCase):
                 if not promoted or smoke_fails:
                     rollback_root = root / "rollback"
                     rollback_root.mkdir()
-                    (rollback_root / "wrangler.json").symlink_to(root / "wrangler.json")
+                    (rollback_root / "cloudflare.config.ts").symlink_to(root / "cloudflare.config.ts")
                     restore = subprocess.run(
                         ["bash", str(SCRIPTS / "worker-version.sh"), "rollback", env["PREVIOUS_VERSION"]],
                         cwd=rollback_root, env=env, capture_output=True, text=True, timeout=5,
@@ -354,6 +371,11 @@ class CandidateCheck(unittest.TestCase):
 
     def test_invalid_upload_id_leaves_previous_version_active(self):
         self.rollout("invalid-upload-id", False)
+
+    def test_previous_or_ambiguous_upload_id_leaves_previous_version_active(self):
+        for scenario in ("previous-upload-id", "ambiguous-upload-id"):
+            with self.subTest(scenario=scenario):
+                self.rollout(scenario, promoted=False)
 
     def test_bad_html_does_not_promote_even_when_assets_and_api_are_healthy(self):
         for scenario in ("html-500", "html-old", "html-empty", "html-home-empty", "html-title", "html-canonical",
