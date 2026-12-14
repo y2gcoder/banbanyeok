@@ -2,20 +2,19 @@
 # lefthook pre-push 스크립트(lefthook.yml): push되는 커밋을 웹 린트한다. 작업 트리가 아니라 커밋을 본다(작업 트리에서만 고친 위반, 다른 브랜치 push를 놓치지 않게).
 # 커밋마다 깨끗한 임시 worktree를 만들고 지금 체크아웃의 node_modules를 빌려 쓴다. 의존성(pnpm-lock.yaml)이 다르면 빌릴 수 없어 멈춘다.
 # 입력: git pre-push 표준 입력(<local ref> <local sha> <remote ref> <remote sha>).
-# 웹 변경이 없는 push는 건너뛴다. 범위는 원격에 그 ref가 있으면 <remote sha>..<local sha>, 새 ref면 어느 원격 추적 ref에도 없는 커밋이다.
+# 웹 변경이 없는 push만 건너뛴다. 범위는 <remote sha>..<local sha>이고, 범위를 확정할 수 없으면(새 ref, 로컬에 없는 remote sha)
+# 건너뛰지 않고 린트한다. 다른 원격 추적 ref로 빼면 그 원격에는 있어도 push 대상에는 처음 들어가는 웹 변경을 놓친다.
 set -euo pipefail
 
 # 웹 린트 결과를 바꿀 수 있는 경로.
 WEB_PATHS=(web pnpm-lock.yaml pnpm-workspace.yaml package.json)
 
-# $1(local sha)까지 push되는 커밋이 WEB_PATHS를 바꾸는가. $2는 remote sha.
+# $1(local sha)까지 push되는 커밋이 WEB_PATHS를 바꿀 수 있는가. $2는 remote sha. 범위를 모르면 바꿀 수 있다고 본다.
 touches_web() {
   local local_sha=$1 remote_sha=$2
-  if [[ ! "$remote_sha" =~ ^0+$ ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    if git diff --quiet "$remote_sha" "$local_sha" -- "${WEB_PATHS[@]}"; then return 1; fi
-  else
-    [[ -n "$(git log -n1 --format=%H "$local_sha" --not --remotes -- "${WEB_PATHS[@]}")" ]]
-  fi
+  [[ "$remote_sha" =~ ^0+$ ]] && return 0
+  git cat-file -e "$remote_sha^{commit}" 2>/dev/null || return 0
+  ! git diff --quiet "$remote_sha" "$local_sha" -- "${WEB_PATHS[@]}"
 }
 
 root=$(git rev-parse --show-toplevel)
