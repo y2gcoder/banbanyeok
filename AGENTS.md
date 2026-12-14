@@ -26,7 +26,7 @@
 ## 검증
 
 - PR 전에 `mise run verify`를 돌린다. Gradle 빌드·정적 검사·테스트, Python 오라클 테스트, `golden:check`, 웹 `typecheck`·`lint`·`test`·`check:contracts`를 차례로 돌리고 하나라도 실패하면 멈춘다. 따로 돌릴 것은 웹 `pnpm --filter web e2e`와 Docker가 필요한 `./gradlew integrationTest`다.
-- push할 때 lefthook pre-push 훅이 웹 `pnpm lint`를 돌린다. 웹 린트 위반은 CI보다 먼저 여기서 멈춘다.
+- push할 때 lefthook pre-push 훅이 push되는 커밋을 임시 worktree에서 웹 `pnpm lint`한다. 웹 린트 위반은 CI보다 먼저 여기서 멈춘다.
 - 사용자 화면 흐름을 바꾸면 같은 PR에서 [검증 스킬](.claude/skills/verify-banbanyeok/SKILL.md)의 [기능 지도](.claude/skills/verify-banbanyeok/features/README.md)와 관련 여정 스크립트를 확인한다. 진입 경로나 선택자가 바뀌면 함께 고치고, 해당 여정을 폰과 데스크톱에서 검증한다.
 - 추천 알고리즘이나 골든 데이터를 바꾸면 `mise run golden:regen`으로 다시 만들고 diff를 사용자가 검토하게 한다. 확인만 할 때는 `mise run golden:check`.
 - 웹-서버 계약의 원본은 `contracts/openapi.yaml`이다. 계약을 바꾸면 양쪽 생성물(`pnpm --filter web gen:api` 등)을 함께 갱신한다.
