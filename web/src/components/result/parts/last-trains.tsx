@@ -131,10 +131,13 @@ export function LastTrains({
   view,
   meIndex = null,
   defaultOpen = true,
+  earlyClickKey,
 }: {
   view: LastTrainView;
   meIndex?: number | null;
   defaultOpen?: boolean;
+  /** 결과 화면의 탭 큐(`@/lib/hydration/early-result-clicks`)가 수화 전 접기·펴기를 재생하게 하는 키. 화면에서 하나만 쓴다. */
+  earlyClickKey?: string;
 }) {
   const headingId = useId();
   const panelId = useId();
@@ -146,6 +149,7 @@ export function LastTrains({
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
+          data-early-result-click={earlyClickKey}
           onClick={() => setOpen((v) => !v)}
           className="flex min-h-11 w-full cursor-pointer flex-col items-stretch gap-0.5 rounded-md py-1.5 text-left"
         >

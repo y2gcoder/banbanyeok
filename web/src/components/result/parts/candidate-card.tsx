@@ -218,7 +218,13 @@ export function TopCandidateCard({ candidate, choice, meIndex = null, mapMiddle 
           />
         )}
         <Reason text={candidate.reason} />
-        {candidate.lastTrain ? <LastTrains view={candidate.lastTrain} meIndex={meIndex} /> : null}
+        {candidate.lastTrain ? (
+          <LastTrains
+            view={candidate.lastTrain}
+            meIndex={meIndex}
+            earlyClickKey={`last-train-${candidate.stationCode}`}
+          />
+        ) : null}
         {mapMiddle ? <MapMiddleCompare candidate={candidate} middle={mapMiddle} /> : null}
       </div>
     </article>
@@ -261,7 +267,13 @@ export function OtherCandidateRow({
       <div className="flex flex-col gap-4 px-4 pt-1 pb-4">
         <TimeRails people={candidate.people} maxMinutes={max} meIndex={meIndex} size="compact" rank={candidate.rank} />
         <Reason text={candidate.reason} />
-        {candidate.lastTrain ? <LastTrains view={candidate.lastTrain} meIndex={meIndex} /> : null}
+        {candidate.lastTrain ? (
+          <LastTrains
+            view={candidate.lastTrain}
+            meIndex={meIndex}
+            earlyClickKey={`last-train-${candidate.stationCode}`}
+          />
+        ) : null}
         <Directions candidate={candidate} choice={choice} meIndex={meIndex} />
       </div>
     </details>

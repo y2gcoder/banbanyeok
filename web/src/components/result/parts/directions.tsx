@@ -208,7 +208,7 @@ export function Directions({
           </a>
         ) : routes.length > 0 ? (
           <Popover>
-            <PopoverTrigger className={routeButton}>
+            <PopoverTrigger className={routeButton} data-early-result-click={`routes-${candidate.stationCode}`}>
               <RouteIcon aria-hidden="true" />
               카카오맵 길찾기
               <ChevronDownIcon aria-hidden="true" />
