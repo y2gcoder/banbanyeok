@@ -84,7 +84,7 @@ for (const path of ["/", "/r/new"]) {
         }
         await hydrated;
         await settle(page);
-        // 수화 뒤 화면을 한 번 더 그리게 해도(다른 칸 입력) 값이 남아야 상태까지 옮겨진 것이다.
+        // 첫 마운트 효과(오늘 날짜 등)가 폼을 다시 그려, 상태로 옮기지 않은 값은 이때 지워진다. 칸을 떠나는 처리(blur)까지 거친 뒤 본다.
         await page.locator("body").press("Tab");
         await settle(page);
         const input = page.locator("input").nth(control.index);

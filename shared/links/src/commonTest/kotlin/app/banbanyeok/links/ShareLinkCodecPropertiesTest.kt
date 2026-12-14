@@ -93,7 +93,7 @@ class ShareLinkCodecPropertiesTest {
                     Arb
                         .choice(
                             Arb.element(LinkMode.Fair, LinkMode.Fast),
-                            Arb.int(origins.indices).map { LinkMode.Favor(it) },
+                            Arb.int(origins.indices).map { index -> LinkMode.Favor(index) },
                         ).bind()
                 val names = Arb.list(nicknames, origins.size..origins.size).orNull(nullProbability = 0.3).bind()
                 ShareLink(origins, mode, names, Arb.element(TimeSlot.ALL).bind())
@@ -101,7 +101,7 @@ class ShareLinkCodecPropertiesTest {
 
         /** 디코더는 빈 별칭을 null로, 별칭이 하나도 없으면 목록을 null로 읽는다. */
         fun ShareLink.normalized(): ShareLink {
-            val names = nicknames?.map { it?.ifEmpty { null } }
+            val names = nicknames?.map { name -> name?.ifEmpty { null } }
             return copy(nicknames = names?.takeIf { list -> list.any { it != null } })
         }
 
