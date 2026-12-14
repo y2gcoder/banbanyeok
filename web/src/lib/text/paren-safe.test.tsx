@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parenSafe } from "./paren-safe";
 
@@ -48,5 +49,46 @@ describe("parenSafe", () => {
 
   it("닫는 꺾쇠만 있는 말마디는 묶지 않는다", () => {
     expect(parenSafe("처리방침 작성지침」을 따른다")).toBe("처리방침 작성지침」을 따른다");
+  });
+});
+
+/** 괄호류·공백·한글·영문이 섞인 임의 문자열. 괄호 묶음이 자주 생기도록 글자를 고른다. */
+const bracketText = fc.string({
+  unit: fc.oneof(
+    fc.constantFrom(..."(「『（［【〈《〔｛)」』）］】〉》〕｝"),
+    fc.constantFrom(" ", "\n", "\t", "\u00a0"),
+    fc.constantFrom(..."가나다회사서울"),
+    fc.string({ minLength: 1, maxLength: 1 }),
+    fc.string({ unit: "grapheme", minLength: 1, maxLength: 1 }),
+  ),
+  maxLength: 60,
+});
+
+function renderParenSafe(text: string) {
+  const { container } = render(<p>{parenSafe(text)}</p>);
+  const html = container.innerHTML;
+  const textContent = container.textContent;
+  cleanup();
+  return { html, textContent };
+}
+
+describe("parenSafe 성질", () => {
+  it("어떤 문자열이든 렌더한 글자는 입력과 같다", () => {
+    fc.assert(
+      fc.property(bracketText, (text) => {
+        expect(renderParenSafe(text).textContent).toBe(text);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("렌더한 글자에 다시 적용해도 결과가 같다", () => {
+    fc.assert(
+      fc.property(bracketText, (text) => {
+        const once = renderParenSafe(text);
+        expect(renderParenSafe(once.textContent).html).toBe(once.html);
+      }),
+      { numRuns: 500 },
+    );
   });
 });
