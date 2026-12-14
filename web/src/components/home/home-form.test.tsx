@@ -69,7 +69,12 @@ describe("입력 화면", () => {
     await user.type(screen.getByRole("combobox", { name: "친구1의 출발역" }), "ㅎㄷㅇㄱ");
     await user.click(await screen.findByRole("option", { name: /^홍대입구\s?2호선/ }));
 
-    expect(screen.getByText(/친구의 출발역과 이름\(선택\)이 저장돼요/)).toBeVisible();
+    // 괄호 말마디는 parenSafe가 span으로 묶으므로 문단 전체 글자로 찾는다.
+    expect(
+      screen.getByText(
+        (_, el) => el?.tagName === "P" && /친구의 출발역과 이름\(선택\)이 저장돼요/.test(el.textContent ?? ""),
+      ),
+    ).toBeVisible();
     await user.click(screen.getByRole("radio", { name: "2번" }));
     await user.type(screen.getByRole("textbox", { name: "2번째 사람 이름(선택)" }), "{Enter}");
     expect(createFilledRoom).not.toHaveBeenCalled();

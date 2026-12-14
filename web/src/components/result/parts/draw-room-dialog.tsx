@@ -10,6 +10,7 @@ import type { ShareState } from "@/lib/link/codec";
 import { meetingForSlot, toDrawRoomRequest } from "@/lib/room/draw-room";
 import { isDrawRoomUnsupported, roomErrorMessage } from "@/lib/room/errors";
 import { canStoreRoomTokens } from "@/lib/room/tokens";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { formatMeetingDay, todayInSeoul } from "@/lib/when/dates";
 
 type Person = { index: number; name: string };
@@ -65,8 +66,9 @@ export function DrawRoomDialog({
       >
         <DialogTitle className="pr-8 text-lg leading-snug font-bold">사다리로 누구 쪽일지 뽑을까요?</DialogTitle>
         <DialogDescription className="text-[15px] leading-relaxed text-ink">
-          사다리는 역이 아니라 사람을 뽑아요. 뽑힌 사람이 덜 이동하는 쪽으로 만날 역을 다시 찾고, 다른 사람도 공평
-          1위보다 15분(또는 그 시간의 절반) 넘게 더 가지 않아요.
+          {parenSafe(
+            "사다리는 역이 아니라 사람을 뽑아요. 뽑힌 사람이 덜 이동하는 쪽으로 만날 역을 다시 찾고, 다른 사람도 공평 1위보다 15분(또는 그 시간의 절반) 넘게 더 가지 않아요.",
+          )}
         </DialogDescription>
 
         <fieldset disabled={submitted} className="flex flex-col gap-2">
@@ -103,7 +105,7 @@ export function DrawRoomDialog({
           </h3>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14px] leading-snug text-ink">
             <li>
-              넣은 {people.length}명의 이름(넣은 경우)과 출발역, 약속 요일·시간대가 방에 저장돼요.{" "}
+              {parenSafe(`넣은 ${people.length}명의 이름(넣은 경우)과 출발역, 약속 요일·시간대가 방에 저장돼요.`)}{" "}
               {keepingText(meeting?.meetingDate ?? null)}{" "}
               {host ? `${withJosa(host, "은/는")} 방장으로 언제든 방을 지울 수 있어요.` : null}
             </li>
@@ -133,8 +135,9 @@ export function DrawRoomDialog({
         {unsaved ? (
           <div role="alert" className="flex flex-col gap-1 text-sm font-semibold text-destructive">
             <p>
-              방은 만들었지만 이 브라우저에 방장 권한을 저장하지 못했어요(저장 공간이 모자랄 수 있어요). 이대로 나가면
-              이 기기에서 사다리를 타거나 방을 지울 수 없어요. 다시 저장해 보거나 만든 방을 지워 주세요.
+              {parenSafe(
+                "방은 만들었지만 이 브라우저에 방장 권한을 저장하지 못했어요(저장 공간이 모자랄 수 있어요). 이대로 나가면 이 기기에서 사다리를 타거나 방을 지울 수 없어요. 다시 저장해 보거나 만든 방을 지워 주세요.",
+              )}
             </p>
             {creation.saveRetried ? <p>아직 저장하지 못했어요.</p> : null}
             {creation.removeError ? <p>방을 지우지 못했어요. {roomErrorMessage(creation.removeError)}</p> : null}

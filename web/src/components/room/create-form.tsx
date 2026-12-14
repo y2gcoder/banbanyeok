@@ -28,6 +28,7 @@ import { saveRoomSettings } from "@/lib/room/recreate-settings";
 import { canStoreRoomTokens, keepUntilFrom, saveRoomRecord } from "@/lib/room/tokens";
 import { REGIONS_ENABLED, type RegionId, type Station, stationByCode } from "@/lib/stations";
 import { blockedReason, type StationScope } from "@/lib/stations/scope";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import { todayInSeoul } from "@/lib/when/dates";
 import { bandOfTime, slotForMeeting, slotLabel, type TimeSlot } from "@/lib/when/time-slot";
@@ -475,7 +476,9 @@ export function CreateRoomForm({
         />
       ) : null}
       <details ref={countDetails} className="rounded-xl border border-rule bg-surface p-3.5">
-        <summary className="-my-3 cursor-pointer py-3 text-[15px] font-bold text-ink">인원 정하기 (선택)</summary>
+        <summary className="-my-3 cursor-pointer py-3 text-[15px] font-bold text-ink">
+          {parenSafe("인원 정하기 (선택)")}
+        </summary>
         <div className="mt-3 flex flex-col gap-4">
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-[15px] font-semibold text-ink">예상 인원</legend>
@@ -518,9 +521,11 @@ export function CreateRoomForm({
         </p>
       ) : null}
       <p id={`${id}-storage`} className="text-sm leading-relaxed text-ink-soft">
-        {comparing
-          ? "내 이름(선택)과 출발역, 고른 후보 역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요."
-          : "내 이름(선택)과 출발역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요."}
+        {parenSafe(
+          comparing
+            ? "내 이름(선택)과 출발역, 고른 후보 역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요."
+            : "내 이름(선택)과 출발역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요.",
+        )}
       </p>
       <Button
         type="button"
@@ -537,7 +542,7 @@ export function CreateRoomForm({
         </p>
       ) : null}
       <p className="text-center text-[13px] leading-snug text-muted-foreground">
-        약속일을 정하면 약속 다음 날, 안 정하면 마지막 변경 후 7일 뒤에 방이 사라져요(만든 뒤 최대 30일).
+        {parenSafe("약속일을 정하면 약속 다음 날, 안 정하면 마지막 변경 후 7일 뒤에 방이 사라져요(만든 뒤 최대 30일).")}
       </p>
     </form>
   );

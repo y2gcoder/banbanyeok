@@ -7,6 +7,7 @@ import { StationField } from "@/components/common/station-field";
 import { MAX_CANDIDATES, MIN_CANDIDATES } from "@/lib/room/candidates";
 import type { RegionId, Station } from "@/lib/stations";
 import type { StationScope } from "@/lib/stations/scope";
+import { parenSafe } from "@/lib/text/paren-safe";
 import type { TimeSlot } from "@/lib/when/time-slot";
 
 type Props = {
@@ -82,8 +83,9 @@ export function CandidatePicker({ id, value, onChange, region, slot, onSwitchReg
       ) : (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-search`} className="text-[13px] font-semibold text-ink-soft">
-            {value.length === 0 ? "첫 후보" : `${value.length + 1}번째 후보`}
-            {value.length < MIN_CANDIDATES ? "" : " (선택)"}
+            {parenSafe(
+              `${value.length === 0 ? "첫 후보" : `${value.length + 1}번째 후보`}${value.length < MIN_CANDIDATES ? "" : " (선택)"}`,
+            )}
           </label>
           <StationField
             key={key}

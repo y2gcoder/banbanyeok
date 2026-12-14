@@ -196,7 +196,7 @@ export function LastTrains({
                   <span className="text-[15px] font-bold break-all text-ink">
                     {row.name}
                     {row.index === meIndex ? (
-                      <span className="ml-1 text-xs font-semibold text-muted-foreground">(나)</span>
+                      <span className="ml-1 text-xs font-semibold text-muted-foreground">{parenSafe("(나)")}</span>
                     ) : null}
                   </span>
                 </p>

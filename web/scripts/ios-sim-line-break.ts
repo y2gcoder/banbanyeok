@@ -1,6 +1,7 @@
 /**
  * 진짜 iOS Safari(Xcode 시뮬레이터)에서 여는 괄호 "(" 줄 끝 고립을 잰다. 배경과 결과: docs/setup/w2-paren-notes.md.
  * 데스크톱 WebKit(Playwright)은 이 문제를 재현하지 못해 시뮬레이터가 유일한 재현 수단이다(CI에서는 돌리지 않는다, 수동 점검용).
+ * 이 측정이 ESLint `banbanyeok/paren-safe` 규칙(eslint/paren-safe.mjs)의 근거다. CI는 규칙으로 막고, 규칙이 맞는지는 이 스크립트로 잰다.
  *
  * 사용(맥 + Xcode):
  *   1) 시뮬레이터를 켠다: `xcrun simctl boot "iPhone 17"` (이미 켜져 있어야 한다. 처음 켜면 1분쯤 걸린다)

@@ -5,6 +5,7 @@ import { formatMinutes, transferLabel } from "@/lib/display/minutes";
 import type { RouteView } from "@/lib/result/route";
 import type { PersonTimeView } from "@/lib/result/view-model";
 import { lineColor } from "@/lib/stations/lines";
+import { parenSafe } from "@/lib/text/paren-safe";
 
 /** 환승 글. 환승 수가 없으면 표시하지 않는다. */
 export function shownTransferLabel(person: Pick<PersonTimeView, "shownTransfers">): string | null {
@@ -187,7 +188,7 @@ export function TimeRails({
                     <span className="text-[15px] font-bold break-all text-ink">
                       {person.shortName}
                       {person.index === meIndex ? (
-                        <span className="ml-1 text-xs font-semibold text-muted-foreground">(나)</span>
+                        <span className="ml-1 text-xs font-semibold text-muted-foreground">{parenSafe("(나)")}</span>
                       ) : null}
                     </span>
                     <span className="text-[13px] text-muted-foreground">

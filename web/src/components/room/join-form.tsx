@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { ParticipantInput, Room } from "@/lib/api/types";
 import { type ParticipantFormValue, toParticipantInput } from "@/lib/room/input";
 import { blockedReason, OPEN_SCOPE, type StationScope } from "@/lib/stations/scope";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { ParticipantFields } from "./participant-fields";
 
 type Props = {
@@ -87,8 +88,9 @@ export function JoinForm({
       />
       {timeBasis ? (
         <p id={`${id}-basis`} role="status" className="text-[14px] font-semibold text-ink">
-          {timeBasis.label}
-          {timeBasis.holidayName ? `(${timeBasis.holidayName})` : ""} 기준으로 계산해요
+          {parenSafe(
+            `${timeBasis.label}${timeBasis.holidayName ? `(${timeBasis.holidayName})` : ""} 기준으로 계산해요`,
+          )}
         </p>
       ) : null}
       {problem || error ? (

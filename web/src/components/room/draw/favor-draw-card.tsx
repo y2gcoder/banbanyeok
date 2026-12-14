@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { withJosa } from "@/lib/display/korean";
 import type { RoomDraw } from "@/lib/room/draw";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import { seedOf } from "./draw-layout";
 import { type DrawPhase, LADDER_PLAY_MS, LadderGame } from "./ladder-game";
@@ -353,7 +354,7 @@ export function FavorDrawCard(props: FavorDrawCardProps) {
                     }}
                     className="h-11 px-3 text-[14px] font-semibold"
                   >
-                    {pending ? "뽑는 중…" : `다시 뽑기 (${redrawsLeft}번 남음)`}
+                    {pending ? "뽑는 중…" : parenSafe(`다시 뽑기 (${redrawsLeft}번 남음)`)}
                   </Button>
                 )
               ) : null}

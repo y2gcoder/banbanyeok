@@ -3,6 +3,7 @@
 import { ClockIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ChipText, ChoiceChips, chipClass } from "@/components/when/when-picker";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import {
   dayAfter,
@@ -136,7 +137,7 @@ export function MeetingWhenFields({
 
   return (
     <fieldset className="@container flex flex-col gap-3" aria-describedby={`${id}-basis`}>
-      <legend className="mb-1 text-[15px] font-bold text-ink">언제 만나요? (선택)</legend>
+      <legend className="mb-1 text-[15px] font-bold text-ink">{parenSafe("언제 만나요? (선택)")}</legend>
       <div className="flex flex-col gap-3 @sm:flex-row @sm:gap-4">
         <fieldset className="flex min-w-0 flex-col gap-1.5 @sm:flex-1">
           <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">날짜</legend>
@@ -277,8 +278,7 @@ export function MeetingWhenFields({
         </div>
       </div>
       <p id={`${id}-basis`} role="status" className="text-[14px] font-semibold text-ink">
-        {slotLabel(slot)}
-        {holiday ? `(${holiday})` : ""} 기준으로 계산해요
+        {parenSafe(`${slotLabel(slot)}${holiday ? `(${holiday})` : ""} 기준으로 계산해요`)}
       </p>
       <p className="text-[13px] leading-snug text-muted-foreground">
         요일·시간대마다 기다리는 시간이 달라요. 안 정하면 평일 낮 기준이에요. 고른 칩은 다시 누르면 지워져요.

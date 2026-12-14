@@ -21,7 +21,10 @@ export function CandidateChips({ candidates }: { candidates: readonly RoomCandid
               )}
             >
               {candidate.stationName}
-              {candidate.available ? null : <span className="sr-only"> (지금 계산할 수 없어요)</span>}
+              {candidate.available ? null : (
+                // eslint-disable-next-line banbanyeok/paren-safe -- sr-only: 화면에 그리지 않아 줄바꿈이 없다.
+                <span className="sr-only"> (지금 계산할 수 없어요)</span>
+              )}
             </li>
           ))}
         </ul>

@@ -7,6 +7,7 @@ import { MAX_NICKNAME_CODE_POINTS } from "@/lib/link/codec";
 import type { ParticipantFormValue } from "@/lib/room/input";
 import type { RegionId } from "@/lib/stations";
 import type { StationScope } from "@/lib/stations/scope";
+import { parenSafe } from "@/lib/text/paren-safe";
 
 type Props = {
   idPrefix: string;
@@ -58,7 +59,7 @@ export function ParticipantFields({
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex flex-col gap-1">
             <label htmlFor={nameId} className={FIELD_LABEL}>
-              <span className="sr-only">내</span> 이름 (선택)
+              <span className="sr-only">내</span> {parenSafe("이름 (선택)")}
             </label>
             <div className="relative">
               <PencilIcon

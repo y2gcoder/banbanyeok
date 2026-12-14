@@ -1,5 +1,6 @@
 // ESLint는 Biome가 못 하는 **타입 인식 규칙**만 맡는다(포맷·일반 린트는 Biome).
 import tseslint from "typescript-eslint";
+import banbanyeok from "./eslint/paren-safe.mjs";
 
 export default tseslint.config(
   {
@@ -43,5 +44,11 @@ export default tseslint.config(
     rules: {
       "no-restricted-globals": ["error", { name: "fetch", message: "서버 호출은 src/lib/api를 거친다." }],
     },
+  },
+  {
+    files: ["src/**/*.tsx"],
+    ignores: ["src/**/*.test.tsx"],
+    plugins: { banbanyeok },
+    rules: { "banbanyeok/paren-safe": "error" },
   },
 );

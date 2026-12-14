@@ -123,7 +123,7 @@ function TimeList({ candidate, meIndex, bars }: { candidate: CandidateView; meIn
             <span className="min-w-0 truncate text-[15px] font-bold text-ink">
               {person.shortName}
               {person.index === meIndex ? (
-                <span className="ml-1 text-xs font-semibold text-muted-foreground">(나)</span>
+                <span className="ml-1 text-xs font-semibold text-muted-foreground">{parenSafe("(나)")}</span>
               ) : null}
             </span>
             <span className="min-w-0 shrink-[2] truncate text-[13px] text-muted-foreground">

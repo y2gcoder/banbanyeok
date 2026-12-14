@@ -1,4 +1,5 @@
 import type { RecommendResult } from "@/lib/api/types";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SLOT, slotLabel, type TimeSlot } from "@/lib/when/time-slot";
 
@@ -25,8 +26,7 @@ export function TimeBasisNote({
   const fellBack = used !== undefined && asked !== null && used !== asked;
   return (
     <p className={cn("text-xs text-muted-foreground", className)}>
-      역에서 역까지, {label}
-      {basis?.holidayName ? `(${basis.holidayName})` : ""} 기준 시간.
+      {parenSafe(`역에서 역까지, ${label}${basis?.holidayName ? `(${basis.holidayName})` : ""} 기준 시간.`)}
       {fellBack && asked ? ` ${slotLabel(asked)} 시간은 지금 계산하지 못해 ${label} 기준으로 보여 드려요.` : ""}
     </p>
   );
