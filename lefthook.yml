@@ -1,12 +1,14 @@
 # 설치: mise run hooks:install  (또는 lefthook install). 이유는 docs/setup/s0a-notes.md 참고.
 # pre-push: 웹 린트(biome·eslint·knip·depcruise)는 CI web 작업에서야 실패했다. 웹 파일이 든 push만 여기서 먼저 막는다.
-# 작업 트리가 아니라 push되는 커밋을 임시 worktree에서 린트한다(scripts/pre-push-web-lint.sh).
+# 작업 트리가 아니라 push되는 커밋을 임시 worktree에서 린트한다(.lefthook/pre-push/web-lint.sh).
+# commands(run)가 아니라 scripts로 둔다: lefthook 2.2.2는 run 작업을 push 파일이 없으면 glob과 상관없이 건너뛰는데, 그 파일 목록은
+# 체크아웃한 HEAD와 @{push}의 차이라서 다른 브랜치를 push할 때 비어 있다(evilmartians/lefthook#1612). script 작업은 이 검사를 받지 않는다.
+# 웹 변경이 있는지는 스크립트가 표준 입력의 ref 범위로 판단한다.
 pre-push:
-  commands:
-    web-lint:
-      glob: "web/**"
+  scripts:
+    "web-lint.sh":
+      runner: bash
       use_stdin: true
-      run: bash scripts/pre-push-web-lint.sh
 pre-commit:
   commands:
     gitleaks:

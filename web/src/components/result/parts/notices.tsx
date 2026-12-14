@@ -24,6 +24,7 @@ export function Notices({ notices, onFavor }: { notices: readonly Notice[]; onFa
               {notice.cta ? (
                 <button
                   type="button"
+                  data-early-result-click={`notice-favor-${notice.cta.favorIndex}`}
                   onClick={() => notice.cta && onFavor(notice.cta.favorIndex)}
                   className="inline-flex min-h-11 items-center rounded-md text-[15px] font-bold text-ink underline underline-offset-4"
                 >

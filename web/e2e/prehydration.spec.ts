@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { holdAppScripts } from "../e2e-real/hold-app-scripts";
+import { RESULT_BUTTONS_WITHOUT_KEY } from "../src/lib/hydration/result-buttons-without-key";
 
 /**
  * 수화 전 입력·탭을 화면마다 하나씩 고치던 일(#268, #275, #296, #309, #311)을 한 검사로 묶는다. 앱 스크립트를 붙잡아 두고 서버가 그린
@@ -18,12 +19,6 @@ const RESULT_PATHS = [
 
 /** 서버 HTML을 끝까지 읽었다(앱 스크립트는 아직 붙잡혀 있다). 문서 파싱이 끝나면 readyState가 interactive가 된다. */
 const htmlParsed = (page: Page) => page.waitForFunction(() => document.readyState !== "loading");
-
-/** 수화 전 탭을 재생하지 않는 결과 화면 버튼과 그 이유. 키를 붙이면 여기서 뺀다. */
-const RESULT_BUTTONS_WITHOUT_KEY: Record<string, string> = {
-  "링크 복사":
-    "클립보드 쓰기는 탭의 사용자 활성화가 필요하다. 수화가 늦으면 재생한 복사가 거절돼 링크 대화상자로 바뀌므로 #311에서 범위 밖으로 남겼다.",
-};
 
 /** 서버 HTML에서 사람이 조작할 수 있는 칸. 이름 없는 칸(Base UI의 숨은 입력)과 보이지 않는 칸은 뺀다. */
 type Control = { index: number; kind: "text" | "date" | "radio"; label: string };
@@ -111,28 +106,37 @@ const seoulDate = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 
 // 날짜 칩과 달력은 같은 '약속일'을 정한다. 수화 전에 둘 다 건드렸으면 마지막에 고른 쪽이 남아야 한다(DOM 순서가 아니라).
+// 이미 골라진 칩을 다시 누르면 input·change가 나지 않으므로 '칩 → 달력 → 칩'도 본다. 칩은 실제 누름(click)으로 고른다.
+type DayStep = "칩" | "달력";
+const DAY_ORDERS: readonly DayStep[][] = [
+  ["달력", "칩"],
+  ["칩", "달력"],
+  ["칩", "달력", "칩"],
+  ["달력", "칩", "달력"],
+];
 for (const path of ["/", "/r/new"]) {
-  for (const order of ["달력 다음 칩", "칩 다음 달력"] as const) {
-    test(`${path}: 수화 전에 약속일을 ${order} 순서로 고르면 수화 뒤 상태에 마지막 선택이 남는다`, async ({
+  for (const steps of DAY_ORDERS) {
+    test(`${path}: 수화 전에 약속일을 ${steps.join(" → ")} 순서로 고르면 수화 뒤 상태에 마지막 선택이 남는다`, async ({
       page,
       baseURL,
     }) => {
       if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
-      const picked = seoulDate(5);
       const calendar = page.getByLabel("날짜 선택", { exact: true }).first();
       const tomorrow = page.getByRole("radio", { name: /^내일/ }).first();
+      let picked = "";
       const scripts = await holdAppScripts(page, baseURL);
       const hydrated = warmUpRequest(page);
       try {
         await page.goto(path, { waitUntil: "commit" });
         await scripts.held;
         await htmlParsed(page);
-        if (order === "달력 다음 칩") {
-          await calendar.fill(picked);
-          await tomorrow.check();
-        } else {
-          await tomorrow.check();
-          await calendar.fill(picked);
+        for (const [i, step] of steps.entries()) {
+          if (step === "칩") {
+            await tomorrow.click();
+          } else {
+            picked = seoulDate(5 + i);
+            await calendar.fill(picked);
+          }
         }
       } finally {
         scripts.release();
@@ -140,7 +144,7 @@ for (const path of ["/", "/r/new"]) {
       await hydrated;
       await settle(page);
       // 칩의 checked와 달력 값은 둘 다 상태(day)에서 그려지므로, 화면이 곧 상태다.
-      if (order === "달력 다음 칩") {
+      if (steps.at(-1) === "칩") {
         await expect(tomorrow).toBeChecked();
         await expect(calendar).toHaveValue("");
       } else {

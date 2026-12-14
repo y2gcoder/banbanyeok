@@ -9,8 +9,8 @@ function serverInput(html: string): HTMLInputElement {
   return document.body.lastElementChild as HTMLInputElement;
 }
 
-function userSets(input: HTMLInputElement, change: (input: HTMLInputElement) => void) {
-  change(input);
+function userTypes(input: HTMLInputElement, value: string) {
+  input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
@@ -30,20 +30,25 @@ describe("수화 전 입력", () => {
     expect([changedBeforeHydration(text), changedBeforeHydration(radio)]).toEqual([true, true]);
   });
 
-  it("마지막으로 건드린 칸이 DOM 순서와 상관없이 이긴다", () => {
+  it("마지막으로 고른 칸이 DOM 순서와 상관없이 이기고, 이미 골라진 라디오를 다시 눌러도 마지막이 된다", () => {
     new Function(recordEarlyInputOrder)();
     const date = serverInput('<input type="date">');
     const chip = serverInput('<input type="radio" name="day" value="tomorrow">');
-    userSets(chip, (input) => {
-      input.checked = true;
-    });
-    userSets(date, (input) => {
-      input.value = "2027-01-15";
-    });
+    chip.click();
+    userTypes(date, "2027-01-15");
     expect(lastChangedBeforeHydration([date, chip])).toBe(date);
-    userSets(chip, (input) => {
-      input.checked = true;
-    });
+    // 칩은 이미 골라져 있어 다시 눌러도 input·change가 나지 않는다.
+    chip.click();
+    expect(lastChangedBeforeHydration([date, chip])).toBe(chip);
+  });
+
+  it("값을 바꾸지 않은 누름(달력 열기)은 순서에 넣지 않는다", () => {
+    new Function(recordEarlyInputOrder)();
+    const date = serverInput('<input type="date">');
+    const chip = serverInput('<input type="radio" name="day" value="tomorrow">');
+    userTypes(date, "2027-01-15");
+    chip.click();
+    date.click();
     expect(lastChangedBeforeHydration([date, chip])).toBe(chip);
   });
 
