@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/common/site-footer";
+import { EarlyInputOrder } from "@/lib/hydration/early-input-order";
 import { PLATFORM_COLOR } from "@/lib/seo/app-manifest";
 import { siteMetadata } from "@/lib/seo/metadata";
 import { Providers } from "./providers";
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko">
       <body>
+        <EarlyInputOrder />
         <Providers>{children}</Providers>
         <SiteFooter />
       </body>

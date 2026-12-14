@@ -13,3 +13,16 @@ export function changedBeforeHydration(input: HTMLInputElement): boolean {
 export function hasInputBeforeHydration(root: HTMLElement): boolean {
   return Array.from(root.querySelectorAll("input")).some(changedBeforeHydration);
 }
+
+/**
+ * `inputs` 가운데 수화 전에 입력을 받은 칸 중 사용자가 마지막으로 건드린 것. 순서는 레이아웃의 early-input-order가 적는다.
+ * 적힌 순서가 없으면(스크립트보다 앞선 입력) 넘긴 순서의 마지막을 쓴다.
+ */
+export function lastChangedBeforeHydration(inputs: readonly HTMLInputElement[]): HTMLInputElement | undefined {
+  const order = (window as { bbyEarlyInputOrder?: readonly HTMLInputElement[] }).bbyEarlyInputOrder ?? [];
+  return inputs
+    .filter(changedBeforeHydration)
+    .map((input, position) => ({ input, rank: order.indexOf(input), position }))
+    .sort((a, b) => a.rank - b.rank || a.position - b.position)
+    .at(-1)?.input;
+}

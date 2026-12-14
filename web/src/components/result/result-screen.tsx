@@ -56,6 +56,7 @@ function WhoAmI({
           key={index}
           type="button"
           aria-pressed={meIndex === index}
+          data-early-result-click={`me-${index}`}
           onClick={() => onChange(meIndex === index ? null : index)}
           className={
             meIndex === index

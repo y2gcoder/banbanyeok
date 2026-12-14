@@ -7,7 +7,17 @@ import { holdAppScripts } from "../e2e-real/hold-app-scripts";
  * 감지 코드는 src/lib/hydration에 있다.
  */
 
-const RESULT_PATH = "/result?v=2&o=k3a.ryf&m=f&t=weekday-day";
+/** 결과 화면에 들어오는 길과 모드마다 서버가 그리는 버튼이 다르다(배려 대상 줄, 받은 링크의 '나는 누구?'). */
+const RESULT_PATHS = [
+  "/result?v=2&o=k3a.ryf&m=f&t=weekday-day",
+  "/result?v=2&o=k3a.ryf&m=q&t=weekday-day",
+  "/result?v=2&o=k3a.ryf&m=p0&t=weekday-day",
+  "/s?v=2&o=k3a.ryf&m=f&t=weekday-day",
+  "/s?v=2&o=k3a.ryf&m=p1&t=weekday-day&me=0",
+];
+
+/** 서버 HTML을 끝까지 읽었다(앱 스크립트는 아직 붙잡혀 있다). 문서 파싱이 끝나면 readyState가 interactive가 된다. */
+const htmlParsed = (page: Page) => page.waitForFunction(() => document.readyState !== "loading");
 
 /** 수화 전 탭을 재생하지 않는 결과 화면 버튼과 그 이유. 키를 붙이면 여기서 뺀다. */
 const RESULT_BUTTONS_WITHOUT_KEY: Record<string, string> = {
@@ -96,35 +106,81 @@ for (const path of ["/", "/r/new"]) {
   });
 }
 
-test("결과 화면 서버 HTML의 누를 수 있는 버튼은 모두 수화 전 탭 키를 갖거나 허용 목록에 있고, 키는 겹치지 않는다", async ({
-  page,
-  baseURL,
-}) => {
-  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
-  const scripts = await holdAppScripts(page, baseURL);
-  try {
-    await page.goto(RESULT_PATH, { waitUntil: "commit" });
-    await scripts.held;
-    // 공유 버튼은 화면 맨 아래다. 이것이 붙었으면 서버 HTML의 버튼을 다 읽었다.
-    await page.getByRole("button", { name: "카톡으로 보내기" }).waitFor({ state: "attached" });
-    const buttons = await page.locator("button").evaluateAll((elements) =>
-      elements.map((element) => {
-        const button = element as HTMLButtonElement;
-        return {
-          key: button.dataset.earlyResultClick ?? null,
-          name: (button.getAttribute("aria-label") ?? button.textContent ?? "").trim(),
-          pressable: !button.disabled && button.closest("[hidden],[inert]") === null,
-        };
-      }),
-    );
-    const withoutKey = buttons.filter((b) => b.pressable && b.key === null).map((b) => b.name);
-    expect(withoutKey.filter((name) => !(name in RESULT_BUTTONS_WITHOUT_KEY))).toEqual([]);
-    const keys = buttons.flatMap((b) => (b.key === null ? [] : [b.key]));
-    expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([]);
-  } finally {
-    scripts.release();
+/** 서울 기준 오늘에서 `days`일 뒤(`YYYY-MM-DD`). */
+const seoulDate = (days: number) =>
+  new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+
+// 날짜 칩과 달력은 같은 '약속일'을 정한다. 수화 전에 둘 다 건드렸으면 마지막에 고른 쪽이 남아야 한다(DOM 순서가 아니라).
+for (const path of ["/", "/r/new"]) {
+  for (const order of ["달력 다음 칩", "칩 다음 달력"] as const) {
+    test(`${path}: 수화 전에 약속일을 ${order} 순서로 고르면 수화 뒤 상태에 마지막 선택이 남는다`, async ({
+      page,
+      baseURL,
+    }) => {
+      if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+      const picked = seoulDate(5);
+      const calendar = page.getByLabel("날짜 선택", { exact: true }).first();
+      const tomorrow = page.getByRole("radio", { name: /^내일/ }).first();
+      const scripts = await holdAppScripts(page, baseURL);
+      const hydrated = warmUpRequest(page);
+      try {
+        await page.goto(path, { waitUntil: "commit" });
+        await scripts.held;
+        await htmlParsed(page);
+        if (order === "달력 다음 칩") {
+          await calendar.fill(picked);
+          await tomorrow.check();
+        } else {
+          await tomorrow.check();
+          await calendar.fill(picked);
+        }
+      } finally {
+        scripts.release();
+      }
+      await hydrated;
+      await settle(page);
+      // 칩의 checked와 달력 값은 둘 다 상태(day)에서 그려지므로, 화면이 곧 상태다.
+      if (order === "달력 다음 칩") {
+        await expect(tomorrow).toBeChecked();
+        await expect(calendar).toHaveValue("");
+      } else {
+        await expect(calendar).toHaveValue(picked);
+        await expect(tomorrow).not.toBeChecked();
+      }
+    });
   }
-});
+}
+
+for (const resultPath of RESULT_PATHS) {
+  test(`${resultPath}: 서버 HTML의 누를 수 있는 버튼은 모두 수화 전 탭 키를 갖거나 허용 목록에 있고, 키는 겹치지 않는다`, async ({
+    page,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+    const scripts = await holdAppScripts(page, baseURL);
+    try {
+      await page.goto(resultPath, { waitUntil: "commit" });
+      await scripts.held;
+      await htmlParsed(page);
+      const buttons = await page.locator("button").evaluateAll((elements) =>
+        elements.map((element) => {
+          const button = element as HTMLButtonElement;
+          return {
+            key: button.dataset.earlyResultClick ?? null,
+            name: (button.getAttribute("aria-label") ?? button.textContent ?? "").trim(),
+            pressable: !button.disabled && button.closest("[hidden],[inert]") === null,
+          };
+        }),
+      );
+      const withoutKey = buttons.filter((b) => b.pressable && b.key === null).map((b) => b.name);
+      expect(withoutKey.filter((name) => !(name in RESULT_BUTTONS_WITHOUT_KEY))).toEqual([]);
+      const keys = buttons.flatMap((b) => (b.key === null ? [] : [b.key]));
+      expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([]);
+    } finally {
+      scripts.release();
+    }
+  });
+}
 
 /** 탭 결과로 비교할 화면 상태: 주소, 눌림·펼침 상태, 열린 대화상자와 그 안의 값. */
 type ResultState = { url: string; states: string[]; dialogs: string[] };
@@ -195,63 +251,68 @@ async function settledState(page: Page): Promise<ResultState> {
   return previous;
 }
 
-test("결과 화면: 키가 붙은 버튼을 수화 전에 한 번 탭하면 수화 뒤 탭과 같은 화면이 된다", async ({ page, baseURL }) => {
-  if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
-  test.setTimeout(180_000);
-  await recordReplay(page);
-  const held = await holdAppScripts(page, baseURL);
-  await page.goto(RESULT_PATH, { waitUntil: "commit" });
-  await held.held;
-  await page.getByRole("button", { name: "카톡으로 보내기" }).waitFor({ state: "attached" });
-  const keys = await page.locator("button[data-early-result-click]").evaluateAll((buttons) =>
-    buttons
-      // 접힌 2·3위 줄(<details>)은 JS 없이도 펴지므로 그 안의 버튼도 센다.
-      .filter((b) => b.closest("[hidden],[inert]") === null && !(b as HTMLButtonElement).disabled)
-      .map((b) => (b as HTMLElement).dataset.earlyResultClick ?? ""),
-  );
-  held.release();
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  expect(keys).toEqual(expect.arrayContaining(["mode-fast", "details", "draw", "share"]));
+for (const resultPath of RESULT_PATHS) {
+  test(`${resultPath}: 키가 붙은 버튼을 수화 전에 한 번 탭하면 수화 뒤 탭과 같은 화면이 된다`, async ({
+    page,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("모의 웹 서버 주소가 필요합니다.");
+    test.setTimeout(180_000);
+    await recordReplay(page);
+    const held = await holdAppScripts(page, baseURL);
+    await page.goto(resultPath, { waitUntil: "commit" });
+    await held.held;
+    await htmlParsed(page);
+    const keys = await page.locator("button[data-early-result-click]").evaluateAll((buttons) =>
+      buttons
+        // 접힌 2·3위 줄(<details>)은 JS 없이도 펴지므로 그 안의 버튼도 센다.
+        .filter((b) => b.closest("[hidden],[inert]") === null && !(b as HTMLButtonElement).disabled)
+        .map((b) => (b as HTMLElement).dataset.earlyResultClick ?? ""),
+    );
+    held.release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    expect(keys).toEqual(expect.arrayContaining(["mode-fast", "details"]));
 
-  for (const key of keys) {
-    await test.step(key, async () => {
-      const button = page.locator(`button[data-early-result-click="${key}"]`);
-      /** 접힌 줄 안의 버튼이면 줄을 먼저 편다. 수화 전에도 <details>는 브라우저가 연다. */
-      const tap = async () => {
-        // 서버 HTML은 나눠 온다. 버튼이 붙기 전에 줄을 찾으면 접힌 줄을 놓친다.
-        await button.waitFor({ state: "attached" });
-        const row = page.locator("main details").filter({ has: button });
-        if ((await row.count()) > 0 && !(await row.evaluate((d) => (d as HTMLDetailsElement).open))) {
-          await row.locator("summary").tap();
-        }
-        await button.tap();
-      };
+    for (const key of keys) {
+      await test.step(key, async () => {
+        const button = page.locator(`button[data-early-result-click="${key}"]`);
+        /** 접힌 줄 안의 버튼이면 줄을 먼저 편다. 수화 전에도 <details>는 브라우저가 연다. */
+        const tap = async () => {
+          // 서버 HTML은 나눠 온다. 버튼이 붙기 전에 줄을 찾으면 접힌 줄을 놓친다.
+          await button.waitFor({ state: "attached" });
+          const row = page.locator("main details").filter({ has: button });
+          if ((await row.count()) > 0 && !(await row.evaluate((d) => (d as HTMLDetailsElement).open))) {
+            await row.locator("summary").tap();
+          }
+          await button.tap();
+        };
 
-      await page.goto(RESULT_PATH);
-      await replayDone(page);
-      await tap();
-      const expected = await settledState(page);
-
-      await page.evaluate(() => {
-        localStorage.clear();
-        sessionStorage.clear();
-      });
-      const scripts = await holdAppScripts(page, baseURL);
-      try {
-        await page.goto(RESULT_PATH, { waitUntil: "commit" });
-        await scripts.held;
+        await page.goto(resultPath);
+        await replayDone(page);
         await tap();
-      } finally {
-        scripts.release();
-      }
-      await replayDone(page);
-      expect(await page.evaluate(() => (window as unknown as ReplayWindow).earlyReplay.keys)).toEqual([key]);
-      await expect.poll(() => resultState(page)).toEqual(expected);
-      await page.unrouteAll({ behavior: "ignoreErrors" });
-      await page.evaluate(() => {
-        localStorage.clear();
-        sessionStorage.clear();
+        const expected = await settledState(page);
+
+        await page.evaluate(() => {
+          localStorage.clear();
+          sessionStorage.clear();
+        });
+        const scripts = await holdAppScripts(page, baseURL);
+        try {
+          await page.goto(resultPath, { waitUntil: "commit" });
+          await scripts.held;
+          await tap();
+        } finally {
+          scripts.release();
+        }
+        await replayDone(page);
+        expect(await page.evaluate(() => (window as unknown as ReplayWindow).earlyReplay.keys)).toEqual([key]);
+        await expect.poll(() => resultState(page)).toEqual(expected);
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.evaluate(() => {
+          localStorage.clear();
+          sessionStorage.clear();
+        });
       });
-    });
-  }
-});
+    }
+  });
+}

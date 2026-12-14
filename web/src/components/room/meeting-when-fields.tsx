@@ -3,7 +3,7 @@
 import { ClockIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ChipText, ChoiceChips, chipClass } from "@/components/when/when-picker";
-import { changedBeforeHydration } from "@/lib/hydration/initial-input";
+import { changedBeforeHydration, lastChangedBeforeHydration } from "@/lib/hydration/initial-input";
 import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import {
@@ -141,16 +141,21 @@ export function MeetingWhenFields({
   const readInitialChoice = (root: HTMLFieldSetElement | null) => {
     if (!root || initialRead.current) return;
     initialRead.current = true;
-    for (const input of root.querySelectorAll("input")) {
-      if (!changedBeforeHydration(input)) continue;
-      const preset = PRESETS.find((p) => p.id === input.value);
-      const nextBand = BANDS.find((b) => b.id === input.value);
-      if (input.type === "date" && input.value) {
-        const picked = input.value;
-        onChange((current) => ({ ...current, day: { choice: "pick", date: picked } }));
-      } else if (input.checked && input.name === `${id}-day` && preset) selectPreset(preset.id);
-      else if (input.checked && input.name === `${id}-band` && nextBand) selectBand(nextBand.id);
+    const inputs = [...root.querySelectorAll("input")];
+    // 날짜 칩과 달력은 같은 약속일을 정한다. 둘 다 건드렸으면 마지막에 고른 쪽이 이긴다(DOM 순서가 아니라).
+    const day = lastChangedBeforeHydration(
+      inputs.filter((input) => (input.type === "date" && input.value) || (input.name === `${id}-day` && input.checked)),
+    );
+    if (day?.type === "date") {
+      const picked = day.value;
+      onChange((current) => ({ ...current, day: { choice: "pick", date: picked } }));
+    } else {
+      const preset = PRESETS.find((p) => p.id === day?.value);
+      if (preset) selectPreset(preset.id);
     }
+    const band = inputs.find((input) => input.name === `${id}-band` && input.checked && changedBeforeHydration(input));
+    const nextBand = BANDS.find((b) => b.id === band?.value);
+    if (nextBand) selectBand(nextBand.id);
   };
 
   return (
