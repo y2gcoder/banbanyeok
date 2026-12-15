@@ -4,7 +4,6 @@ import app.banbanyeok.pipeline.lasttrain.model.LtOfficialSample
 import app.banbanyeok.pipeline.lasttrain.model.LtOperatorBaseline
 import app.banbanyeok.pipeline.lasttrain.model.LtOperatorNotice
 import app.banbanyeok.pipeline.lasttrain.model.LtOperatorTimetable
-import app.banbanyeok.schema.DayType
 
 /**
  * The official samples of a line whose operator publishes one timetable per station (신분당선): for every meeting

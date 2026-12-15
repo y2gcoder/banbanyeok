@@ -18,7 +18,7 @@ public fun rank(input: RankInput): RankResult {
     val keys =
         when {
             target >= 0 -> {
-                listOf<(Candidate) -> Long>({ requireNotNull(it.favoredSeconds).toLong() }) + fairKeys
+                listOf<(Candidate) -> Long> { requireNotNull(it.favoredSeconds).toLong() } + fairKeys
             }
 
             input.mode == "fast" -> {

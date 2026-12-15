@@ -437,8 +437,8 @@ class ApiHttpTest :
                     updated.status shouldBe HttpStatusCode.OK
                     OpenApiContract.assertValid(HttpMethod.Put, path, updated)
                     val otherName = DevArtifacts.directory.displayName(origin2)
-                    updated.bodyAsText() shouldContain "\"label\":\"${otherName}에서 오는 분\""
-                    updated.bodyAsText() shouldContain "\"labelKind\":\"origin\""
+                    updated.bodyAsText() shouldContain """"label":"${otherName}에서 오는 분""""
+                    updated.bodyAsText() shouldContain """"labelKind":"origin""""
                     updated.bodyAsText() shouldContain "\"hidden\":false"
 
                     coEvery { services.rooms.removeParticipant(ROOM_ID, "p00002", "part-tok") } returns Unit
@@ -537,8 +537,8 @@ class ApiHttpTest :
                                     response.bodyAsText(),
                                 ).jsonObject["participants"]
                                 .toString()
-                        participants shouldContain "\"participantId\":\"0\""
-                        participants shouldContain "\"participantId\":\"1\""
+                        participants shouldContain """"participantId":"0""""
+                        participants shouldContain """"participantId":"1""""
                     }
                 }
             }
@@ -572,7 +572,7 @@ class ApiHttpTest :
                     named.status shouldBe HttpStatusCode.OK
                     OpenApiContract.assertValid(HttpMethod.Post, "/v1/recommend", named)
                     val namedText = named.bodyAsText()
-                    namedText shouldContain "\"nickname\":\"민수\""
+                    namedText shouldContain """"nickname":"민수""""
                     namedText shouldContain "\"nickname\":null"
                     val reasons = Json.parseToJsonElement(namedText).jsonObject["candidates"].toString()
                     reasons shouldNotContain "나는"
@@ -699,7 +699,7 @@ class ApiHttpTest :
                         DevArtifacts.published.manifest.content
                             .decodeToString()
                             .substringAfter(
-                                "\"dataVersion\": \"",
+                                """"dataVersion": """",
                             ).substringBefore('"')
                     val path = "/v1/data/$version/od.bin"
                     val file = client.json(HttpMethod.Get, path)

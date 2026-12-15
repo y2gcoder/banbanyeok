@@ -10,7 +10,6 @@ import app.banbanyeok.pipeline.lasttrain.model.LtRow
 import app.banbanyeok.pipeline.lasttrain.model.OfficialRow
 import app.banbanyeok.pipeline.lasttrain.model.SEOUL_LINES
 import app.banbanyeok.pipeline.lasttrain.model.ltSeconds
-import app.banbanyeok.pipeline.sources
 import app.banbanyeok.pipeline.text
 import app.banbanyeok.schema.DayType
 import app.banbanyeok.schema.Station

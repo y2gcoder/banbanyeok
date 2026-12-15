@@ -1,10 +1,7 @@
 package app.banbanyeok.server.app.http
 
 import app.banbanyeok.server.app.application.AppException
-import app.banbanyeok.server.app.application.RoomResultService
 import app.banbanyeok.server.app.application.UsageStage
-import app.banbanyeok.server.room.AnonUserService
-import app.banbanyeok.server.room.CreateRoomCommand
 import app.banbanyeok.server.room.CreatedRoom
 import app.banbanyeok.server.room.ErrorKind
 import app.banbanyeok.server.room.Outcome

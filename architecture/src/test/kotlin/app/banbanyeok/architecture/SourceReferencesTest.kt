@@ -36,7 +36,7 @@ class SourceReferencesTest :
                 source.references shouldContain "$rec.RecommendationError"
             }
             it("sees a fully qualified construction of another package's type (http.ErrorDto)") {
-                val source = unit("val dto = $app.http.ErrorDto(\"c\", \"m\")", "x/application/Sample.kt")
+                val source = unit("""val dto = $app.http.ErrorDto("c", "m")""", "x/application/Sample.kt")
                 source.references shouldContain "$app.http.ErrorDto"
                 source.calls shouldContain "$app.http.ErrorDto"
             }
@@ -97,17 +97,25 @@ class SourceReferencesTest :
                 constant.calls shouldNotContain "java.io.File"
             }
             it("sees a template in a raw string, a nested string and a simple name template") {
-                val raw = unit("val a = \"\"\"x \${java.nio.file.Files.size(p)} java.io.File\"\"\"")
+                val delimiter = "\"\"\""
+                val raw = unit("""val a = ${delimiter}x ${'$'}{java.nio.file.Files.size(p)} java.io.File$delimiter""")
                 raw.references shouldContain "java.nio.file.Files"
                 raw.references shouldNotContain "java.io.File"
-                val nested = unit("val b = \"a \${f(\"} java.io.File\")} \${java.net.URL(u)}\"")
+                val nested = unit("""val b = "a ${'$'}{f("} java.io.File")} ${'$'}{java.net.URL(u)}"""")
                 nested.references shouldContain "java.net.URL"
                 nested.references shouldNotContain "java.io.File"
-                val simple = unit("import java.io.File as Disk\n\nval c = \"\$Disk.length\"")
+                val simple =
+                    unit(
+                        """
+                        import java.io.File as Disk
+
+                        val c = "${'$'}Disk.length"
+                        """.trimIndent(),
+                    )
                 simple.references shouldContain "java.io.File"
             }
             it("keeps the code after a template as code") {
-                val source = unit("val d = \"\${1 + 1}\" + $app.http.ErrorDto(\"c\", \"m\").code")
+                val source = unit("""val d = "${'$'}{1 + 1}" + $app.http.ErrorDto("c", "m").code""")
                 source.calls shouldContain "$app.http.ErrorDto"
             }
         }

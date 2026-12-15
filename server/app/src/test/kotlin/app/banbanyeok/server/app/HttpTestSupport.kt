@@ -18,8 +18,6 @@ import app.banbanyeok.server.recommendation.RecommendationService
 import app.banbanyeok.server.recommendation.time.HolidayCalendar
 import app.banbanyeok.server.recommendation.time.TimeSlotResolver
 import app.banbanyeok.server.room.AnonUserService
-import app.banbanyeok.server.room.CreateRoomCommand
-import app.banbanyeok.server.room.ParticipantInput
 import app.banbanyeok.server.room.RoomService
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
@@ -32,9 +30,6 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
-import io.mockk.Runs
-import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher

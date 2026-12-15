@@ -1,9 +1,7 @@
 package app.banbanyeok.pipeline
 
-import app.banbanyeok.core.Candidate
 import app.banbanyeok.schema.CandidateList
 import app.banbanyeok.schema.DataSet
-import app.banbanyeok.schema.Registry
 import app.banbanyeok.schema.RegistryCodec
 import app.banbanyeok.schema.RegistryCompatibility
 import app.banbanyeok.schema.Station

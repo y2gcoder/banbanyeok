@@ -32,9 +32,17 @@ internal fun writeHeadwayComparison(
                 "${row.text("afterSeconds")} | ${row.text("deltaSeconds")} |"
         }
     notes.writeText(
-        notes.readText().substringBefore(heading).trimEnd() + "\n\n" + heading +
-            "\n\n단위: 초. 갱신 전 설정과 갱신 후 시간표 집계를 같은 원본 그래프에서 비교한다.\n\n" +
-            "| 쌍 | 갱신 전 | 갱신 후 | 변화 |\n|---|---:|---:|---:|\n" + table + "\n",
+        buildString {
+            appendLine(notes.readText().substringBefore(heading).trimEnd())
+            appendLine()
+            appendLine(heading)
+            appendLine()
+            appendLine("단위: 초. 갱신 전 설정과 갱신 후 시간표 집계를 같은 원본 그래프에서 비교한다.")
+            appendLine()
+            appendLine("| 쌍 | 갱신 전 | 갱신 후 | 변화 |")
+            appendLine("|---|---:|---:|---:|")
+            appendLine(table)
+        },
     )
     println("Wrote ten before/after pairs to data/config/headway-comparison.json")
 }

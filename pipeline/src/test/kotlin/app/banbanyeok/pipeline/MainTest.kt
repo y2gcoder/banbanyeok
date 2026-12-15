@@ -16,7 +16,7 @@ class MainTest :
             }
 
             it("csvPreservesQuotedCommaAndEmptyCells") {
-                assertEquals(listOf(listOf("a,b", "", "c")), csv("\"a,b\",,c\r\n"))
+                assertEquals(listOf(listOf("a,b", "", "c")), csv(""""a,b",,c""" + "\r\n"))
             }
 
             it("shortestPathChoosesFewerTransfersOnlyWhenTimeTies") {

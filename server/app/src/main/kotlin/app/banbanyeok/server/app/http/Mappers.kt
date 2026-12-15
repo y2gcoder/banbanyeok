@@ -6,7 +6,6 @@ import app.banbanyeok.applogic.PersonRef
 import app.banbanyeok.schema.LastTrainCell
 import app.banbanyeok.schema.LastTrainKind
 import app.banbanyeok.schema.TimeSlot
-import app.banbanyeok.server.app.application.AppException
 import app.banbanyeok.server.app.application.PreviewBasis
 import app.banbanyeok.server.app.application.PreviewStation
 import app.banbanyeok.server.app.application.RoomPreview
@@ -23,26 +22,10 @@ import app.banbanyeok.server.recommendation.lasttrain.ParticipantLastTrain
 import app.banbanyeok.server.recommendation.route.ParticipantRoute
 import app.banbanyeok.server.recommendation.route.RouteStop
 import app.banbanyeok.server.recommendation.time.TimeBasis
-import app.banbanyeok.server.room.Change
-import app.banbanyeok.server.room.CreateRoomCommand
-import app.banbanyeok.server.room.ErrorKind
-import app.banbanyeok.server.room.ParticipantInput
 import app.banbanyeok.server.room.ParticipantView
 import app.banbanyeok.server.room.RoomMode
-import app.banbanyeok.server.room.RoomPatch
 import app.banbanyeok.server.room.RoomView
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.put
-import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeParseException
 
 fun RoomMode.wire(): String = name.lowercase()
 
