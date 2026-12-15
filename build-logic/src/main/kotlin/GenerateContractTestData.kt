@@ -45,7 +45,7 @@ abstract class GenerateContractTestData : DefaultTask() {
 
         val out = StringBuilder()
         out.appendLine("// 자동 생성 파일: banbanyeok.contract-test-data (generateGoldenTests). 수정하지 마라.")
-        out.appendLine("@file:Suppress(\"ktlint\", \"unused\")")
+        out.appendLine("""@file:Suppress("ktlint", "unused")""")
         out.appendLine()
         out.appendLine("package ${packageName.get()}")
         out.appendLine()

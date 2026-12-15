@@ -99,7 +99,7 @@ class PipelineLastTrainArchitectureTest :
                 val ioPrefixes = listOf("java.io.", "java.nio.", "java.net.", "kotlin.io.", "kotlinx.io.")
                 val ioHelpers =
                     Regex(
-                        "app\\.banbanyeok\\.pipeline\\.(writeJson|readInput|readTago|readSeoulTimetables|" +
+                        """app\.banbanyeok\.pipeline\.(writeJson|readInput|readTago|readSeoulTimetables|""" +
                             "verifyRaw|PipelineHttp|JdkPipelineHttp)",
                     )
                 lastTrain
@@ -165,10 +165,12 @@ class PipelineLastTrainArchitectureTest :
                 val unit =
                     SourceUnit(
                         "pipeline/src/main/kotlin/app/banbanyeok/pipeline/lasttrain/model/Leak.kt",
-                        "package app.banbanyeok.pipeline.lasttrain.model\n" +
-                            "import app.banbanyeok.pipeline.lasttrain.compute.ltDay\n" +
-                            "// app.banbanyeok.pipeline.lasttrain.gate.NotCode\n" +
-                            "internal fun leak() = app.banbanyeok.pipeline.lasttrain.compute.LtRef(\"station\", 0)\n",
+                        """
+                        package app.banbanyeok.pipeline.lasttrain.model
+                        import app.banbanyeok.pipeline.lasttrain.compute.ltDay
+                        // app.banbanyeok.pipeline.lasttrain.gate.NotCode
+                        internal fun leak() = app.banbanyeok.pipeline.lasttrain.compute.LtRef("station", 0)
+                        """.trimIndent() + '\n',
                     )
                 lastTrainReferences(unit) shouldContainExactlyInAnyOrder
                     listOf(
@@ -179,9 +181,11 @@ class PipelineLastTrainArchitectureTest :
                 val packages =
                     SourceUnit(
                         "pipeline/src/main/kotlin/app/banbanyeok/pipeline/lasttrain/model/Leak.kt",
-                        "package app.banbanyeok.pipeline.lasttrain.model\n" +
-                            "import app.banbanyeok.pipeline.lasttrain.compute as c\n" +
-                            "import app.banbanyeok.pipeline.lasttrain.gate.*\n",
+                        """
+                        package app.banbanyeok.pipeline.lasttrain.model
+                        import app.banbanyeok.pipeline.lasttrain.compute as c
+                        import app.banbanyeok.pipeline.lasttrain.gate.*
+                        """.trimIndent() + '\n',
                     )
                 lastTrainReferences(packages) shouldContainExactlyInAnyOrder
                     listOf("app.banbanyeok.pipeline.lasttrain.compute", "app.banbanyeok.pipeline.lasttrain.gate.*")
