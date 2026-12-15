@@ -106,7 +106,9 @@ class ManifestTest {
     @Test
     fun rejectsUnknownKeysAndBrokenJson() {
         assertFailsWith<SchemaException> {
-            ManifestCodec.parse(manifestText.replace("\"timeModel\"", "\"extra\": 1,\n  \"timeModel\""))
+            val key = """"timeModel""""
+            val withExtraKey = manifestText.replace(key, """"extra": 1,""" + '\n' + "  $key")
+            ManifestCodec.parse(withExtraKey)
         }
         assertFailsWith<SchemaException> { ManifestCodec.parse("{") }
         assertFailsWith<SchemaException> { ManifestCodec.parse("{}") }
