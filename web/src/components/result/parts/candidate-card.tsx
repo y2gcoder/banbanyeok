@@ -123,7 +123,7 @@ function TimeList({ candidate, meIndex, bars }: { candidate: CandidateView; meIn
             <span className="min-w-0 truncate text-[15px] font-bold text-ink">
               {person.shortName}
               {person.index === meIndex ? (
-                <span className="ml-1 text-xs font-semibold text-muted-foreground">(나)</span>
+                <span className="ml-1 text-xs font-semibold text-muted-foreground">{parenSafe("(나)")}</span>
               ) : null}
             </span>
             <span className="min-w-0 shrink-[2] truncate text-[13px] text-muted-foreground">
@@ -218,7 +218,13 @@ export function TopCandidateCard({ candidate, choice, meIndex = null, mapMiddle 
           />
         )}
         <Reason text={candidate.reason} />
-        {candidate.lastTrain ? <LastTrains view={candidate.lastTrain} meIndex={meIndex} /> : null}
+        {candidate.lastTrain ? (
+          <LastTrains
+            view={candidate.lastTrain}
+            meIndex={meIndex}
+            earlyClickKey={`last-train-${candidate.stationCode}`}
+          />
+        ) : null}
         {mapMiddle ? <MapMiddleCompare candidate={candidate} middle={mapMiddle} /> : null}
       </div>
     </article>
@@ -261,7 +267,13 @@ export function OtherCandidateRow({
       <div className="flex flex-col gap-4 px-4 pt-1 pb-4">
         <TimeRails people={candidate.people} maxMinutes={max} meIndex={meIndex} size="compact" rank={candidate.rank} />
         <Reason text={candidate.reason} />
-        {candidate.lastTrain ? <LastTrains view={candidate.lastTrain} meIndex={meIndex} /> : null}
+        {candidate.lastTrain ? (
+          <LastTrains
+            view={candidate.lastTrain}
+            meIndex={meIndex}
+            earlyClickKey={`last-train-${candidate.stationCode}`}
+          />
+        ) : null}
         <Directions candidate={candidate} choice={choice} meIndex={meIndex} />
       </div>
     </details>

@@ -15,6 +15,7 @@ const libDependencies = {
   analytics: ["room"],
   display: ["api"],
   form: ["api", "link", "stations", "when"],
+  hydration: [],
   link: ["api", "when"],
   map: [],
   problems: [],

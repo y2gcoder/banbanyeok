@@ -66,6 +66,7 @@ export function ModeTabs({ mode, favorIndex, people, onChange, defaultFavorIndex
               key={person.index}
               type="button"
               aria-pressed={favorIndex === person.index}
+              data-early-result-click={`favor-${person.index}`}
               onClick={() => onChange("favor", person.index)}
               className={cn(
                 // 긴 이름은 줄여 "쪽으로"가 다음 줄로 밀리지 않게 한다(폰 첫 화면, #168). 읽는 이름은 그대로다.
@@ -84,6 +85,7 @@ export function ModeTabs({ mode, favorIndex, people, onChange, defaultFavorIndex
           {onDraw ? (
             <button
               type="button"
+              data-early-result-click="favor-draw"
               onClick={onDraw}
               className="inline-flex h-11 items-center gap-1.5 rounded-full border border-dashed border-rule-strong bg-surface px-3.5 text-[15px] font-semibold text-ink"
             >

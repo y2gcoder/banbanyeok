@@ -39,7 +39,7 @@ description = "개발 환경 점검: JDK·node·pnpm 버전, Docker 및 선택 1
 run = "bash scripts/doctor.sh"
 
 [tasks."hooks:install"]
-description = "gitleaks pre-commit 훅 설치(lefthook). 클론한 뒤 한 번 실행한다"
+description = "lefthook 훅 설치(커밋 전 gitleaks·ktlint, push 전 웹 린트). 클론한 뒤 한 번 실행한다"
 run = "lefthook install"
 
 [tasks."secrets:scan"]
@@ -55,6 +55,19 @@ run = [
   "./gradlew build",
   "python3 -B -m unittest discover -s prototype -v",
   "python3 -B -m unittest discover -s pipeline/busan -v",
+]
+
+# PR 전 전체 확인. 무거운 작업이 메모리를 나눠 쓰지 않게 하나씩 돌리고, 처음 실패한 곳에서 0이 아닌 코드로 멈춘다.
+# CI의 unit·web 작업이 보는 것과 같은 묶음이다(e2e·integrationTest는 따로 돌린다).
+[tasks.verify]
+description = "PR 전 전체 확인: Gradle 빌드·정적 검사·테스트, Python 오라클 테스트, golden:check, 웹 typecheck·lint·test·check:contracts"
+run = [
+  "mise run test",
+  "mise run golden:check",
+  "pnpm --filter web typecheck",
+  "pnpm --filter web lint",
+  "pnpm --filter web test",
+  "pnpm --filter web check:contracts",
 ]
 
 [tasks."golden:regen"]

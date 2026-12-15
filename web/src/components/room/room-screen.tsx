@@ -29,6 +29,7 @@ import {
 import { hasStaleParticipantToken, joinState, roomPeople } from "@/lib/room/view";
 import { stationByCode } from "@/lib/stations";
 import { OPEN_SCOPE } from "@/lib/stations/scope";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import { isMeetingDayReached, meetingWhenText, todayInSeoul } from "@/lib/when/dates";
 import { CandidateChips } from "./candidate-chips";
@@ -530,7 +531,9 @@ export function RoomScreen({ roomId: rawRoomId }: { roomId: string }) {
         ) : null}
 
         <p className="text-center text-xs text-muted-foreground">
-          약속일을 정했다면 약속 다음 날, 아니면 마지막 변경 후 7일 뒤에 방이 사라져요(만든 뒤 최대 30일).
+          {parenSafe(
+            "약속일을 정했다면 약속 다음 날, 아니면 마지막 변경 후 7일 뒤에 방이 사라져요(만든 뒤 최대 30일).",
+          )}
         </p>
       </div>
     </RoomShell>

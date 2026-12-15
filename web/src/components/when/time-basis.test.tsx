@@ -31,7 +31,9 @@ describe("계산 기준 한 줄", () => {
         requested={null}
       />,
     );
-    expect(screen.getByText(/일요일·공휴일 낮\(추석\) 기준/)).toBeInTheDocument();
+    expect(
+      screen.getByText((_, el) => el?.tagName === "P" && /일요일·공휴일 낮\(추석\) 기준/.test(el.textContent ?? "")),
+    ).toBeInTheDocument();
   });
 
   it("서버가 요청과 다른 기준으로 계산했으면(requestedTimeSlot) 알린다 — 방도 서버 값으로 비교한다", () => {

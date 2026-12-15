@@ -15,6 +15,7 @@ import { createCandidateRoom, createRoom } from "@/lib/api/rooms";
 import type { CandidateRoomCreateRequest, Mode, RoomCreated, RoomCreateRequest } from "@/lib/api/types";
 import { withJosa } from "@/lib/display/korean";
 import { loadRememberedMe, saveRememberedMe } from "@/lib/form/remember";
+import { changedBeforeHydration } from "@/lib/hydration/initial-input";
 import { MIN_CANDIDATES } from "@/lib/room/candidates";
 import { isCandidateRoomUnsupported, roomErrorMessage } from "@/lib/room/errors";
 import { roomPath } from "@/lib/room/id";
@@ -28,6 +29,7 @@ import { saveRoomSettings } from "@/lib/room/recreate-settings";
 import { canStoreRoomTokens, keepUntilFrom, saveRoomRecord } from "@/lib/room/tokens";
 import { REGIONS_ENABLED, type RegionId, type Station, stationByCode } from "@/lib/stations";
 import { blockedReason, type StationScope } from "@/lib/stations/scope";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import { todayInSeoul } from "@/lib/when/dates";
 import { bandOfTime, slotForMeeting, slotLabel, type TimeSlot } from "@/lib/when/time-slot";
@@ -105,7 +107,7 @@ export function CreateRoomForm({
   // 수화 전에 브라우저가 받은 입력도 사용자의 입력이다. 홈은 그 뒤에 온 '이 모임 다시 만들기'를 자동으로 적용하지 않는다.
   const readInitialNickname = useCallback(
     (input: HTMLInputElement | null) => {
-      if (!input || input.value === input.defaultValue) return;
+      if (!input || !changedBeforeHydration(input)) return;
       const nickname = input.value;
       hasInitialNickname.current = true;
       markInput();
@@ -113,10 +115,10 @@ export function CreateRoomForm({
     },
     [markInput],
   );
-  // 수화 전에 고른 추천 기준은 화면에 남는다(수화는 사용자가 바꾼 checked를 두고 defaultChecked만 맞춘다). 상태도 그 선택으로 옮긴다.
+  // 수화 전에 고른 추천 기준은 화면에 남는다. 상태도 그 선택으로 옮긴다.
   const readInitialMode = useCallback(
     (input: HTMLInputElement | null) => {
-      if (!input?.checked || input.defaultChecked) return;
+      if (!input?.checked || !changedBeforeHydration(input)) return;
       markInput();
       setMode(input.value as Mode);
     },
@@ -475,7 +477,9 @@ export function CreateRoomForm({
         />
       ) : null}
       <details ref={countDetails} className="rounded-xl border border-rule bg-surface p-3.5">
-        <summary className="-my-3 cursor-pointer py-3 text-[15px] font-bold text-ink">인원 정하기 (선택)</summary>
+        <summary className="-my-3 cursor-pointer py-3 text-[15px] font-bold text-ink">
+          {parenSafe("인원 정하기 (선택)")}
+        </summary>
         <div className="mt-3 flex flex-col gap-4">
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-[15px] font-semibold text-ink">예상 인원</legend>
@@ -518,9 +522,11 @@ export function CreateRoomForm({
         </p>
       ) : null}
       <p id={`${id}-storage`} className="text-sm leading-relaxed text-ink-soft">
-        {comparing
-          ? "내 이름(선택)과 출발역, 고른 후보 역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요."
-          : "내 이름(선택)과 출발역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요."}
+        {parenSafe(
+          comparing
+            ? "내 이름(선택)과 출발역, 고른 후보 역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요."
+            : "내 이름(선택)과 출발역이 저장되고 방 링크를 가진 사람이 방에서 볼 수 있어요. 방장은 언제든 방을 지울 수 있어요.",
+        )}
       </p>
       <Button
         type="button"
@@ -537,7 +543,7 @@ export function CreateRoomForm({
         </p>
       ) : null}
       <p className="text-center text-[13px] leading-snug text-muted-foreground">
-        약속일을 정하면 약속 다음 날, 안 정하면 마지막 변경 후 7일 뒤에 방이 사라져요(만든 뒤 최대 30일).
+        {parenSafe("약속일을 정하면 약속 다음 날, 안 정하면 마지막 변경 후 7일 뒤에 방이 사라져요(만든 뒤 최대 30일).")}
       </p>
     </form>
   );

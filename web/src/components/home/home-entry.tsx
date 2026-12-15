@@ -8,6 +8,7 @@ import { RegionProvider } from "@/components/common/region-choice";
 import { SupportedLinesDisclosure } from "@/components/common/supported-lines";
 import { Button } from "@/components/ui/button";
 import { parsePrefill, parseRestore } from "@/lib/form/prefill";
+import { hasInputBeforeHydration } from "@/lib/hydration/initial-input";
 import { parseRecreate } from "@/lib/room/recreate";
 import { HomeForm } from "./home-form";
 
@@ -56,15 +57,6 @@ function RecreateParamWatcher({ onChange }: { onChange: () => void }) {
     onChange();
   }, [value, onChange]);
   return null;
-}
-
-/** 수화 전에 브라우저가 받은 입력(글자, 라디오·체크 선택)이 있는지. 수화는 사용자가 바꾼 값을 두고 기본값만 서버 값으로 맞춘다. */
-function hasInputBeforeHydration(root: HTMLElement): boolean {
-  return Array.from(root.querySelectorAll("input")).some((input) =>
-    input.type === "radio" || input.type === "checkbox"
-      ? input.checked !== input.defaultChecked
-      : input.value !== input.defaultValue,
-  );
 }
 
 export function HomeEntry({ roomForm, candidateForm }: { roomForm: ReactNode; candidateForm: ReactNode }) {

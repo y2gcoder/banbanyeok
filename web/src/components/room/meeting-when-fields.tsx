@@ -3,6 +3,8 @@
 import { ClockIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ChipText, ChoiceChips, chipClass } from "@/components/when/when-picker";
+import { changedBeforeHydration, lastChangedBeforeHydration } from "@/lib/hydration/initial-input";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { cn } from "@/lib/utils";
 import {
   dayAfter,
@@ -133,10 +135,32 @@ export function MeetingWhenFields({
       band: next,
       time: current.time !== "" && bandOfTime(current.time) !== next ? "" : current.time,
     }));
+  // 수화 전에 고른 날짜 칩·달력 날짜·시간대는 칸에 남지만 상태는 비어 있어 다음 그리기가 선택을 지운다. 첫 수화에서 상태로 옮긴다.
+  // 정확한 시각 칸은 수화 전에는 닫혀 있어 넣을 수 없다.
+  const initialRead = useRef(false);
+  const readInitialChoice = (root: HTMLFieldSetElement | null) => {
+    if (!root || initialRead.current) return;
+    initialRead.current = true;
+    const inputs = [...root.querySelectorAll("input")];
+    // 날짜 칩과 달력은 같은 약속일을 정한다. 둘 다 건드렸으면 마지막에 고른 쪽이 이긴다(DOM 순서가 아니라).
+    const day = lastChangedBeforeHydration(
+      inputs.filter((input) => (input.type === "date" && input.value) || (input.name === `${id}-day` && input.checked)),
+    );
+    if (day?.type === "date") {
+      const picked = day.value;
+      onChange((current) => ({ ...current, day: { choice: "pick", date: picked } }));
+    } else {
+      const preset = PRESETS.find((p) => p.id === day?.value);
+      if (preset) selectPreset(preset.id);
+    }
+    const band = inputs.find((input) => input.name === `${id}-band` && input.checked && changedBeforeHydration(input));
+    const nextBand = BANDS.find((b) => b.id === band?.value);
+    if (nextBand) selectBand(nextBand.id);
+  };
 
   return (
-    <fieldset className="@container flex flex-col gap-3" aria-describedby={`${id}-basis`}>
-      <legend className="mb-1 text-[15px] font-bold text-ink">언제 만나요? (선택)</legend>
+    <fieldset ref={readInitialChoice} className="@container flex flex-col gap-3" aria-describedby={`${id}-basis`}>
+      <legend className="mb-1 text-[15px] font-bold text-ink">{parenSafe("언제 만나요? (선택)")}</legend>
       <div className="flex flex-col gap-3 @sm:flex-row @sm:gap-4">
         <fieldset className="flex min-w-0 flex-col gap-1.5 @sm:flex-1">
           <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">날짜</legend>
@@ -277,8 +301,7 @@ export function MeetingWhenFields({
         </div>
       </div>
       <p id={`${id}-basis`} role="status" className="text-[14px] font-semibold text-ink">
-        {slotLabel(slot)}
-        {holiday ? `(${holiday})` : ""} 기준으로 계산해요
+        {parenSafe(`${slotLabel(slot)}${holiday ? `(${holiday})` : ""} 기준으로 계산해요`)}
       </p>
       <p className="text-[13px] leading-snug text-muted-foreground">
         요일·시간대마다 기다리는 시간이 달라요. 안 정하면 평일 낮 기준이에요. 고른 칩은 다시 누르면 지워져요.

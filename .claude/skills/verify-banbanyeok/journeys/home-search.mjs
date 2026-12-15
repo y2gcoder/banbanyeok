@@ -30,7 +30,8 @@ export default async ({ page, step, expect, db, newPerson }) => {
     await pickStation(page, "친구1의 출발역", "ㅎㄷㅇㄱ", /^홍대입구\s?2호선/);
     await page.getByRole("radio", { name: "2번" }).check();
     await expect(page.getByText("내 칸 · 방장")).toBeVisible();
-    await expect(page.getByText(/친구의 출발역과 이름\(선택\)이 저장돼요/)).toBeVisible();
+    // 괄호 말마디는 parenSafe가 span으로 묶으므로 문단 전체 글자로 찾는다.
+    await expect(page.locator("p", { hasText: /친구의 출발역과 이름\(선택\)이 저장돼요/ })).toBeVisible();
     await page.getByRole("radio", { name: "토요일" }).check();
     await page.getByRole("radio", { name: /^낮/ }).check();
     await expect(page.getByText(/그다음 날 방이 지워져요/)).toBeVisible();

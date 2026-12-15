@@ -3,6 +3,7 @@
 import { personColor } from "@/components/common/person-color";
 import { Button } from "@/components/ui/button";
 import type { RoomPerson } from "@/lib/room/view";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { ConfirmAction } from "./confirm-action";
 
 /** 목록 제목의 id. 방 화면 위의 "들어온 사람 ↓"가 이 제목으로 옮겨 가 포커스를 둔다. */
@@ -50,7 +51,9 @@ export function PeopleList({ people, maxPeople, canKick, editing, busy, onEditSe
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <p className="flex flex-wrap items-center gap-x-1.5 text-[16px] font-bold text-ink">
                 <span className="truncate">{person.name}</span>
-                {person.isSelf ? <span className="text-xs font-semibold text-muted-foreground">(나)</span> : null}
+                {person.isSelf ? (
+                  <span className="text-xs font-semibold text-muted-foreground">{parenSafe("(나)")}</span>
+                ) : null}
                 {person.isHost ? (
                   <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-bold text-ink-soft">방장</span>
                 ) : null}

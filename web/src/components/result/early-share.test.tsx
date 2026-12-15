@@ -4,7 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShareActions } from "@/components/share/share-actions";
 import { track } from "@/lib/analytics";
-import { captureEarlyResultClick } from "./early-result-clicks";
+import { captureEarlyResultClick } from "@/lib/hydration/early-result-clicks";
 
 vi.mock("@/lib/analytics", async (importOriginal) => ({ ...(await importOriginal<object>()), track: vi.fn() }));
 

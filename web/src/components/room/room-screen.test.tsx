@@ -206,7 +206,11 @@ describe("방 화면", () => {
     };
     renderScreen();
     await screen.findByRole("heading", { name: "나도 출발역 넣기" });
-    expect(screen.getByText("일요일·공휴일 저녁(추석) 기준으로 계산해요")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, el) => el?.tagName === "P" && el.textContent === "일요일·공휴일 저녁(추석) 기준으로 계산해요",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("서버가 계산 기준을 주지 않으면(옛 서버) 문구를 그리지 않는다", async () => {

@@ -22,6 +22,7 @@ import { isDrawRoomUnsupported, roomErrorMessage } from "@/lib/room/errors";
 import type { FilledPlan } from "@/lib/room/recreate";
 import { REGIONS_ENABLED, type Station, stationByCode } from "@/lib/stations";
 import { blockedReason, type StationScope } from "@/lib/stations/scope";
+import { parenSafe } from "@/lib/text/paren-safe";
 import { formatMeetingDay, todayInSeoul } from "@/lib/when/dates";
 import { DEFAULT_SLOT, slotNow, slotOf, splitSlot, type TimeSlot } from "@/lib/when/time-slot";
 
@@ -254,6 +255,7 @@ export function HomeForm({
                   </p>
                   <div className="flex items-center gap-2">
                     <label htmlFor={nameId} className="sr-only">
+                      {/* eslint-disable-next-line banbanyeok/paren-safe -- sr-only: 화면에 그리지 않아 줄바꿈이 없다. */}
                       {index + 1}번째 사람 이름(선택)
                     </label>
                     <input
@@ -303,7 +305,8 @@ export function HomeForm({
             onClick={addRow}
             className="ml-8 inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md px-1 text-[15px] font-semibold text-ink-soft hover:text-ink"
           >
-            <PlusIcon className="size-4" aria-hidden="true" />한 명 더 (최대 {MAX_PEOPLE}명)
+            <PlusIcon className="size-4" aria-hidden="true" />
+            {parenSafe(`한 명 더 (최대 ${MAX_PEOPLE}명)`)}
           </button>
         ) : (
           // 4명이 차도 자리를 비우지 않는다: 더 넣으려던 사람이 있었는지(인원 상한 수요)를 한 번 센다. 눈에 덜 띄게 둔다.
@@ -356,10 +359,11 @@ export function HomeForm({
         />
       </fieldset>
       <p id={`${formId}-storage`} className="rounded-xl bg-platform p-3 text-sm leading-relaxed text-ink">
-        친구의 출발역과 이름(선택)이 저장돼요. 방 링크를 가진 사람은 방에서 이름·출발역·각자 걸리는 시간을 볼 수 있어요.{" "}
+        {parenSafe("친구의 출발역과 이름(선택)이 저장돼요.")} 방 링크를 가진 사람은 방에서 이름·출발역·각자 걸리는
+        시간을 볼 수 있어요.{" "}
         {meeting?.meetingDate
           ? `약속일은 ${formatMeetingDay(meeting.meetingDate)}이고 그다음 날 방이 지워져요.`
-          : "마지막 변경 후 7일에 방이 지워져요(만든 뒤 최대 30일)."}{" "}
+          : parenSafe("마지막 변경 후 7일에 방이 지워져요(만든 뒤 최대 30일).")}{" "}
         방장은 언제든 방을 지우거나 친구의 칸을 뺄 수 있어요.
       </p>
       {error || creation.error ? (
