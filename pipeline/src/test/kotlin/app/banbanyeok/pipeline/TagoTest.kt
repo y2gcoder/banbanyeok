@@ -74,7 +74,7 @@ class TagoTest :
             it("caches only valid pages under lowercase names and never re-requests them") {
                 val dir = Files.createTempDirectory("tago")
                 var calls = 0
-                val body = envelope("{\"item\":{\"depTime\":\"100000\",\"arrTime\":\"095930\"}}").replace("TOTAL", "1")
+                val body = envelope("""{"item":{"depTime":"100000","arrTime":"095930"}}""").replace("TOTAL", "1")
                 val http =
                     PipelineHttp { url, _ ->
                         calls++

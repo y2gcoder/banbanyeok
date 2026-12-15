@@ -2,9 +2,7 @@ package app.banbanyeok.pipeline.lasttrain.input
 
 import app.banbanyeok.pipeline.JdkPipelineHttp
 import app.banbanyeok.pipeline.PipelineHttp
-import app.banbanyeok.pipeline.csv
 import app.banbanyeok.pipeline.csvBytes
-import app.banbanyeok.pipeline.fetch
 import app.banbanyeok.pipeline.jsonValue
 import app.banbanyeok.pipeline.lasttrain.model.OfficialRow
 import app.banbanyeok.pipeline.lasttrain.model.ltSeconds

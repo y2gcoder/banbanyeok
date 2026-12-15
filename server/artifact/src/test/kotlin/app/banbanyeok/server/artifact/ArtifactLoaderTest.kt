@@ -142,7 +142,7 @@ class ArtifactLoaderTest :
                 val store = LocalFileArtifactStore(Files.createTempDirectory("stale-v3"), UnconfinedTestDispatcher())
                 copyDev(store) { it != ArtifactLoader.MANIFEST_V4_KEY.value }
                 val v3 = store.get(ArtifactLoader.MANIFEST_V3_KEY)!!.content.decodeToString()
-                val stale = Regex("\"dataVersion\": \"[0-9.]+\"").replace(v3, "\"dataVersion\": \"29991231.1\"")
+                val stale = Regex(""""dataVersion": "[0-9.]+"""").replace(v3, """"dataVersion": "29991231.1"""")
                 store.put(ArtifactLoader.MANIFEST_V3_KEY, stale.encodeToByteArray())
                 val loaded = ArtifactLoader(store).load()
                 loaded.dataSet.manifest.schemaVersion shouldBe 2
@@ -156,7 +156,7 @@ class ArtifactLoaderTest :
                 copyDev(store) { it != ArtifactLoader.MANIFEST_V4_KEY.value }
                 val v3 = store.get(ArtifactLoader.MANIFEST_V3_KEY)!!.content.decodeToString()
                 val broken =
-                    Regex("\"lastTrainAsOf\": \"[0-9-]+\"").replace(v3, "\"lastTrainAsOf\": \"2026-02-30\"")
+                    Regex(""""lastTrainAsOf": "[0-9-]+"""").replace(v3, """"lastTrainAsOf": "2026-02-30"""")
                 (broken == v3) shouldBe false
                 store.put(ArtifactLoader.MANIFEST_V3_KEY, broken.encodeToByteArray())
                 val loaded = ArtifactLoader(store).load()
@@ -193,7 +193,7 @@ class ArtifactLoaderTest :
                         it != ArtifactLoader.MANIFEST_V4_KEY.value
                 }
                 val v2 = store.get(ArtifactLoader.MANIFEST_V2_KEY)!!.content.decodeToString()
-                val stale = Regex("\"dataVersion\": \"[0-9.]+\"").replace(v2, "\"dataVersion\": \"29991231.1\"")
+                val stale = Regex(""""dataVersion": "[0-9.]+"""").replace(v2, """"dataVersion": "29991231.1"""")
                 store.put(ArtifactLoader.MANIFEST_V2_KEY, stale.encodeToByteArray())
                 val loaded = ArtifactLoader(store).load()
                 loaded.dataSet.manifest.schemaVersion shouldBe 1

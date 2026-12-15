@@ -8,7 +8,6 @@ import app.banbanyeok.schema.TimeBand
 import app.banbanyeok.schema.TimeSlot
 import io.kotest.core.spec.style.DescribeSpec
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.nio.file.Path
 import kotlin.io.path.readText
@@ -65,6 +64,8 @@ class StagesTest :
                 assertEquals("A", fixtureRules().canonical("A역"))
             }
             it("escapes control characters using the serialization library") {
+                // Include a control character, newline, quote and backslash in the input.
+                @Suppress("StringShouldBeRawString")
                 val value = "a\u0001\n\"\\"
                 assertEquals(value, parseObject(obj("value" to value).toString()).text("value"))
             }

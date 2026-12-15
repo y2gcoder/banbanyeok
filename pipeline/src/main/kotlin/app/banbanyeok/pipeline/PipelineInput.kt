@@ -3,8 +3,6 @@ package app.banbanyeok.pipeline
 import app.banbanyeok.schema.Registry
 import app.banbanyeok.schema.RegistryCodec
 import app.banbanyeok.schema.TimeSlot
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Path
 import java.security.SecureRandom
 import kotlin.io.path.readBytes

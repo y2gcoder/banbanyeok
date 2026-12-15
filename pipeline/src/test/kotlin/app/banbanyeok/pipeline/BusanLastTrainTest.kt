@@ -351,10 +351,12 @@ class BusanLastTrainTest :
 
             it("hashes each table's own rows by the same rule as last_train.py") {
                 val text =
-                    "day,line,meeting,home,time,destination,check\n" +
-                        "weekday,L2,a02,a03,23:45:30,a03,agree\n" +
-                        "weekday,L1,a01,a02,23:24:10,a02,agree\n" +
-                        "weekday,L1,a02,a01,,,missing\n"
+                    """
+                    day,line,meeting,home,time,destination,check
+                    weekday,L2,a02,a03,23:45:30,a03,agree
+                    weekday,L1,a01,a02,23:24:10,a02,agree
+                    weekday,L1,a02,a01,,,missing
+                    """.trimIndent() + '\n'
                 assertEquals(
                     "ba2c16c93f6f44fac0c61281804148412f20bff692a857183db908276c6da6dd",
                     busanLtChecksSha256(text, listOf("L1")),

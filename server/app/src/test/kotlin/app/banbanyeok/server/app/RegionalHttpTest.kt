@@ -40,7 +40,6 @@ import io.ktor.server.testing.testApplication
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -60,7 +59,7 @@ class RegionalHttpTest :
                 val link = ShareLinkCodec.decodeQuery("v=1&o=002.003&m=f") as LinkDecoding.Success
                 val origins = link.link.origins.joinToString(",") { code -> "\"$code\"" }
                 client.json(HttpMethod.Post, "/v1/recommend", recommend(origins)).assertRegionMismatch()
-                val accepted = client.json(HttpMethod.Post, "/v1/recommend", recommend("\"001\",\"002\""))
+                val accepted = client.json(HttpMethod.Post, "/v1/recommend", recommend(""""001","002""""))
                 accepted.status shouldBe HttpStatusCode.OK
                 accepted.objectBody().containsKey("missingServices") shouldBe false
             }
@@ -72,7 +71,7 @@ class RegionalHttpTest :
                     client.json(
                         HttpMethod.Post,
                         "/v1/recommend",
-                        recommend("\"003\",\"004\"", "weekday-night"),
+                        recommend(""""003","004"""", "weekday-night"),
                     )
                 response.status shouldBe HttpStatusCode.OK
                 val result = response.objectBody()
@@ -98,7 +97,7 @@ class RegionalHttpTest :
 
                 suspend fun recommended(query: String) =
                     client
-                        .json(HttpMethod.Post, "/v1/recommend$query", recommend("\"003\",\"005\"", "weekday-night"))
+                        .json(HttpMethod.Post, "/v1/recommend$query", recommend(""""003","005"""", "weekday-night"))
                         .objectBody()
                         .getValue("candidates")
                         .jsonArray
@@ -173,7 +172,7 @@ class RegionalHttpTest :
                     client.json(
                         HttpMethod.Post,
                         "/v1/recommend",
-                        recommend("\"003\",\"004\"", "saturday-day"),
+                        recommend(""""003","004"""", "saturday-day"),
                     )
                 supported.status shouldBe HttpStatusCode.OK
                 val result = supported.objectBody()
@@ -193,7 +192,7 @@ class RegionalHttpTest :
                     client.json(
                         HttpMethod.Post,
                         "/v1/recommend",
-                        recommend("\"003\",\"005\"", "saturday-day"),
+                        recommend(""""003","005"""", "saturday-day"),
                     )
                 unknown.status shouldBe HttpStatusCode.Conflict
                 unknown.objectBody().text("code") shouldBe "SCHEDULE_UNAVAILABLE"

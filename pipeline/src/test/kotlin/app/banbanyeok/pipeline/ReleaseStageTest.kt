@@ -37,7 +37,7 @@ class ReleaseStageTest :
                     assertTrue(file.path.startsWith("versions/${manifest.dataVersion}/"), file.path)
                     assertTrue(
                         Regex(
-                            "^versions/[0-9]{8}\\.[0-9]{1,3}/[a-z-]+\\.[0-9a-f]{16}\\.(json|bin)$",
+                            """^versions/[0-9]{8}\.[0-9]{1,3}/[a-z-]+\.[0-9a-f]{16}\.(json|bin)$""",
                         ).matches(file.path),
                         file.path,
                     )

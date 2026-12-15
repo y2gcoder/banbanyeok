@@ -2,7 +2,6 @@ package app.banbanyeok.server.app
 
 import app.banbanyeok.schema.TimeBand
 import app.banbanyeok.server.app.application.RoomResultService
-import app.banbanyeok.server.app.http.ApiServices
 import app.banbanyeok.server.recommendation.RecommendationService
 import app.banbanyeok.server.room.CreateRoomCommand
 import app.banbanyeok.server.room.ParticipantInput
@@ -336,7 +335,11 @@ private class Recorded {
         val raw =
             rawKeys.joinToString("") { key ->
                 val reply = requireNotNull(replies[key]) { "대표 시나리오가 없습니다: $key" }
-                "### $key\n${reply.status}\n${reply.raw}\n"
+                buildString {
+                    appendLine("### $key")
+                    appendLine(reply.status)
+                    appendLine(reply.raw)
+                }
             }
         raw.shouldMatchFile(rawFile)
     }

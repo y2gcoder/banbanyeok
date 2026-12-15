@@ -18,7 +18,6 @@ import app.banbanyeok.server.recommendation.time.TimeBasis
 import app.banbanyeok.server.recommendation.time.TimeSlotLabels
 import app.banbanyeok.server.recommendation.time.TimeSlotResolver
 import io.kotest.core.spec.style.DescribeSpec
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe

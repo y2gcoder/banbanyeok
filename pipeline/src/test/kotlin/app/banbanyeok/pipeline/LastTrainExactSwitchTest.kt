@@ -265,7 +265,7 @@ class LastTrainExactSwitchTest :
             fun receipt(
                 id: String,
                 fetched: Boolean = true,
-            ) = """{"id":"$id",${if (fetched) "\"fetched_at\":\"2026-11-15T16:06:45Z\"," else ""}""" +
+            ) = """{"id":"$id",${if (fetched) """"fetched_at":"2026-11-15T16:06:45Z",""" else ""}""" +
                 """"latest_timetable_change":"2026-11-06"}"""
 
             it("stopsTheBuildNamingTheReceiptWhenS6HasNoFetchDate") {

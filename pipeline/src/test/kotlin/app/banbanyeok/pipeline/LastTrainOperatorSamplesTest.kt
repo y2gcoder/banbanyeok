@@ -467,7 +467,7 @@ class LastTrainOperatorSamplesTest :
                 val viewed =
                     newest.replace(
                         "<tr><th scope=\"row\">등록일</th>",
-                        "<tr><th scope=\"row\">조회수</th><td>1</td></tr><tr><th scope=\"row\">등록일</th>",
+                        """<tr><th scope="row">조회수</th><td>1</td></tr><tr><th scope="row">등록일</th>""",
                     )
                 val more = viewed.replace("<td>1</td>", "<td>2476</td>")
                 assertEquals(shinbundangNoticeFingerprint(viewed), shinbundangNoticeFingerprint(more))
@@ -657,7 +657,7 @@ class LastTrainOperatorSamplesTest :
                     val viewed =
                         newest.replace(
                             "<tr><th scope=\"row\">등록일</th>",
-                            "<tr><th scope=\"row\">조회수</th><td>2476 · 정정일 2026-11-20 (평일 신사발 정자행 막차 00:10으로 변경)</td></tr><tr><th scope=\"row\">등록일</th>",
+                            """<tr><th scope="row">조회수</th><td>2476 · 정정일 2026-11-20 (평일 신사발 정자행 막차 00:10으로 변경)</td></tr><tr><th scope="row">등록일</th>""",
                         )
                     dir.resolve("notice-1358.html").writeBytes(viewed.toByteArray(EUC_KR))
                 }
@@ -729,7 +729,7 @@ class LastTrainOperatorSamplesTest :
                 fun counted(count: String) =
                     newest.replace(
                         "<tr><th scope=\"row\">등록일</th>",
-                        "<tr><th scope=\"row\">조회수</th><td>$count</td></tr><tr><th scope=\"row\">등록일</th>",
+                        """<tr><th scope="row">조회수</th><td>$count</td></tr><tr><th scope="row">등록일</th>""",
                     )
                 assertEquals(
                     shinbundangNoticeFingerprint(counted("2476")),

@@ -38,15 +38,15 @@ class PhysicalStationsTest :
         it("rejects nearby active duplicates even without shared operator transfer IDs") {
             val rules = physicalFixture()
             val registry = Registry(1, 1, listOf(physicalStation("003"), physicalStation("004")))
-            assertTrue(registryGate(registry, rules, { it }).any { it.contains("Duplicate physical station") })
+            assertTrue(registryGate(registry, rules) { it }.any { it.contains("Duplicate physical station") })
         }
         it("keeps explicit distinct stations and distant same names separate") {
             val rules = physicalFixture()
-            assertTrue(!rules.same(physicalStation("001"), physicalStation("002"), { it }))
-            assertTrue(!rules.same(physicalStation("003"), physicalStation("004").copy(lng = 127.5), { it }))
-            assertTrue(rules.same(physicalStation("005"), physicalStation("006").copy(lng = 127.011), { it }))
+            assertTrue(!rules.same(physicalStation("001"), physicalStation("002")) { it })
+            assertTrue(!rules.same(physicalStation("003"), physicalStation("004").copy(lng = 127.5)) { it })
+            assertTrue(rules.same(physicalStation("005"), physicalStation("006").copy(lng = 127.011)) { it })
             assertTrue(
-                !rules.same(physicalStation("003").copy(lat = 35.0), physicalStation("004").copy(lat = 35.0), { it }),
+                !rules.same(physicalStation("003").copy(lat = 35.0), physicalStation("004").copy(lat = 35.0)) { it },
             )
         }
         it("merges cross-operator identities without reallocating codes and is idempotent") {

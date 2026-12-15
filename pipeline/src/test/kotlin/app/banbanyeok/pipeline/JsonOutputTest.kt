@@ -13,7 +13,18 @@ class JsonOutputTest :
             try {
                 file.writeJson("""{"z":[{"나":2,"a":1},3],"a":"민수"}""")
                 file.readText() shouldBe
-                    "{\n  \"a\": \"민수\",\n  \"z\": [\n    {\n      \"a\": 1,\n      \"나\": 2\n    },\n    3\n  ]\n}\n"
+                    """
+                    {
+                      "a": "민수",
+                      "z": [
+                        {
+                          "a": 1,
+                          "나": 2
+                        },
+                        3
+                      ]
+                    }
+                    """.trimIndent() + '\n'
                 val first = file.readBytes()
                 file.writeJson("""{ "a":"민수", "z":[{"a":1,"나":2},3]}""")
                 file.readBytes().toList() shouldBe first.toList()

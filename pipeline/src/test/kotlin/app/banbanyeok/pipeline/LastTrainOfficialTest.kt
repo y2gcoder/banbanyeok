@@ -42,7 +42,7 @@ class LastTrainOfficialTest :
                 ltProblemFromJson(
                     parseObject(
                         """{"homes":${names.sorted().map { "\"$it\"" }},"meetings":["수원","직산"],"stations":{},""" +
-                            """"families":{"1":${names.zipWithNext().map { (a, b) -> "[\"$a\",\"$b\"]" }}},""" +
+                            """"families":{"1":${names.zipWithNext().map { (a, b) -> """["$a","$b"]""" }}},""" +
                             """"hops":[],"walks":[],"stationWalks":{},"exact":{}}""",
                     ),
                 )
